@@ -29,7 +29,10 @@ export interface ProcessResult {
 }
 
 export function rgbToHex(r: number, g: number, b: number): string {
-  const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  const toHex = (n: number) =>
+    Math.max(0, Math.min(255, Math.round(n)))
+      .toString(16)
+      .padStart(2, '0');
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
 }
 
@@ -40,14 +43,7 @@ export function hexToRgb(hex: string): [number, number, number] {
 }
 
 /** Perceptual Redmean squared distance */
-function redmeanDistSq(
-  r1: number,
-  g1: number,
-  b1: number,
-  r2: number,
-  g2: number,
-  b2: number,
-): number {
+function redmeanDistSq(r1: number, g1: number, b1: number, r2: number, g2: number, b2: number): number {
   const rMean = (r1 + r2) * 0.5;
   const dr = r1 - r2;
   const dg = g1 - g2;
@@ -71,11 +67,7 @@ export function autoDetectGrid(source: ImageData): { pixelSize: number; offsetX:
     for (let x = 1; x < width; x++) {
       const i1 = (y * width + x) * 4;
       const i0 = (y * width + (x - 1)) * 4;
-      const diff =
-        Math.abs(data[i1] - data[i0]) +
-        Math.abs(data[i1 + 1] - data[i0 + 1]) +
-        Math.abs(data[i1 + 2] - data[i0 + 2]) +
-        Math.abs(data[i1 + 3] - data[i0 + 3]);
+      const diff = Math.abs(data[i1] - data[i0]) + Math.abs(data[i1 + 1] - data[i0 + 1]) + Math.abs(data[i1 + 2] - data[i0 + 2]) + Math.abs(data[i1 + 3] - data[i0 + 3]);
       gradX[x] += diff;
     }
   }
@@ -84,11 +76,7 @@ export function autoDetectGrid(source: ImageData): { pixelSize: number; offsetX:
     for (let y = 1; y < height; y++) {
       const i1 = (y * width + x) * 4;
       const i0 = ((y - 1) * width + x) * 4;
-      const diff =
-        Math.abs(data[i1] - data[i0]) +
-        Math.abs(data[i1 + 1] - data[i0 + 1]) +
-        Math.abs(data[i1 + 2] - data[i0 + 2]) +
-        Math.abs(data[i1 + 3] - data[i0 + 3]);
+      const diff = Math.abs(data[i1] - data[i0]) + Math.abs(data[i1 + 1] - data[i0 + 1]) + Math.abs(data[i1 + 2] - data[i0 + 2]) + Math.abs(data[i1 + 3] - data[i0 + 3]);
       gradY[y] += diff;
     }
   }
@@ -220,12 +208,7 @@ function sampleCell(
     for (const b of buckets.values()) {
       if (b.count > bestBucket.count) bestBucket = b;
     }
-    return [
-      Math.round(bestBucket.r / bestBucket.count),
-      Math.round(bestBucket.g / bestBucket.count),
-      Math.round(bestBucket.b / bestBucket.count),
-      255,
-    ];
+    return [Math.round(bestBucket.r / bestBucket.count), Math.round(bestBucket.g / bestBucket.count), Math.round(bestBucket.b / bestBucket.count), 255];
   }
 
   if (mode === 'median') {
@@ -249,10 +232,7 @@ function sampleCell(
 }
 
 /** Deterministic K-Means++ quantization with perceptual Redmean distance (zero dithering) */
-function quantizeKMeans(
-  pixels: Uint8ClampedArray,
-  k: number,
-): { centroids: [number, number, number][]; assignments: Int16Array } {
+function quantizeKMeans(pixels: Uint8ClampedArray, k: number): { centroids: [number, number, number][]; assignments: Int16Array } {
   const pixelCount = pixels.length / 4;
   const assignments = new Int16Array(pixelCount).fill(-1);
 
@@ -278,9 +258,7 @@ function quantizeKMeans(
   const actualK = Math.min(k, uniqueColors.length);
 
   // Deterministic K-Means++ initialization: first centroid = most frequent color, then farthest weighted
-  const centroids: [number, number, number][] = [
-    [uniqueColors[0].r, uniqueColors[0].g, uniqueColors[0].b],
-  ];
+  const centroids: [number, number, number][] = [[uniqueColors[0].r, uniqueColors[0].g, uniqueColors[0].b]];
 
   const minDists = new Float64Array(uniqueColors.length).fill(Infinity);
 
@@ -337,11 +315,7 @@ function quantizeKMeans(
 
     for (let j = 0; j < actualK; j++) {
       if (sumW[j] > 0) {
-        centroids[j] = [
-          Math.round(sumR[j] / sumW[j]),
-          Math.round(sumG[j] / sumW[j]),
-          Math.round(sumB[j] / sumW[j]),
-        ];
+        centroids[j] = [Math.round(sumR[j] / sumW[j]), Math.round(sumG[j] / sumW[j]), Math.round(sumB[j] / sumW[j])];
       }
     }
 
@@ -432,9 +406,7 @@ export function processPixelArt(source: ImageData, options: ProcessOptions): Pro
   }
 
   const { centroids, assignments } = quantizeKMeans(sampled, options.maxColors);
-  const finalIndices = options.despeckle
-    ? applyDespeckle(assignments, gridWidth, gridHeight)
-    : assignments;
+  const finalIndices = options.despeckle ? applyDespeckle(assignments, gridWidth, gridHeight) : assignments;
 
   // Count pixels per palette entry
   const counts = new Int32Array(centroids.length);
@@ -446,7 +418,7 @@ export function processPixelArt(source: ImageData, options: ProcessOptions): Pro
   // Sort palette by frequency descending, keeping stable mapping
   const order = centroids
     .map((_, idx) => idx)
-    .filter((idx) => counts[idx] > 0)
+    .filter(idx => counts[idx] > 0)
     .sort((a, b) => counts[b] - counts[a]);
 
   const remap = new Int16Array(centroids.length).fill(-1);

@@ -29,7 +29,7 @@ npm run dev
 
 ## Composants `dot-stash` utilisés
 
-- **`ds-panel`** (`type="collapsible"`, `expanded`, `level="2"`) : sections repliables de la barre latérale (*Grille & Anti-Mixels*, *Palette & Aplats*, *Export PNG*).
+- **`ds-panel`** (`type="collapsible"`, `expanded`, `level="2"`) : sections repliables de la barre latérale (_Grille & Anti-Mixels_, _Palette & Aplats_, _Export PNG_).
 - **`ds-range`** : curseurs de taille de pixel, décalage X/Y, nombre max de couleurs et seuil alpha (avec appels à `refresh()` lors des mises à jour programmatiques).
 - **`ds-field`** : champs de formulaire avec label, aide et suffixe (`Largeur cible`, `Échantillonnage`, `Échelle d'export`).
 - **`ds-toggle`** (`type="switch"`) : interrupteur accessible pour le filtre anti-pixels isolés (événement `toggle`).

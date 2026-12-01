@@ -1,10 +1,4 @@
-import {
-  autoDetectGrid,
-  hexToRgb,
-  processPixelArt,
-  type ProcessResult,
-  type SamplingMode,
-} from '../engine/pixel-engine';
+import { autoDetectGrid, hexToRgb, processPixelArt, type ProcessResult, type SamplingMode } from '../engine/pixel-engine';
 import { generateCorruptedSampleSprite } from '../engine/sample-sprite';
 
 type ViewMode = 'split' | 'side' | 'result';
@@ -371,8 +365,7 @@ export function mountApp(root: HTMLElement): void {
     resultCtx.putImageData(result.imageData, 0, 0);
 
     statsLabel.textContent =
-      `Source ${state.sourceCanvas.width}×${state.sourceCanvas.height} → ` +
-      `Grille ${result.gridWidth}×${result.gridHeight} • ${result.palette.length} couleurs`;
+      `Source ${state.sourceCanvas.width}×${state.sourceCanvas.height} → ` + `Grille ${result.gridWidth}×${result.gridHeight} • ${result.palette.length} couleurs`;
 
     renderPalette();
     drawViewport();
@@ -411,13 +404,7 @@ export function mountApp(root: HTMLElement): void {
 
       const cleanedW = state.result.gridWidth * state.pixelSize * state.zoom;
       const cleanedH = state.result.gridHeight * state.pixelSize * state.zoom;
-      ctx.drawImage(
-        resultCanvas,
-        rightX + state.offsetX * state.zoom,
-        topY + state.offsetY * state.zoom,
-        cleanedW,
-        cleanedH,
-      );
+      ctx.drawImage(resultCanvas, rightX + state.offsetX * state.zoom, topY + state.offsetY * state.zoom, cleanedW, cleanedH);
       return;
     }
 
@@ -676,7 +663,7 @@ export function mountApp(root: HTMLElement): void {
   let lastX = 0;
   let lastY = 0;
 
-  stage.addEventListener('pointerdown', (e) => {
+  stage.addEventListener('pointerdown', e => {
     if (!state.sourceCanvas) return;
     const rect = stage.getBoundingClientRect();
     const mx = e.clientX - rect.left;
@@ -695,7 +682,7 @@ export function mountApp(root: HTMLElement): void {
     stage.setPointerCapture(e.pointerId);
   });
 
-  stage.addEventListener('pointermove', (e) => {
+  stage.addEventListener('pointermove', e => {
     if (!state.sourceCanvas) return;
     if (draggingCurtain) {
       const rect = stage.getBoundingClientRect();
@@ -723,7 +710,7 @@ export function mountApp(root: HTMLElement): void {
 
   stage.addEventListener(
     'wheel',
-    (e) => {
+    e => {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
       state.zoom = Math.max(0.25, Math.min(20, state.zoom * factor));
@@ -733,19 +720,19 @@ export function mountApp(root: HTMLElement): void {
   );
 
   // Drag & Drop + Paste
-  stage.addEventListener('dragover', (e) => {
+  stage.addEventListener('dragover', e => {
     e.preventDefault();
     stage.classList.add('is-dragover');
   });
   stage.addEventListener('dragleave', () => stage.classList.remove('is-dragover'));
-  stage.addEventListener('drop', (e) => {
+  stage.addEventListener('drop', e => {
     e.preventDefault();
     stage.classList.remove('is-dragover');
     const file = e.dataTransfer?.files?.[0];
     if (file && file.type.startsWith('image/')) loadImageFile(file);
   });
 
-  window.addEventListener('paste', (e) => {
+  window.addEventListener('paste', e => {
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const item of items) {
