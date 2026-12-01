@@ -4,28 +4,25 @@ Application web pour nettoyer les **mixels** et supprimer les **dégradés subti
 
 ## Installation
 
-### Option 1 : depuis un clone local de `dot-stash` (recommandé en dev)
-
-1. Compilez d'abord `dot-stash` dans son dossier (ex. `../dot-stash`) :
-   ```bash
-   cd ../dot-stash
-   npm install
-   npm run build:all
-   ```
-2. Dans ce projet, pointez la dépendance vers votre dossier local :
-   ```bash
-   npm install ../dot-stash
-   npm run dev
-   ```
-
-### Option 2 : depuis npm ou GitHub
+`dot-stash` n'est pas publié sur npm : la dépendance pointe vers l'archive de la release GitHub (`package.json`).
 
 ```bash
 npm install
-# ou depuis GitHub :
-# npm install github:jezoock/dot-stash
 npm run dev
 ```
+
+Pour utiliser un clone local de `dot-stash` à la place (développement conjoint) :
+
+```bash
+cd ../dot-stash && npm install && npm run build:all
+cd ../pixClean && npm install ../dot-stash
+```
+
+> L'installation via `npm install github:jezoock/dot-stash` ne fonctionne pas (le dépôt ne contient pas le build) ; utilisez l'archive de release.
+
+## Scripts
+
+`npm run typecheck`, `lint`, `lint:fix`, `format`, `format:check`, `test`, `test:watch`, `build`.
 
 ## Composants `dot-stash` utilisés
 
