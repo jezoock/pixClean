@@ -1,0 +1,12 @@
+{
+  // Type-checks the engine WITHOUT the DOM lib: any reference to ImageData,
+  // document, canvas, window... fails to compile. Run: npx tsc -p src/engine
+  // (also enforced from Vitest by src/engine/no-dom.spec.ts).
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["./**/*.ts"],
+  "exclude": ["./**/*.spec.ts", "./test-helpers.ts"]
+}

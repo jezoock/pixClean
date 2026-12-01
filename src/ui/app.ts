@@ -1,5 +1,5 @@
-import { autoDetectGrid, hexToRgb, processPixelArt, type ProcessResult, type SamplingMode } from '../engine/pixel-engine';
-import { generateCorruptedSampleSprite } from '../engine/sample-sprite';
+import { generateCorruptedSampleSprite } from '../demo/sample-sprite';
+import { autoDetectGrid, hexToRgb, processPixelArt, type ProcessResult, type SamplingMode } from '../engine';
 
 type ViewMode = 'split' | 'side' | 'result';
 
@@ -356,13 +356,13 @@ export function mountApp(root: HTMLElement): void {
       maxColors: state.maxColors,
       alphaThreshold: state.alphaThreshold,
       despeckle: state.despeckle,
-      paletteOverrides: state.paletteOverrides,
+      paletteOverrides: Array.from(state.paletteOverrides, ([index, rgb]) => ({ index, rgb })),
     });
 
     state.result = result;
     resultCanvas.width = result.gridWidth;
     resultCanvas.height = result.gridHeight;
-    resultCtx.putImageData(result.imageData, 0, 0);
+    resultCtx.putImageData(new ImageData(result.image.data, result.gridWidth, result.gridHeight), 0, 0);
 
     statsLabel.textContent =
       `Source ${state.sourceCanvas.width}×${state.sourceCanvas.height} → ` + `Grille ${result.gridWidth}×${result.gridHeight} • ${result.palette.length} couleurs`;
