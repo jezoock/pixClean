@@ -4,32 +4,29 @@ Application web pour nettoyer les **mixels** et supprimer les **dégradés subti
 
 ## Installation
 
-### Option 1 : depuis un clone local de `dot-stash` (recommandé en dev)
-
-1. Compilez d'abord `dot-stash` dans son dossier (ex. `../dot-stash`) :
-   ```bash
-   cd ../dot-stash
-   npm install
-   npm run build:all
-   ```
-2. Dans ce projet, pointez la dépendance vers votre dossier local :
-   ```bash
-   npm install ../dot-stash
-   npm run dev
-   ```
-
-### Option 2 : depuis npm ou GitHub
+`dot-stash` n'est pas publié sur npm : la dépendance pointe vers l'archive de la release GitHub (`package.json`).
 
 ```bash
 npm install
-# ou depuis GitHub :
-# npm install github:jezoock/dot-stash
 npm run dev
 ```
 
+Pour utiliser un clone local de `dot-stash` à la place (développement conjoint) :
+
+```bash
+cd ../dot-stash && npm install && npm run build:all
+cd ../pixClean && npm install ../dot-stash
+```
+
+> L'installation via `npm install github:jezoock/dot-stash` ne fonctionne pas (le dépôt ne contient pas le build) ; utilisez l'archive de release.
+
+## Scripts
+
+`npm run typecheck`, `lint`, `lint:fix`, `format`, `format:check`, `test`, `test:watch`, `build`.
+
 ## Composants `dot-stash` utilisés
 
-- **`ds-panel`** (`type="collapsible"`, `expanded`, `level="2"`) : sections repliables de la barre latérale (*Grille & Anti-Mixels*, *Palette & Aplats*, *Export PNG*).
+- **`ds-panel`** (`type="collapsible"`, `expanded`, `level="2"`) : sections repliables de la barre latérale (_Grille & Anti-Mixels_, _Palette & Aplats_, _Export PNG_).
 - **`ds-range`** : curseurs de taille de pixel, décalage X/Y, nombre max de couleurs et seuil alpha (avec appels à `refresh()` lors des mises à jour programmatiques).
 - **`ds-field`** : champs de formulaire avec label, aide et suffixe (`Largeur cible`, `Échantillonnage`, `Échelle d'export`).
 - **`ds-toggle`** (`type="switch"`) : interrupteur accessible pour le filtre anti-pixels isolés (événement `toggle`).
