@@ -126,6 +126,27 @@ export interface GridParams {
 }
 
 export type PaletteEntrySource = 'auto' | 'host' | 'added';
+/** Result of `autoDetectGrid`: a `GridParams` (usable as is in the options) plus per-axis periods and a confidence. */
+export interface GridDetection extends GridParams {
+  /** Common period when X and Y agree (`pixelSizeX === pixelSizeY`), else their geometric mean. */
+  pixelSize: number;
+  /** Grid phase in source pixels, in `[0, pixelSizeX)` / `[0, pixelSizeY)`; integers when the period is. */
+  offsetX: number;
+  offsetY: number;
+  /** Source pixels per logical pixel horizontally / vertically (may be fractional, e.g. 7.5). */
+  pixelSizeX: number;
+  pixelSizeY: number;
+  /** 0..1: how well the grid explains the edges of the image. Below ~0.5, probably not upscaled pixel art. */
+  confidence: number;
+}
+
+/** Search range of `autoDetectGrid` (plain JSON). */
+export interface GridDetectOptions {
+  /** Smallest period considered (default and minimum 2). */
+  minPixelSize?: number;
+  /** Largest period considered (default 64, and at most a third of the image size). */
+  maxPixelSize?: number;
+}
 
 export interface PaletteEntry {
   /** Position in the palette, the value used in `ProcessResult.indices`. Changes between runs; use `id`. */

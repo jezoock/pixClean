@@ -8,8 +8,9 @@ It is meant to run anywhere JavaScript runs: Node, a Web Worker, the main thread
 import { autoDetectGrid, processPixelArt, normalizeOptions, type PixelBuffer } from './engine';
 
 const source: PixelBuffer = { width, height, data }; // data: Uint8ClampedArray, RGBA
-const grid = autoDetectGrid(source); // { pixelSize, offsetX, offsetY }
-const result = processPixelArt(source, { ...grid, maxColors: 12, despeckle: true });
+const grid = autoDetectGrid(source); // { pixelSize, offsetX, offsetY, pixelSizeX, pixelSizeY, confidence }
+const { pixelSize, offsetX, offsetY } = grid.confidence >= 0.5 ? grid : { pixelSize: 1, offsetX: 0, offsetY: 0 };
+const result = processPixelArt(source, { pixelSize, offsetX, offsetY, maxColors: 12, despeckle: true });
 
 result.image; // PixelBuffer, gridWidth x gridHeight, 1 px per logical pixel
 result.indices; // Int16Array, -1 = transparent, otherwise a palette index
@@ -135,3 +136,4 @@ Every colour comparison (quantisation, nearest-colour mapping, edit and previous
 - **No DOM**: nothing from `DOM`/`WebWorker` libs. This is enforced by `src/engine/tsconfig.json` (`lib: ["ES2022"]`, no ambient types), checked from the test suite (`no-dom.spec.ts`) and by `npx tsc -p src/engine`.
 - **Algorithms**: with no edit and the `auto` source, quantisation gives the same palette as the pre-refactor engine (K-Means++ with Redmean distance, 3-of-4 despeckle). Behaviour fixes are tracked separately: grid detection (E-2), OKLab.
 - **`previousPalette`** only changes ids: same pixels and options give the same colours and indices with or without it.
+- **Algorithms unchanged** from the pre-refactor engine (K-Means++ with Redmean distance, 3-of-4 despeckle), except grid detection, rewritten in E-2. Behaviour fixes are tracked separately: OKLab, palette (E-3 to E-5).

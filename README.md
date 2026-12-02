@@ -2,13 +2,14 @@
 
 Nettoyage de pixel art généré par IA (détection de grille, échantillonnage anti-mixels, réduction de palette), distribué comme **composant web réutilisable** : `<pc-editor>`, une bibliothèque **Stencil 4** construite sur les composants et le moteur SCSS de [**dot-stash**](https://github.com/jezoock/dot-stash). Elle s'intègre comme un plugin dans d'autres applications (application web d'édition pixel art, application Tauri 2).
 
-> État : fondation (tâche U-1). `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème ; les régions sont vides et le moteur (`src/engine/`) n'est pas encore branché : la vue, les panneaux et la palette arrivent avec les tâches U-2 à U-4.
+> État : `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème. La zone de vue affiche l'image dans `<pc-viewport>` (tâche U-2) : sprite de test ou image importée, nettoyée par le moteur sur la grille détectée. Les panneaux de la barre latérale et la palette arrivent avec les tâches U-3 et U-4.
 
 ## Architecture
 
 ```text
 src/
   components/pc-editor/   <pc-editor> : pc-editor.tsx, sa feuille de structure (pc-editor.scss) et son readme (généré)
+  components/pc-viewport/ <pc-viewport> : la vue de l'image (voir plus bas), ses utilitaires purs (viewport-math.ts, testés par Vitest)
   themes/pixelclean/      le thème PixelClean, construit avec le moteur SCSS de dot-stash
     _tokens.scss          le moteur dot-stash configuré (palette sombre, polices, tailles)
     _base.scss            styles de base, limités à pc-editor (box model, focus, mouvement réduit…)
@@ -104,6 +105,26 @@ import 'pixelclean/components/pc-editor.js'; // <pc-editor> devient un composant
 
 Le détail (propriétés, custom properties, dépendances) est dans [src/components/pc-editor/readme.md](src/components/pc-editor/readme.md), généré à chaque build.
 
+## La vue : `<pc-viewport>`
+
+`<pc-viewport>` affiche la source et le résultat du moteur dans la région de vue de l'éditeur. Les deux images vivent dans **le même plan, celui de la source** : le résultat est posé à l'emplacement de sa grille (`grid` : pixels source par pixel logique et phase), si bien que l'avant et l'après coïncident, et que le zoom et le déplacement sont communs à tous les modes. Les canvas sont dessinés au plus proche voisin, à la densité de pixels de l'écran : les pixels restent nets à tout zoom.
+
+| Propriété  | Rôle                                                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `source`   | `PixelBuffer` de l'image à nettoyer                                                                            |
+| `result`   | `ProcessResult` du moteur (sans lui, seule la source s'affiche)                                                |
+| `grid`     | `GridParams` : place le résultat sur la source et dessine la grille                                            |
+| `mode`     | `split` (séparateur avant/après), `side` (côte à côte, zoom et déplacement synchronisés), `result` ou `source` |
+| `showGrid` | Grille des cellules détectées sur la source, des pixels de sortie sur le résultat                              |
+
+Événements : `pcPickColor` (`{ x, y, rgb, alpha, paletteIndex?, target }`, au clic ou sur Entrée ; `x`/`y` en pixels source, ou en pixels logiques pour le résultat) et `pcViewChange` (`{ mode, zoom, showGrid }`). Méthodes : `fit()`, `actualSize()`, `zoomIn()`, `zoomOut()`.
+
+Interactions : molette et pincement zooment **autour du curseur** ; glisser, glisser avec Espace ou avec le bouton du milieu déplace l'image ; boutons −, +, Ajuster et 1:1 (1:1 est bien 100 % : un pixel source par pixel CSS). Au clavier (l'image prend le focus) : les flèches déplacent le curseur de pixel, Maj + flèches déplacent la vue, Entrée prélève la couleur, `+`, `-`, `0` (ajuster) et `1` (100 %) zooment ; le séparateur est un curseur (`role="slider"`, flèches, Début, Fin).
+
+Le composant ne garde aucun écouteur global après sa déconnexion : son `ResizeObserver` est déconnecté, et les écouteurs `keydown`/`keyup` du document (suivre la touche Espace), posés seulement tant que le pointeur est sur l'image, sont retirés. Les calculs (zoom, déplacement, ajustement, grille) sont des fonctions pures (`viewport-math.ts`).
+
+Il se met en forme avec le thème de `<pc-editor>` (jetons `--pc-viewport-*` déclarés par le thème) : il se monte dans l'éditeur.
+
 ## Thème
 
 Le thème PixelClean (`src/themes/pixelclean/`) suit « Creating a theme » du README de dot-stash : `_tokens.scss` configure le moteur du paquet (`@forward 'dot-stash/scss/engine' with (…)`, résolu par le chemin de chargement `node_modules` de `stencil.config.ts`), et les habillages des `ds-*` utilisés sont repris du thème `default` et adaptés aux jetons sombres. Les familles de couleurs propres au thème sont nommées par rôle : `surface` (fonds), `text`, `border`, `highlight`, `toast`, `logo`.
@@ -141,10 +162,10 @@ npm start          # build de développement, page src/index.html sur http://loc
 | `npm run typecheck`    | `tsc --noEmit` (composants, moteur, tests)                                                       |
 | `npm run lint`         | ESLint                                                                                           |
 | `npm run format:check` | Prettier (`npm run format` pour corriger)                                                        |
-| `npm test`             | Tests unitaires du moteur (Vitest)                                                               |
+| `npm test`             | Tests unitaires (Vitest) : moteur et calculs de la vue                                           |
 | `npm run test:browser` | Tests navigateur du build de production (Playwright/Chromium) : lancer `npm run build` avant     |
 | `npm pack`             | Archive `pixelclean-<version>.tgz` (reconstruit le build de production)                          |
 
-`npm run test:browser` vérifie, dans Chromium, que `<pc-editor>` et ses `ds-*` s'hydratent sans erreur ni requête en échec, avec le chargeur paresseux (`www/`) et avec les éléments autonomes regroupés par **Vite** dans un hôte qui définit lui-même certains `ds-*` ; que le thème reste dans l'éditeur (rien sur `html`, `body`, `:root`) et cède aux surcharges de l'hôte ; et qu'un `ds-field` est lisible sur le thème sombre (contrastes WCAG). Chromium s'installe avec `npx playwright install chromium`.
+`npm run test:browser` vérifie, dans Chromium, que `<pc-editor>` et ses `ds-*` s'hydratent sans erreur ni requête en échec, avec le chargeur paresseux (`www/`) et avec les éléments autonomes regroupés par **Vite** dans un hôte qui définit lui-même certains `ds-*` ; que le thème reste dans l'éditeur (rien sur `html`, `body`, `:root`) et cède aux surcharges de l'hôte ; et qu'un `ds-field` est lisible sur le thème sombre (contrastes WCAG). `test/browser/viewport.test.mjs` pilote `<pc-viewport>` dans le build (modes, zoom sur le curseur, molette et pincement, déplacement, séparateur, grille, pipette, clavier, nettoyage à la déconnexion). Chromium s'installe avec `npx playwright install chromium`.
 
 La CI (`.github/workflows/ci.yml`) lance typecheck, lint, format, tests unitaires, build, vérification des fichiers générés, tests navigateur et `npm pack --dry-run`.

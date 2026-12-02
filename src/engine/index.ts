@@ -10,6 +10,8 @@ export { PALETTE_SOURCES, SAMPLING_MODES } from './types';
 export type {
   EngineOptions,
   EngineOptionsInput,
+  GridDetectOptions,
+  GridDetection,
   GridParams,
   HostColor,
   HostColorInput,
@@ -28,3 +30,21 @@ export type {
   Rgb,
   SamplingMode,
 } from './types';
+export {
+  adler32,
+  crc32,
+  deflateRaw,
+  encodePngIndexed,
+  encodePngRgba,
+  formatGpl,
+  formatHex,
+  formatJascPal,
+  formatPalette,
+  indexedBitDepth,
+  parseGpl,
+  parseHex,
+  parseJascPal,
+  parsePalette,
+  zlibCompress,
+} from './export';
+export type { PaletteFormat, PaletteWriteOptions, ParsedPalette, PngOptions, PngPaletteColor } from './export';
