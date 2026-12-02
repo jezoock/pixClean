@@ -4,6 +4,8 @@ Headless pixel-art clean-up filter: it takes an RGBA image that is _supposed_ to
 
 It is meant to run anywhere JavaScript runs: Node, a Web Worker, the main thread, Tauri.
 
+To run it off the main thread, use `createEngineClient()` (see the main README, "Moteur hors du fil principal").
+
 ```ts
 import { autoDetectGrid, processPixelArt, normalizeOptions, type PixelBuffer } from './engine';
 

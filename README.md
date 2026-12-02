@@ -18,7 +18,9 @@ src/
   engine/                 le moteur de traitement (TypeScript pur), testé par Vitest
   components.d.ts         typages des composants (généré par Stencil)
   index.html              page de développement (www/)
-  index.ts                entrée du paquet (types)
+  worker/                 le moteur hors du fil principal : EngineClient (client.ts), point d'entrée du worker (engine.worker.ts)
+  index.ts                entrée du paquet (types, EngineClient)
+scripts/build-worker.mjs  empaquette le worker : dist/worker/engine.worker.js
 test/browser/             tests navigateur du build de production (Playwright)
 stencil.config.ts         sorties dist, dist-custom-elements, docs-readme et www
 ```
@@ -125,6 +127,44 @@ Le composant ne garde aucun écouteur global après sa déconnexion : son `Resiz
 
 Il se met en forme avec le thème de `<pc-editor>` (jetons `--pc-viewport-*` déclarés par le thème) : il se monte dans l'éditeur.
 
+## Moteur hors du fil principal : `EngineClient`
+
+`createEngineClient()` (exporté par `pixelclean`) exécute `autoDetectGrid` et `processPixelArt` dans un Web Worker. L'API est à base de promesses ; les tampons du résultat sont **transférés** (pas copiés).
+
+```ts
+import { createEngineClient, isAbortError } from 'pixelclean';
+
+const engine = createEngineClient();
+try {
+  const grid = await engine.detectGrid(imageData);
+  const result = await engine.process(imageData, { pixelSize: grid.pixelSize, maxColors: 12 }, { previousPalette });
+} catch (error) {
+  if (!isAbortError(error)) throw error; // requête remplacée ou annulée : ignorer
+}
+engine.terminate(); // au démontage
+```
+
+- **Le dernier gagne**, par type de requête : un nouvel appel à `process` (ou `detectGrid`) remplace celui en attente, dont la promesse est rejetée par une `AbortError` (`isAbortError(error)`), et sa réponse tardive est ignorée. `process` et `detectGrid` ne s'annulent pas entre eux.
+- `engine.processDebounced(source, options, context, { delay })` attend `delay` ms (150 par défaut) un appel plus récent avant d'envoyer ; les appels écartés sont rejetés par une `AbortError`.
+- Chaque méthode accepte `{ signal }` (`AbortSignal`) ; `terminate()` rejette les requêtes en attente et libère le worker.
+- La source est **copiée** vers le worker (l'appelant garde son tampon) ; `transferSource: true` la transfère à la place (le tampon de l'appelant est alors détaché).
+- **Repli** : sans `Worker` (tests, SSR, hôte qui l'interdit), ou si le worker ne se charge pas, le calcul se fait dans le fil courant avec la même API et les mêmes résultats (`engine.mode` vaut `'worker'` ou `'in-thread'`). `createEngineClient({ inThread: true })` force ce mode. Le calcul en fil courant reste asynchrone, mais bloque le fil pendant son exécution.
+- L'annulation est **coopérative côté client seulement** : un calcul déjà commencé dans le worker va à son terme (son résultat est jeté), le suivant attend la fin du précédent.
+
+### Fournir son propre worker
+
+Le worker par défaut est `engine.worker.js`, cherché à côté du module du client (`new URL('./worker/engine.worker.js', import.meta.url)`) : le build le copie à côté de `dist/esm/`, `dist/components/` et `dist/pixelclean/`, et le publie aussi sous `pixelclean/worker`. Un hôte qui ne peut pas s'en contenter (bundler qui ne réécrit pas l'URL, Tauri, CSP) donne le sien :
+
+```ts
+import workerUrl from 'pixelclean/worker?url'; // Vite : URL du worker empaqueté
+
+createEngineClient({ workerUrl });
+// ou, avec une fabrique (worker de l'hôte, Blob…) : tout objet qui a postMessage, terminate, onmessage et onerror
+createEngineClient({ createWorker: () => new Worker(new URL('./my-worker.ts', import.meta.url), { type: 'module' }) });
+```
+
+Un worker maison reprend `src/worker/engine.worker.ts` : il reçoit `{ id, type: 'detect' | 'process', source, options, context }` et répond `runRequest(request)` (voir `src/worker/run.ts`). Sous une CSP stricte, autorisez `worker-src` pour l'origine du script.
+
 ## Thème
 
 Le thème PixelClean (`src/themes/pixelclean/`) suit « Creating a theme » du README de dot-stash : `_tokens.scss` configure le moteur du paquet (`@forward 'dot-stash/scss/engine' with (…)`, résolu par le chemin de chargement `node_modules` de `stencil.config.ts`), et les habillages des `ds-*` utilisés sont repris du thème `default` et adaptés aux jetons sombres. Les familles de couleurs propres au thème sont nommées par rôle : `surface` (fonds), `text`, `border`, `highlight`, `toast`, `logo`.
@@ -166,6 +206,6 @@ npm start          # build de développement, page src/index.html sur http://loc
 | `npm run test:browser` | Tests navigateur du build de production (Playwright/Chromium) : lancer `npm run build` avant     |
 | `npm pack`             | Archive `pixelclean-<version>.tgz` (reconstruit le build de production)                          |
 
-`npm run test:browser` vérifie, dans Chromium, que `<pc-editor>` et ses `ds-*` s'hydratent sans erreur ni requête en échec, avec le chargeur paresseux (`www/`) et avec les éléments autonomes regroupés par **Vite** dans un hôte qui définit lui-même certains `ds-*` ; que le thème reste dans l'éditeur (rien sur `html`, `body`, `:root`) et cède aux surcharges de l'hôte ; et qu'un `ds-field` est lisible sur le thème sombre (contrastes WCAG). `test/browser/viewport.test.mjs` pilote `<pc-viewport>` dans le build (modes, zoom sur le curseur, molette et pincement, déplacement, séparateur, grille, pipette, clavier, nettoyage à la déconnexion). Chromium s'installe avec `npx playwright install chromium`.
+`npm run test:browser` vérifie, dans Chromium, que `<pc-editor>` et ses `ds-*` s'hydratent sans erreur ni requête en échec, avec le chargeur paresseux (`www/`) et avec les éléments autonomes regroupés par **Vite** dans un hôte qui définit lui-même certains `ds-*` ; que le thème reste dans l'éditeur (rien sur `html`, `body`, `:root`) et cède aux surcharges de l'hôte ; et qu'un `ds-field` est lisible sur le thème sombre (contrastes WCAG). `test/browser/worker.test.mjs` vérifie qu'un vrai worker renvoie un résultat, depuis le build servi tel quel et depuis un hôte Vite (worker par défaut et `pixelclean/worker?url`). `test/browser/viewport.test.mjs` pilote `<pc-viewport>` dans le build (modes, zoom sur le curseur, molette et pincement, déplacement, séparateur, grille, pipette, clavier, nettoyage à la déconnexion). Chromium s'installe avec `npx playwright install chromium`.
 
 La CI (`.github/workflows/ci.yml`) lance typecheck, lint, format, tests unitaires, build, vérification des fichiers générés, tests navigateur et `npm pack --dry-run`.
