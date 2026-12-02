@@ -3,11 +3,11 @@ import { DEFAULT_OPTIONS, LIMITS, OPTIONS_VERSION, normalizeOptions } from './op
 import type { EngineOptionsInput } from './types';
 
 describe('normalizeOptions', () => {
-  it('fills every default and stamps version 2', () => {
+  it('fills every default and stamps version 3', () => {
     const o = normalizeOptions();
     expect(o).toEqual(DEFAULT_OPTIONS);
-    expect(o.version).toBe(2);
-    expect(OPTIONS_VERSION).toBe(2);
+    expect(o.version).toBe(3);
+    expect(OPTIONS_VERSION).toBe(3);
     expect(normalizeOptions({})).toEqual(o);
     expect(normalizeOptions(null)).toEqual(o);
   });
@@ -31,6 +31,7 @@ describe('normalizeOptions', () => {
       maxColors: 10,
       alphaThreshold: 200,
       despeckle: true,
+      background: { mode: 'color', colors: [[1, 2, 3]], point: { x: 4, y: 5 }, tolerance: 30, connectedOnly: false },
       metric: 'oklab',
       palette: {
         source: 'host',
@@ -40,7 +41,7 @@ describe('normalizeOptions', () => {
         legacyOverrides: [{ index: 1, rgb: [1, 2, 3] }],
       },
     };
-    expect(normalizeOptions({ version: 2, ...input })).toEqual({ version: 2, ...input });
+    expect(normalizeOptions({ version: 3, ...input })).toEqual({ version: 3, ...input });
   });
 
   it('clamps numeric values to their supported range', () => {
@@ -77,9 +78,9 @@ describe('normalizeOptions', () => {
     expect(normalizeOptions(garbage)).toEqual(DEFAULT_OPTIONS);
   });
 
-  it('ignores any incoming version and always emits 2', () => {
-    expect(normalizeOptions({ version: 99 }).version).toBe(2);
-    expect(normalizeOptions({ version: 1 }).version).toBe(2);
+  it('ignores any incoming version and always emits 3', () => {
+    expect(normalizeOptions({ version: 99 }).version).toBe(3);
+    expect(normalizeOptions({ version: 1 }).version).toBe(3);
   });
 
   it('is idempotent', () => {
@@ -115,7 +116,7 @@ describe('v1 -> v2 migration (paletteOverrides)', () => {
   it('moves v1 rank-based overrides to palette.legacyOverrides and drops the v1 field', () => {
     const v1 = { version: 1, maxColors: 8, paletteOverrides: [{ index: 0, rgb: [1, 2, 3] as [number, number, number] }] };
     const o = normalizeOptions(v1);
-    expect(o.version).toBe(2);
+    expect(o.version).toBe(3);
     expect(o.maxColors).toBe(8);
     expect(o.palette.legacyOverrides).toEqual([{ index: 0, rgb: [1, 2, 3] }]);
     expect(o.palette.edits).toEqual([]);
@@ -127,6 +128,7 @@ describe('v1 -> v2 migration (paletteOverrides)', () => {
     const overrides = [{ index: 2, rgb: [9, 9, 9] as [number, number, number] }];
     expect(normalizeOptions({ paletteOverrides: overrides }).palette.legacyOverrides).toEqual(overrides);
     expect(normalizeOptions({ version: 2, paletteOverrides: overrides }).palette.legacyOverrides).toEqual([]);
+    expect(normalizeOptions({ version: 3, paletteOverrides: overrides }).palette.legacyOverrides).toEqual([]);
   });
 
   it('keeps the last override per index (like repeated Map.set) and sorts by index', () => {
@@ -235,10 +237,71 @@ describe('serialisation', () => {
   });
 });
 
+describe('background options (v2 -> v3 migration)', () => {
+  it('adds a default `off` group to v1 and v2 options, keeping the rest', () => {
+    const v2 = normalizeOptions({ version: 2, maxColors: 9, palette: { source: 'seeded' } });
+    expect(v2.version).toBe(3);
+    expect(v2.maxColors).toBe(9);
+    expect(v2.palette.source).toBe('seeded');
+    expect(v2.background).toEqual({ mode: 'off', colors: [], point: null, tolerance: 16, connectedOnly: true });
+    expect(normalizeOptions({ maxColors: 9 }).background).toEqual(v2.background);
+    expect(DEFAULT_OPTIONS.background.mode).toBe('off');
+  });
+
+  it('clamps and sanitises every field', () => {
+    const o = normalizeOptions({
+      background: {
+        mode: 'nope' as never,
+        colors: [[300, -5, 9.6], [1, 2], 'x', [300, 0, 10], null, [0, 0, 0]] as never,
+        point: { x: -4, y: 12.9 },
+        tolerance: 999,
+        connectedOnly: 'yes' as never,
+      },
+    });
+    expect(o.background).toEqual({
+      mode: 'off',
+      colors: [
+        [255, 0, 10],
+        [0, 0, 0],
+      ],
+      point: { x: 0, y: 12 },
+      tolerance: LIMITS.backgroundTolerance.max,
+      connectedOnly: true,
+    });
+    expect(normalizeOptions({ background: { tolerance: -3 } }).background.tolerance).toBe(0);
+    expect(normalizeOptions({ background: { point: { x: Number.NaN, y: 1 } } }).background.point).toBeNull();
+    expect(normalizeOptions({ background: 5 as never }).background).toEqual(DEFAULT_OPTIONS.background);
+  });
+
+  it('keeps at most LIMITS.backgroundColors colours', () => {
+    const colors = Array.from({ length: 20 }, (_, i) => [i, 0, 0] as [number, number, number]);
+    expect(normalizeOptions({ background: { colors } }).background.colors).toEqual(colors.slice(0, LIMITS.backgroundColors));
+  });
+
+  it('is idempotent and survives JSON', () => {
+    const once = normalizeOptions({
+      background: {
+        mode: 'point',
+        point: { x: 3.7, y: 9 },
+        colors: [
+          [1, 2, 3],
+          [1, 2, 3],
+        ],
+        tolerance: 7.4,
+        connectedOnly: false,
+      },
+    });
+    expect(normalizeOptions(once)).toEqual(once);
+    expect(JSON.parse(JSON.stringify(once))).toEqual(once);
+    expect(normalizeOptions(JSON.parse(JSON.stringify(once)))).toEqual(once);
+    expect(once.background).toEqual({ mode: 'point', colors: [[1, 2, 3]], point: { x: 3, y: 9 }, tolerance: 7, connectedOnly: false });
+  });
+});
+
 describe('metric option', () => {
-  it('defaults to redmean (unchanged behaviour) without bumping the options version', () => {
+  it('defaults to redmean (unchanged behaviour)', () => {
     expect(normalizeOptions().metric).toBe('redmean');
-    expect(OPTIONS_VERSION).toBe(2);
+    expect(OPTIONS_VERSION).toBe(3);
   });
 
   it('accepts redmean and oklab, falls back to the default for anything else', () => {

@@ -1,7 +1,11 @@
 import {
+  BACKGROUND_MODES,
   COLOR_METRIC_NAMES,
   PALETTE_SOURCES,
   SAMPLING_MODES,
+  type BackgroundMode,
+  type BackgroundOptions,
+  type BackgroundPoint,
   type ColorMetricName,
   type EngineOptions,
   type EngineOptionsInput,
@@ -14,7 +18,7 @@ import {
   type SamplingMode,
 } from './types';
 
-export const OPTIONS_VERSION = 2;
+export const OPTIONS_VERSION = 3;
 
 export const DEFAULT_PALETTE_OPTIONS: Readonly<PaletteOptions> = Object.freeze({
   source: 'auto',
@@ -22,6 +26,14 @@ export const DEFAULT_PALETTE_OPTIONS: Readonly<PaletteOptions> = Object.freeze({
   limitHostColors: false,
   edits: Object.freeze([]) as unknown as PaletteEdit[],
   legacyOverrides: Object.freeze([]) as unknown as PaletteOverride[],
+});
+
+export const DEFAULT_BACKGROUND_OPTIONS: Readonly<BackgroundOptions> = Object.freeze({
+  mode: 'off',
+  colors: Object.freeze([]) as unknown as Rgb[],
+  point: null,
+  tolerance: 16,
+  connectedOnly: true,
 });
 
 export const DEFAULT_OPTIONS: Readonly<EngineOptions> = Object.freeze({
@@ -33,6 +45,7 @@ export const DEFAULT_OPTIONS: Readonly<EngineOptions> = Object.freeze({
   maxColors: 16,
   alphaThreshold: 128,
   despeckle: false,
+  background: DEFAULT_BACKGROUND_OPTIONS as BackgroundOptions,
   metric: 'redmean',
   palette: DEFAULT_PALETTE_OPTIONS as PaletteOptions,
 });
@@ -42,6 +55,9 @@ export const LIMITS = Object.freeze({
   offset: { min: 0, max: 65536 },
   maxColors: { min: 1, max: 256 },
   alphaThreshold: { min: 0, max: 255 },
+  backgroundTolerance: { min: 0, max: 255 },
+  /** Background colours kept (the first ones, after dropping invalid and duplicate entries). */
+  backgroundColors: 8,
   /** Host colours kept (the first ones, after dropping invalid entries and duplicate ids). */
   hostColors: 256,
   /** Edits kept (the first ones by id). */
@@ -130,6 +146,37 @@ function normalizeEdits(value: unknown): PaletteEdit[] {
     .slice(0, LIMITS.edits);
 }
 
+function normalizeBackgroundColors(value: unknown): Rgb[] {
+  if (!Array.isArray(value)) return [];
+  const out: Rgb[] = [];
+  for (const item of value as unknown[]) {
+    if (out.length >= LIMITS.backgroundColors) break;
+    const rgb = normalizeRgb(item);
+    if (rgb && !out.some(c => c[0] === rgb[0] && c[1] === rgb[1] && c[2] === rgb[2])) out.push(rgb);
+  }
+  return out;
+}
+
+function normalizeBackgroundPoint(value: unknown): BackgroundPoint | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { x, y } = value as { x?: unknown; y?: unknown };
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { x: Math.floor(clampNumber(x, 0, LIMITS.offset.max, 0)), y: Math.floor(clampNumber(y, 0, LIMITS.offset.max, 0)) };
+}
+
+function normalizeBackground(input: EngineOptionsInput): BackgroundOptions {
+  const raw: unknown = input.background;
+  const b = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const d = DEFAULT_BACKGROUND_OPTIONS;
+  return {
+    mode: BACKGROUND_MODES.includes(b.mode as BackgroundMode) ? (b.mode as BackgroundMode) : d.mode,
+    colors: normalizeBackgroundColors(b.colors),
+    point: normalizeBackgroundPoint(b.point),
+    tolerance: clampInt(b.tolerance, LIMITS.backgroundTolerance.min, LIMITS.backgroundTolerance.max, d.tolerance),
+    connectedOnly: typeof b.connectedOnly === 'boolean' ? b.connectedOnly : d.connectedOnly,
+  };
+}
+
 function normalizePalette(input: EngineOptionsInput): PaletteOptions {
   const raw: unknown = input.palette;
   const p = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
@@ -151,6 +198,7 @@ function normalizePalette(input: EngineOptionsInput): PaletteOptions {
  * survives `JSON.parse(JSON.stringify(x))` unchanged, and `normalizeOptions(normalizeOptions(x))`
  * deep-equals `normalizeOptions(x)`.
  *
+ * v2 -> v3: the `background` group is added (mode `off`, i.e. the v2 behaviour).
  * v1 -> v2: `paletteOverrides` (rank-based) becomes `palette.legacyOverrides`, which renders exactly as v1 did;
  * `anchorLegacyOverrides()` turns them into stable edits once a result is available.
  */
@@ -168,6 +216,7 @@ export function normalizeOptions(input: EngineOptionsInput | null | undefined = 
     maxColors: clampInt(src.maxColors, LIMITS.maxColors.min, LIMITS.maxColors.max, d.maxColors),
     alphaThreshold: clampInt(src.alphaThreshold, LIMITS.alphaThreshold.min, LIMITS.alphaThreshold.max, d.alphaThreshold),
     despeckle: typeof src.despeckle === 'boolean' ? src.despeckle : d.despeckle,
+    background: normalizeBackground(src),
     metric: COLOR_METRIC_NAMES.includes(src.metric as ColorMetricName) ? (src.metric as ColorMetricName) : d.metric,
     palette: normalizePalette(src),
   };
