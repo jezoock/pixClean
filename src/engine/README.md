@@ -16,25 +16,26 @@ result.image; // PixelBuffer, gridWidth x gridHeight, 1 px per logical pixel
 result.indices; // Int16Array, -1 = transparent, otherwise a palette index
 result.palette; // [{ index, id, rgb, hex, count, baseRgb, source, locked, edited }], sorted by descending count
 result.unmatchedEdits; // ids of edits that found no entry in this run
+result.background; // { mask, count, colors }: cells removed as background (see Background removal)
 ```
 
 ## API
 
-| Export                                                       | Purpose                                                                                                                                                    |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `processPixelArt(source, options?, context?)`                | Full pipeline: sample, resolve the palette, (despeckle), order palette. Options are normalised internally.                                                 |
-| `autoDetectGrid(source)`                                     | Estimates `{ pixelSize, offsetX, offsetY }`. _Known to be unreliable; being reworked in E-2._                                                              |
-| `normalizeOptions(input?)`                                   | Fills defaults, clamps every value, migrates v1 options. Never throws. Idempotent.                                                                         |
-| `setPaletteColor`, `lockPaletteColor`, `deletePaletteColor`  | Palette edit helpers: `(options, entry, ...)` -> new normalised options (see [Palette](#palette)).                                                         |
-| `mergePaletteColors`, `addPaletteColor`, `resetPaletteColor` | More edit helpers. `addPaletteColor` returns `{ options, id }`.                                                                                            |
-| `anchorLegacyOverrides(options, result)`                     | Turns v1 rank-based overrides into stable edits.                                                                                                           |
-| `DEFAULT_OPTIONS`, `DEFAULT_PALETTE_OPTIONS`, `LIMITS`       | Defaults (frozen) and accepted ranges.                                                                                                                     |
-| `OPTIONS_VERSION`                                            | Current options version (`2`).                                                                                                                             |
-| `REDMEAN_METRIC`, `DEFAULT_METRIC`, `ColorMetric`            | The colour distance used everywhere (see [Colour distance](#colour-distance)).                                                                             |
-| `rgbToHex`, `hexToRgb`, `SAMPLING_MODES`, `PALETTE_SOURCES`  | Colour helpers and enumerations.                                                                                                                           |
-| Types                                                        | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `PaletteOptions`, `PaletteEdit`, `HostColor`, `PaletteEntry`, `ProcessResult`, `ProcessContext`, ... |
+| Export                                                                               | Purpose                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `processPixelArt(source, options?, context?)`                                        | Full pipeline: sample, resolve the palette, (despeckle), order palette. Options are normalised internally.                                                                                          |
+| `autoDetectGrid(source)`                                                             | Estimates `{ pixelSize, offsetX, offsetY }`. _Known to be unreliable; being reworked in E-2._                                                                                                       |
+| `normalizeOptions(input?)`                                                           | Fills defaults, clamps every value, migrates v1 options. Never throws. Idempotent.                                                                                                                  |
+| `setPaletteColor`, `lockPaletteColor`, `deletePaletteColor`                          | Palette edit helpers: `(options, entry, ...)` -> new normalised options (see [Palette](#palette)).                                                                                                  |
+| `mergePaletteColors`, `addPaletteColor`, `resetPaletteColor`                         | More edit helpers. `addPaletteColor` returns `{ options, id }`.                                                                                                                                     |
+| `anchorLegacyOverrides(options, result)`                                             | Turns v1 rank-based overrides into stable edits.                                                                                                                                                    |
+| `DEFAULT_OPTIONS`, `DEFAULT_PALETTE_OPTIONS`, `DEFAULT_BACKGROUND_OPTIONS`, `LIMITS` | Defaults (frozen) and accepted ranges.                                                                                                                                                              |
+| `OPTIONS_VERSION`                                                                    | Current options version (`3`).                                                                                                                                                                      |
+| `REDMEAN_METRIC`, `DEFAULT_METRIC`, `ColorMetric`                                    | The colour distance used everywhere (see [Colour distance](#colour-distance)).                                                                                                                      |
+| `rgbToHex`, `hexToRgb`, `SAMPLING_MODES`, `PALETTE_SOURCES`                          | Colour helpers and enumerations.                                                                                                                                                                    |
+| Types                                                                                | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `PaletteOptions`, `BackgroundOptions`, `BackgroundResult`, `PaletteEdit`, `HostColor`, `PaletteEntry`, `ProcessResult`, `ProcessContext`, ... |
 
-Internal modules (`sampling`, `quantize`, `palette`, `palette-edits`, `color-metric`, `despeckle`, `grid-detect`, `color`, `options`, `pipeline`) are not part of the public API; import from `index.ts` only.
+Internal modules (`sampling`, `background`, `quantize`, `palette`, `palette-edits`, `color-metric`, `despeckle`, `grid-detect`, `color`, `options`, `pipeline`) are not part of the public API; import from `index.ts` only.
 
 ## Input / output contract
 
@@ -44,28 +45,62 @@ Internal modules (`sampling`, `quantize`, `palette`, `palette-edits`, `color-met
 
 ## Options
 
-`EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 2`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
+`EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 3`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
 
-| Option                    | Default  | Range / values                                                                      |
-| ------------------------- | -------- | ----------------------------------------------------------------------------------- |
-| `version`                 | `2`      | always `2`                                                                          |
-| `pixelSize`               | `1`      | 1 to 4096, fractions allowed                                                        |
-| `offsetX`/`offsetY`       | `0`      | 0 to 65536 (source pixels)                                                          |
-| `samplingMode`            | `'mode'` | `'mode'`, `'center'`, `'median'`, `'average'`                                       |
-| `maxColors`               | `16`     | integer 1 to 256: palette budget, fixed colours (locked, added) count first         |
-| `alphaThreshold`          | `128`    | integer 0 to 255                                                                    |
-| `despeckle`               | `false`  | boolean                                                                             |
-| `palette.source`          | `'auto'` | `'auto'`, `'host'`, `'seeded'`                                                      |
-| `palette.hostColors`      | `[]`     | `{ id, rgb }[]` (input may also be `[r, g, b]`, id then `host-<position>`), max 256 |
-| `palette.limitHostColors` | `false`  | boolean (`host` source)                                                             |
-| `palette.edits`           | `[]`     | `PaletteEdit[]`, one per id (last wins), sorted by id, max 512                      |
-| `palette.legacyOverrides` | `[]`     | `{ index, rgb }[]`, migrated from v1                                                |
+| Option                     | Default  | Range / values                                                                          |
+| -------------------------- | -------- | --------------------------------------------------------------------------------------- |
+| `version`                  | `3`      | always `3`                                                                              |
+| `pixelSize`                | `1`      | 1 to 4096, fractions allowed                                                            |
+| `offsetX`/`offsetY`        | `0`      | 0 to 65536 (source pixels)                                                              |
+| `samplingMode`             | `'mode'` | `'mode'`, `'center'`, `'median'`, `'average'`                                           |
+| `maxColors`                | `16`     | integer 1 to 256: palette budget, fixed colours (locked, added) count first             |
+| `alphaThreshold`           | `128`    | integer 0 to 255                                                                        |
+| `despeckle`                | `false`  | boolean                                                                                 |
+| `background.mode`          | `'off'`  | `'off'`, `'auto'`, `'color'`, `'point'` (see [Background removal](#background-removal)) |
+| `background.colors`        | `[]`     | `[r, g, b][]`, max 8, no duplicates (`color` mode)                                      |
+| `background.point`         | `null`   | `{ x, y }` in source pixels (`point` mode)                                              |
+| `background.tolerance`     | `16`     | integer 0 to 255: largest per-channel difference                                        |
+| `background.connectedOnly` | `true`   | boolean                                                                                 |
+| `palette.source`           | `'auto'` | `'auto'`, `'host'`, `'seeded'`                                                          |
+| `palette.hostColors`       | `[]`     | `{ id, rgb }[]` (input may also be `[r, g, b]`, id then `host-<position>`), max 256     |
+| `palette.limitHostColors`  | `false`  | boolean (`host` source)                                                                 |
+| `palette.edits`            | `[]`     | `PaletteEdit[]`, one per id (last wins), sorted by id, max 512                          |
+| `palette.legacyOverrides`  | `[]`     | `{ index, rgb }[]`, migrated from v1                                                    |
 
 `processPixelArt` accepts a partial, even untrusted object (e.g. parsed JSON) and calls `normalizeOptions` itself: unknown, mistyped or non-finite values fall back to the default, out-of-range numbers are clamped.
 
-### Migration from v1
+### Migration
+
+**v2 to v3**: v3 adds the `background` group. v2 options (no `background`) normalise to `mode: 'off'`, which behaves exactly like v2.
+
+**From v1**
 
 v1 options (`version: 1`, or no `version`) had `paletteOverrides: { index, rgb }[]`, where `index` was a rank in the frequency-sorted palette of the current run. `normalizeOptions` moves them to `palette.legacyOverrides`, which renders exactly as v1 did, so an old document looks the same. Ranks are not stable, so convert them as soon as a result is available: `options = anchorLegacyOverrides(options, processPixelArt(source, options))` replaces each one with an anchored edit on the entry it pointed to. On `version: 2` options, a top-level `paletteOverrides` is ignored.
+
+## Background removal
+
+An opaque background (a flat colour, or a smooth gradient as in the demo sprite) would take palette slots and stay opaque in the output. With `background.mode` other than `off`, matching cells become transparent (`indices` -1, alpha 0) **after sampling and before quantisation**: they are never counted for `maxColors` and never appear in `result.palette`. It works on the sampled logical cells, whatever the palette source (`auto`, `host`, `seeded`).
+
+| Mode    | Background is                                                                                                                                                                                       |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `off`   | nothing (default: the previous behaviour, bit for bit).                                                                                                                                             |
+| `auto`  | found from the border cells: the longest run of border cells that change by at most `tolerance` from one to the next, plus every border cell of the same colours (past a sprite touching the edge). |
+| `color` | cells within `tolerance` of one of `background.colors`.                                                                                                                                             |
+| `point` | the colour of the cell under `background.point` (source pixels, mapped through `pixelSize`/`offset`; a point outside the image takes the nearest cell). Nothing is removed if there is no point.    |
+
+- **Tolerance** is the largest difference on any RGB channel (0 to 255), not a colour-metric distance, so it is independent of `color-metric.ts`.
+- **Flat or gradient**: in `auto`, if every background border colour is within `tolerance` of their mean, the background is that colour and cells are matched against it. Otherwise it is a gradient: the flood follows it from cell to cell, a cell joining when it is within `tolerance` of the removed cell next to it (so the tolerance is per step: slow gradients work with a small one). `point` also follows gradients. `color` always matches the given colours.
+- **`connectedOnly: true`** (default): only cells connected (4-neighbours) to the image border (or to the picked cell for `point`) are removed, so an interior area of the background colour, e.g. the inside of a ring, is kept. **`false`**: every cell matching a background colour is removed, holes included. For a gradient this means every cell within `tolerance` of a border colour.
+- Already transparent cells are never counted and do not connect regions. In `auto`, nothing is removed if less than 20 % of the border looks like one background.
+- **Limit**: it is colour-based. A sprite colour within `tolerance` of the background that connects to it is removed too (the demo sprite's near-black outline is within a few levels of its background: use a tolerance of about 3 there, or `connectedOnly: false` with explicit colours).
+
+`result.background` tells the UI what was removed: `mask` (a `Uint8Array`, one byte per logical pixel, 1 = removed), `count`, and `colors`, the colours matched against (`auto`: the detected one, or up to 8 samples along a gradient; empty when nothing was found).
+
+```ts
+const result = processPixelArt(source, { pixelSize: 8, maxColors: 12, background: { mode: 'auto', tolerance: 16 } });
+result.background.count; // cells made transparent
+result.palette; // never contains the background
+```
 
 ## Palette
 

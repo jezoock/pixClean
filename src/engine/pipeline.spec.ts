@@ -149,7 +149,7 @@ describe('processPixelArt end to end', () => {
   });
 
   it('accepts options that went through JSON and applies defaults for missing ones', () => {
-    const viaJson = JSON.parse(JSON.stringify({ version: 2, ...options, samplingMode: 'median' }));
+    const viaJson = JSON.parse(JSON.stringify({ version: 3, ...options, samplingMode: 'median' }));
     expect(processPixelArt(source, viaJson)).toEqual(processPixelArt(source, { ...options, samplingMode: 'median' }));
     const fallback = processPixelArt(source); // pixelSize 1 default: 1:1 passthrough
     expect(fallback.gridWidth).toBe(source.width);
