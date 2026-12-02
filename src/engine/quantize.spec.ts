@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { collectColors, kMeans, quantizeKMeans, type WeightedColor } from './quantize';
+import { OKLAB_METRIC, REDMEAN_METRIC, rgbToOklab } from './color-metric';
+import { assignPixels, collectColors, kMeans, quantizeKMeans, type WeightedColor } from './quantize';
 import { makeBuffer, seededRandom, setPixel } from './test-helpers';
 import type { Rgb } from './types';
 
@@ -145,5 +146,127 @@ describe('kMeans with fixed centroids and seeds', () => {
       [10, 250, 10],
     ]);
     expect(Array.from(assignments)).toEqual([0, 1]);
+  });
+});
+
+function gradient(width: number, height: number, f: (u: number, v: number) => Rgb): Uint8ClampedArray {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.set([...f(x / (width - 1), y / (height - 1)), 255], (y * width + x) * 4);
+  return data;
+}
+
+/** OKLab distances between each pixel and its centroid: [mean, max]. */
+function oklabError(pixels: Uint8ClampedArray, centroids: readonly Rgb[], assignments: Int16Array): [number, number] {
+  let sum = 0;
+  let max = 0;
+  for (let i = 0; i < assignments.length; i++) {
+    const a = rgbToOklab(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]);
+    const c = centroids[assignments[i]];
+    const b = rgbToOklab(c[0], c[1], c[2]);
+    const d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    sum += d;
+    max = Math.max(max, d);
+  }
+  return [sum / assignments.length, max];
+}
+
+describe('quantisation with the OKLab metric', () => {
+  const rainbow = gradient(128, 64, (u, v) => {
+    const h = u * 6;
+    const i = Math.floor(h) % 6;
+    const f = h - Math.floor(h);
+    const value = 60 + 195 * (1 - v);
+    const c = [
+      [1, f, 0],
+      [1 - f, 1, 0],
+      [0, 1, f],
+      [0, 1 - f, 1],
+      [f, 0, 1],
+      [1, 0, 1 - f],
+    ][i];
+    return [c[0] * value, c[1] * value, c[2] * value].map(Math.round) as Rgb;
+  });
+
+  it('averages centroids in OKLab, not in sRGB', () => {
+    const colors: WeightedColor[] = [
+      { r: 0, g: 0, b: 0, weight: 1 },
+      { r: 255, g: 255, b: 255, weight: 1 },
+    ];
+    expect(kMeans(colors, 1, { metric: REDMEAN_METRIC })[0]).toEqual([128, 128, 128]); // [0,0,0] seed: first colour wins ties, then mean
+    const [r, g, b] = kMeans(colors, 1, { metric: OKLAB_METRIC })[0];
+    // OKLab L = 0.5 is sRGB ~99, much darker than the sRGB midpoint.
+    expect(r).toBe(g);
+    expect(g).toBe(b);
+    expect(r).toBeGreaterThan(90);
+    expect(r).toBeLessThan(110);
+  });
+
+  it('clamps and rounds the converted centroids to valid 8-bit values', () => {
+    const colors: WeightedColor[] = [
+      { r: 255, g: 0, b: 0, weight: 3 },
+      { r: 0, g: 255, b: 0, weight: 1 },
+      { r: 0, g: 0, b: 255, weight: 2 },
+    ];
+    for (const c of kMeans(colors, 1, { metric: OKLAB_METRIC })) for (const ch of c) expect(Number.isInteger(ch) && ch >= 0 && ch <= 255).toBe(true);
+  });
+
+  it('is deterministic', () => {
+    const a = quantizeKMeans(rainbow, 8, { metric: OKLAB_METRIC });
+    const b = quantizeKMeans(rainbow, 8, { metric: OKLAB_METRIC });
+    expect(a.centroids).toEqual(b.centroids);
+    expect(a.assignments).toEqual(b.assignments);
+  });
+
+  it('keeps the fixed centroids and uses them in the assignment', () => {
+    const centroids = kMeans(collectColors(rainbow), 4, { metric: OKLAB_METRIC, fixed: [[255, 0, 0]] });
+    expect(centroids[0]).toEqual([255, 0, 0]);
+    expect(centroids).toHaveLength(5);
+  });
+
+  it('quantises a synthetic gradient about as well as redmean (mean and worst case)', () => {
+    for (const k of [8, 16]) {
+      const red = quantizeKMeans(rainbow, k, { metric: REDMEAN_METRIC });
+      const ok = quantizeKMeans(rainbow, k, { metric: OKLAB_METRIC });
+      const [redMean, redMax] = oklabError(rainbow, red.centroids, red.assignments);
+      const [okMean, okMax] = oklabError(rainbow, ok.centroids, ok.assignments);
+      expect(okMax).toBeLessThanOrEqual(redMax * 1.1); // comparable: neither metric wins consistently
+      expect(okMean).toBeLessThanOrEqual(redMean * 1.1);
+    }
+  });
+
+  it('keeps a grey ramp grey and monotonic', () => {
+    const ramp = gradient(64, 1, u => [Math.round(u * 255), Math.round(u * 255), Math.round(u * 255)]);
+    const { centroids } = quantizeKMeans(ramp, 6, { metric: OKLAB_METRIC });
+    for (const [r, g, b] of centroids) expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(1);
+  });
+
+  it('assignPixels maps to the nearest centroid under the chosen metric', () => {
+    const px = new Uint8ClampedArray([0, 0, 60, 255]);
+    const palette: Rgb[] = [
+      [0, 0, 255],
+      [0, 128, 0],
+    ];
+    expect(assignPixels(px, palette, REDMEAN_METRIC)[0]).toBe(1);
+    expect(assignPixels(px, palette, OKLAB_METRIC)[0]).toBe(0);
+  });
+});
+
+describe('OKLab performance', () => {
+  it('stays within ~1.5x of redmean for quantisation + assignment', () => {
+    const n = 256;
+    const pixels = new Uint8ClampedArray(n * n * 4);
+    const rand = seededRandom(7);
+    for (let i = 0; i < n * n; i++) pixels.set([Math.floor(rand() * 256), Math.floor(rand() * 256), Math.floor(rand() * 256), 255], i * 4);
+    const time = (metric: typeof REDMEAN_METRIC) => {
+      const t = performance.now();
+      quantizeKMeans(pixels, 16, { metric });
+      return performance.now() - t;
+    };
+    time(REDMEAN_METRIC);
+    time(OKLAB_METRIC); // warm-up
+    const best = (metric: typeof REDMEAN_METRIC) => Math.min(...[0, 1, 2, 3, 4].map(() => time(metric)));
+    const redmean = best(REDMEAN_METRIC);
+    const oklab = best(OKLAB_METRIC);
+    expect(oklab).toBeLessThanOrEqual(redmean * 1.5);
   });
 });

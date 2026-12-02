@@ -31,7 +31,8 @@ result.background; // { mask, count, colors }: cells removed as background (see 
 | `anchorLegacyOverrides(options, result)`                                             | Turns v1 rank-based overrides into stable edits.                                                                                                                                                    |
 | `DEFAULT_OPTIONS`, `DEFAULT_PALETTE_OPTIONS`, `DEFAULT_BACKGROUND_OPTIONS`, `LIMITS` | Defaults (frozen) and accepted ranges.                                                                                                                                                              |
 | `OPTIONS_VERSION`                                                                    | Current options version (`3`).                                                                                                                                                                      |
-| `REDMEAN_METRIC`, `DEFAULT_METRIC`, `ColorMetric`                                    | The colour distance used everywhere (see [Colour distance](#colour-distance)).                                                                                                                      |
+| `REDMEAN_METRIC`, `OKLAB_METRIC`, `DEFAULT_METRIC`, `getMetric`, `ColorMetric`       | The colour distances (see [Colour distance](#colour-distance)).                                                                                                                                     |
+| `rgbToOklab`, `oklabToRgb`                                                           | sRGB <-> OKLab conversion (8-bit in/out, clamped).                                                                                                                                                  |
 | `rgbToHex`, `hexToRgb`, `SAMPLING_MODES`, `PALETTE_SOURCES`                          | Colour helpers and enumerations.                                                                                                                                                                    |
 | Types                                                                                | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `PaletteOptions`, `BackgroundOptions`, `BackgroundResult`, `PaletteEdit`, `HostColor`, `PaletteEntry`, `ProcessResult`, `ProcessContext`, ... |
 
@@ -47,25 +48,26 @@ Internal modules (`sampling`, `background`, `quantize`, `palette`, `palette-edit
 
 `EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 3`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
 
-| Option                     | Default  | Range / values                                                                          |
-| -------------------------- | -------- | --------------------------------------------------------------------------------------- |
-| `version`                  | `3`      | always `3`                                                                              |
-| `pixelSize`                | `1`      | 1 to 4096, fractions allowed                                                            |
-| `offsetX`/`offsetY`        | `0`      | 0 to 65536 (source pixels)                                                              |
-| `samplingMode`             | `'mode'` | `'mode'`, `'center'`, `'median'`, `'average'`                                           |
-| `maxColors`                | `16`     | integer 1 to 256: palette budget, fixed colours (locked, added) count first             |
-| `alphaThreshold`           | `128`    | integer 0 to 255                                                                        |
-| `despeckle`                | `false`  | boolean                                                                                 |
-| `background.mode`          | `'off'`  | `'off'`, `'auto'`, `'color'`, `'point'` (see [Background removal](#background-removal)) |
-| `background.colors`        | `[]`     | `[r, g, b][]`, max 8, no duplicates (`color` mode)                                      |
-| `background.point`         | `null`   | `{ x, y }` in source pixels (`point` mode)                                              |
-| `background.tolerance`     | `16`     | integer 0 to 255: largest per-channel difference                                        |
-| `background.connectedOnly` | `true`   | boolean                                                                                 |
-| `palette.source`           | `'auto'` | `'auto'`, `'host'`, `'seeded'`                                                          |
-| `palette.hostColors`       | `[]`     | `{ id, rgb }[]` (input may also be `[r, g, b]`, id then `host-<position>`), max 256     |
-| `palette.limitHostColors`  | `false`  | boolean (`host` source)                                                                 |
-| `palette.edits`            | `[]`     | `PaletteEdit[]`, one per id (last wins), sorted by id, max 512                          |
-| `palette.legacyOverrides`  | `[]`     | `{ index, rgb }[]`, migrated from v1                                                    |
+| Option                     | Default     | Range / values                                                                          |
+| -------------------------- | ----------- | --------------------------------------------------------------------------------------- |
+| `version`                  | `3`         | always `3`                                                                              |
+| `pixelSize`                | `1`         | 1 to 4096, fractions allowed                                                            |
+| `offsetX`/`offsetY`        | `0`         | 0 to 65536 (source pixels)                                                              |
+| `samplingMode`             | `'mode'`    | `'mode'`, `'center'`, `'median'`, `'average'`                                           |
+| `maxColors`                | `16`        | integer 1 to 256: palette budget, fixed colours (locked, added) count first             |
+| `alphaThreshold`           | `128`       | integer 0 to 255                                                                        |
+| `despeckle`                | `false`     | boolean                                                                                 |
+| `metric`                   | `'redmean'` | `'redmean'`, `'oklab'`: colour distance, see [Colour distance](#colour-distance)        |
+| `background.mode`          | `'off'`     | `'off'`, `'auto'`, `'color'`, `'point'` (see [Background removal](#background-removal)) |
+| `background.colors`        | `[]`        | `[r, g, b][]`, max 8, no duplicates (`color` mode)                                      |
+| `background.point`         | `null`      | `{ x, y }` in source pixels (`point` mode)                                              |
+| `background.tolerance`     | `16`        | integer 0 to 255: largest per-channel difference                                        |
+| `background.connectedOnly` | `true`      | boolean                                                                                 |
+| `palette.source`           | `'auto'`    | `'auto'`, `'host'`, `'seeded'`                                                          |
+| `palette.hostColors`       | `[]`        | `{ id, rgb }[]` (input may also be `[r, g, b]`, id then `host-<position>`), max 256     |
+| `palette.limitHostColors`  | `false`     | boolean (`host` source)                                                                 |
+| `palette.edits`            | `[]`        | `PaletteEdit[]`, one per id (last wins), sorted by id, max 512                          |
+| `palette.legacyOverrides`  | `[]`        | `{ index, rgb }[]`, migrated from v1                                                    |
 
 `processPixelArt` accepts a partial, even untrusted object (e.g. parsed JSON) and calls `normalizeOptions` itself: unknown, mistyped or non-finite values fall back to the default, out-of-range numbers are clamped.
 
@@ -106,7 +108,7 @@ result.palette; // never contains the background
 
 ### Sources
 
-- **`auto`**: deterministic K-Means++ (Redmean, zero dithering) on the sampled cells, `maxColors` colours.
+- **`auto`**: deterministic K-Means++ (`options.metric`, Redmean by default, zero dithering) on the sampled cells, `maxColors` colours.
 - **`host`**: the host palette is used as is: every cell takes its nearest host colour. Unused host colours are left out of `result.palette`. With `limitHostColors`, only the `maxColors` most used host colours are kept (a colour is "used" by the cells for which it is the nearest), then cells are mapped to the nearest kept one.
 - **`seeded`**: K-Means++ whose free centroids start from the most used host colours (up to the budget, unused ones are skipped); the rest of the budget is filled by K-Means++. Seeded entries keep their host id and `source: 'host'`, but their colour moves to the mean of their cluster.
 
@@ -162,13 +164,18 @@ result = processPixelArt(source, options, { previousPalette: result.palette });
 
 ### Colour distance
 
-Every colour comparison (quantisation, nearest-colour mapping, edit and previous-palette matching) goes through a `ColorMetric` (`color-metric.ts`): `distSq(r1, g1, b1, r2, g2, b2)` and `matchThresholdSq`, the largest squared distance at which two colours are still "the same entry", in the metric's units. The pipeline uses `DEFAULT_METRIC` (Redmean, threshold 96, about 32 levels on every channel); switching to OKLab means providing another metric there.
+Every colour comparison (quantisation, nearest-colour mapping, edit and previous-palette matching) goes through a `ColorMetric` (`color-metric.ts`): `distSq(r1, g1, b1, r2, g2, b2)` and `matchThresholdSq`, the largest squared distance at which two colours are still "the same entry", in the metric's units. The pipeline picks the metric from `options.metric`:
+
+- **`redmean`** (default): Redmean in sRGB, threshold 96 (about 32 levels on every channel). Centroids are the sRGB mean of their cluster, as before E-5.
+- **`oklab`**: sRGB -> linear -> OKLab (Ottosson), Euclidean distance, threshold 0.1. K-means averages centroids in OKLab and converts back to sRGB (rounded, clamped). The sRGB -> linear table is precomputed and K-means converts every colour once, so it is not slower than redmean (about 2x faster on the benchmark; `quantize.spec.ts` asserts <= 1.5x).
+
+Why redmean stays the default: on synthetic gradients (greys, blues, a hue/value rainbow, skin tones) the two metrics give a comparable mean error (within a few percent either way) and neither wins consistently on worst-case error; OKLab is clearly better on perceptual nearest-colour mapping (e.g. dark navy goes to a pure blue host colour instead of a dark green). That is not enough to change existing output, so `metric: 'oklab'` is opt-in. Adding the option needed no migration: documents without `metric` normalise to `'redmean'` and render exactly as before. Switching the default later would need a migration (a new options version) that pins old documents to `'redmean'`.
 
 ## Guarantees
 
 - **Pure**: no I/O, no global state, no mutation of `source` or `options`; every call returns fresh objects.
 - **Deterministic**: same pixels and same options always give the same result, bit for bit (no `Math.random`, no time, no dependence on iteration order of host objects).
 - **No DOM**: nothing from `DOM`/`WebWorker` libs. This is enforced by `src/engine/tsconfig.json` (`lib: ["ES2022"]`, no ambient types), checked from the test suite (`no-dom.spec.ts`) and by `npx tsc -p src/engine`.
-- **Algorithms**: with no edit and the `auto` source, quantisation gives the same palette as the pre-refactor engine (K-Means++ with Redmean distance, 3-of-4 despeckle). Behaviour fixes are tracked separately: grid detection (E-2), OKLab.
+- **Algorithms**: with no edit and the `auto` source, quantisation gives the same palette as the pre-refactor engine (K-Means++ with Redmean distance, 3-of-4 despeckle). Behaviour fixes are tracked separately: grid detection (E-2), OKLab (E-5, opt-in via `metric`).
 - **`previousPalette`** only changes ids: same pixels and options give the same colours and indices with or without it.
 - **Algorithms unchanged** from the pre-refactor engine (K-Means++ with Redmean distance, 3-of-4 despeckle), except grid detection, rewritten in E-2. Behaviour fixes are tracked separately: OKLab, palette (E-3 to E-5).

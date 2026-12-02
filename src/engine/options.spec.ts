@@ -32,6 +32,7 @@ describe('normalizeOptions', () => {
       alphaThreshold: 200,
       despeckle: true,
       background: { mode: 'color', colors: [[1, 2, 3]], point: { x: 4, y: 5 }, tolerance: 30, connectedOnly: false },
+      metric: 'oklab',
       palette: {
         source: 'host',
         hostColors: [{ id: 'ink', rgb: [1, 2, 3] }],
@@ -294,5 +295,30 @@ describe('background options (v2 -> v3 migration)', () => {
     expect(JSON.parse(JSON.stringify(once))).toEqual(once);
     expect(normalizeOptions(JSON.parse(JSON.stringify(once)))).toEqual(once);
     expect(once.background).toEqual({ mode: 'point', colors: [[1, 2, 3]], point: { x: 3, y: 9 }, tolerance: 7, connectedOnly: false });
+  });
+});
+
+describe('metric option', () => {
+  it('defaults to redmean (unchanged behaviour)', () => {
+    expect(normalizeOptions().metric).toBe('redmean');
+    expect(OPTIONS_VERSION).toBe(3);
+  });
+
+  it('accepts redmean and oklab, falls back to the default for anything else', () => {
+    expect(normalizeOptions({ metric: 'oklab' }).metric).toBe('oklab');
+    expect(normalizeOptions({ metric: 'redmean' }).metric).toBe('redmean');
+    expect(normalizeOptions({ metric: 'lab' as never }).metric).toBe('redmean');
+    expect(normalizeOptions({ metric: 3 as never }).metric).toBe('redmean');
+  });
+
+  it('is absent from v1 and older v2 documents, which then render as before', () => {
+    expect(normalizeOptions({ version: 1 }).metric).toBe('redmean');
+    expect(normalizeOptions({ version: 2, maxColors: 4 }).metric).toBe('redmean');
+  });
+
+  it('is idempotent and survives JSON', () => {
+    const o = normalizeOptions({ metric: 'oklab' });
+    expect(normalizeOptions(o)).toEqual(o);
+    expect(JSON.parse(JSON.stringify(o))).toEqual(o);
   });
 });

@@ -1,5 +1,5 @@
 import { detectBackground } from './background';
-import { DEFAULT_METRIC } from './color-metric';
+import { getMetric } from './color-metric';
 import { applyDespeckle } from './despeckle';
 import { normalizeOptions } from './options';
 import { finalizePalette, resolvePalette } from './palette';
@@ -13,7 +13,7 @@ import type { EngineOptionsInput, PixelBuffer, ProcessContext, ProcessResult } f
  */
 export function processPixelArt(source: PixelBuffer, optionsInput?: EngineOptionsInput, context: ProcessContext = {}): ProcessResult {
   const options = normalizeOptions(optionsInput);
-  const metric = DEFAULT_METRIC;
+  const metric = getMetric(options.metric);
   const size = options.pixelSize;
   const gridWidth = Math.max(1, Math.floor((source.width - options.offsetX) / size));
   const gridHeight = Math.max(1, Math.floor((source.height - options.offsetY) / size));
