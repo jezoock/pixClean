@@ -1,6 +1,8 @@
 import {
+  COLOR_METRIC_NAMES,
   PALETTE_SOURCES,
   SAMPLING_MODES,
+  type ColorMetricName,
   type EngineOptions,
   type EngineOptionsInput,
   type HostColor,
@@ -31,6 +33,7 @@ export const DEFAULT_OPTIONS: Readonly<EngineOptions> = Object.freeze({
   maxColors: 16,
   alphaThreshold: 128,
   despeckle: false,
+  metric: 'redmean',
   palette: DEFAULT_PALETTE_OPTIONS as PaletteOptions,
 });
 
@@ -165,6 +168,7 @@ export function normalizeOptions(input: EngineOptionsInput | null | undefined = 
     maxColors: clampInt(src.maxColors, LIMITS.maxColors.min, LIMITS.maxColors.max, d.maxColors),
     alphaThreshold: clampInt(src.alphaThreshold, LIMITS.alphaThreshold.min, LIMITS.alphaThreshold.max, d.alphaThreshold),
     despeckle: typeof src.despeckle === 'boolean' ? src.despeckle : d.despeckle,
+    metric: COLOR_METRIC_NAMES.includes(src.metric as ColorMetricName) ? (src.metric as ColorMetricName) : d.metric,
     palette: normalizePalette(src),
   };
 }

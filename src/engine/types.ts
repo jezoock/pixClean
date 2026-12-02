@@ -15,6 +15,11 @@ export interface PixelBuffer {
 
 export type Rgb = [number, number, number];
 
+/** Colour distance used for quantisation and palette matching. */
+export type ColorMetricName = 'redmean' | 'oklab';
+
+export const COLOR_METRIC_NAMES: readonly ColorMetricName[] = ['redmean', 'oklab'];
+
 export type SamplingMode = 'mode' | 'center' | 'median' | 'average';
 
 export const SAMPLING_MODES: readonly SamplingMode[] = ['mode', 'center', 'median', 'average'];
@@ -94,6 +99,8 @@ export interface EngineOptions {
   /** Alpha (0..255) at or above which a source pixel counts as opaque. */
   alphaThreshold: number;
   despeckle: boolean;
+  /** Colour distance (and, for `oklab`, the space in which K-means averages centroids). */
+  metric: ColorMetricName;
   palette: PaletteOptions;
 }
 
