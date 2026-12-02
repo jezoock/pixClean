@@ -1,0 +1,51 @@
+@use '../tokens' as *;
+
+// ds-select: a sunken box with the label of the selected option and a chevron, like the controls of a ds-field.
+// Custom properties: see the readme of ds-select in dot-stash.
+
+pc-editor {
+  ds-select {
+    --ds-select-background: #{ds-color(surface, sunken)};
+    --ds-select-border-color: #{ds-color(border, control)};
+    --ds-select-radius: #{ds-radius(sm)};
+    --ds-select-padding: #{ds-spacing(2) ds-spacing(7) ds-spacing(2) ds-spacing(3)};
+    --ds-select-invalid-color: #{ds-color(status, error)};
+  }
+
+  .ds-select {
+    border: 1px solid var(--ds-select-border-color);
+    border-radius: var(--ds-select-radius);
+    background-color: var(--ds-select-background);
+    color: ds-color(text, base);
+
+    &:hover {
+      border-color: ds-color(border, hover);
+    }
+
+    &__label {
+      padding: var(--ds-select-padding);
+
+      &::before {
+        position: absolute;
+        top: 50%;
+        right: ds-spacing(3);
+        transform: translateY(-50%);
+        @include ds-icon(angle-down, $alt: '');
+      }
+    }
+
+    &.--invalid {
+      border-color: var(--ds-select-invalid-color);
+    }
+
+    // The native select, which has the focus, is transparent: the box draws its focus indicator.
+    &:has(> .ds-select__input:focus-visible) {
+      @include ds-focus-ring();
+    }
+
+    &.--disabled,
+    &:has(> .ds-select__input:disabled) {
+      opacity: 0.5;
+    }
+  }
+}

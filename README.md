@@ -2,7 +2,7 @@
 
 Nettoyage de pixel art généré par IA (détection de grille, échantillonnage anti-mixels, réduction de palette), distribué comme **composant web réutilisable** : `<pc-editor>`, une bibliothèque **Stencil 4** construite sur les composants et le moteur SCSS de [**dot-stash**](https://github.com/jezoock/dot-stash). Elle s'intègre comme un plugin dans d'autres applications (application web d'édition pixel art, application Tauri 2).
 
-> État : `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème. La zone de vue affiche l'image dans `<pc-viewport>` (tâche U-2) : sprite de test ou image importée, nettoyée par le moteur sur la grille détectée. Les panneaux de la barre latérale et la palette arrivent avec les tâches U-3 et U-4.
+> État : `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème. La zone de vue affiche l'image dans `<pc-viewport>` (tâche U-2) : sprite de test ou image importée, nettoyée par le moteur sur la grille détectée. La palette (`<pc-palette>`, tâche U-4) remplit le panneau « Palette » ; les panneaux de la grille et de l'export arrivent avec la tâche U-3.
 
 ## Architecture
 
@@ -10,6 +10,7 @@ Nettoyage de pixel art généré par IA (détection de grille, échantillonnage 
 src/
   components/pc-editor/   <pc-editor> : pc-editor.tsx, sa feuille de structure (pc-editor.scss) et son readme (généré)
   components/pc-viewport/ <pc-viewport> : la vue de l'image (voir plus bas), ses utilitaires purs (viewport-math.ts, testés par Vitest)
+  components/pc-palette/  <pc-palette> : l'inspecteur de palette (voir plus bas), sa logique pure (palette-model.ts, testée par Vitest)
   themes/pixelclean/      le thème PixelClean, construit avec le moteur SCSS de dot-stash
     _tokens.scss          le moteur dot-stash configuré (palette sombre, polices, tailles)
     _base.scss            styles de base, limités à pc-editor (box model, focus, mouvement réduit…)
@@ -49,7 +50,7 @@ L'isolation est assurée autrement : **toutes les règles sont préfixées par `
 
 dot-stash est une **peerDependency** (`^0.3.0`) : l'hôte installe dot-stash une fois, dans la version qu'il choisit, et PixelClean l'utilise (il est aussi en devDependency, pour le build).
 
-Les `ds-*` affichés par l'éditeur sont importés selon la méthode du README de dot-stash pour une **autre bibliothèque Stencil** : un import à effet de bord du module de chaque balise, dans le fichier du composant qui la rend (`import 'dot-stash/components/ds-panel.js';`). Stencil compile alors ces composants depuis la collection dot-stash dans le build de PixelClean (`excludeUnusedDependencies` : seulement ceux que l'éditeur rend, aujourd'hui `ds-panel` et `ds-trigger`), et le `defineCustomElement()` de `<pc-editor>` (ou le chargeur) les définit avec lui.
+Les `ds-*` affichés par l'éditeur sont importés selon la méthode du README de dot-stash pour une **autre bibliothèque Stencil** : un import à effet de bord du module de chaque balise, dans le fichier du composant qui la rend (`import 'dot-stash/components/ds-panel.js';`). Stencil compile alors ces composants depuis la collection dot-stash dans le build de PixelClean (`excludeUnusedDependencies` : seulement ceux que l'éditeur rend : `ds-badge`, `ds-field`, `ds-panel`, `ds-range`, `ds-select`, `ds-toggle`, `ds-toggle-group`, `ds-tooltip` et `ds-trigger`), et le `defineCustomElement()` de `<pc-editor>` (ou le chargeur) les définit avec lui.
 
 Pas de double enregistrement : chaque définition commence par `customElements.get(tag)`. Si l'hôte a déjà défini un `ds-*` (avec `dot-stash/components/<tag>.js`), c'est sa définition qui sert, et PixelClean ne redéfinit que les balises manquantes. Gardez un seul `@stencil/core` dans l'hôte (même plage de versions, dédupliquée) : les éléments de dot-stash et de PixelClean partagent alors son runtime.
 
@@ -99,9 +100,10 @@ import 'pixelclean/components/pc-editor.js'; // <pc-editor> devient un composant
 
 ### Propriétés
 
-| Attribut        | Propriété      | Défaut | Rôle                                                                                   |
-| --------------- | -------------- | ------ | -------------------------------------------------------------------------------------- |
-| `heading-level` | `headingLevel` | `2`    | Niveau des titres des panneaux (`aria-level`), à accorder au plan de la page de l'hôte |
+| Attribut        | Propriété      | Défaut      | Rôle                                                                                                                                                                |
+| --------------- | -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `heading-level` | `headingLevel` | `2`         | Niveau des titres des panneaux (`aria-level`), à accorder au plan de la page de l'hôte                                                                              |
+| _(propriété)_   | `hostPalette`  | `undefined` | Palette de l'application hôte, palette par défaut du filtre : tableau de chaînes hex (`'#ff0000'`), de `[r, g, b]` ou d'objets `{ id?, rgb }` (voir « La palette ») |
 
 Le détail (propriétés, custom properties, dépendances) est dans [src/components/pc-editor/readme.md](src/components/pc-editor/readme.md), généré à chaque build.
 
@@ -109,13 +111,14 @@ Le détail (propriétés, custom properties, dépendances) est dans [src/compone
 
 `<pc-viewport>` affiche la source et le résultat du moteur dans la région de vue de l'éditeur. Les deux images vivent dans **le même plan, celui de la source** : le résultat est posé à l'emplacement de sa grille (`grid` : pixels source par pixel logique et phase), si bien que l'avant et l'après coïncident, et que le zoom et le déplacement sont communs à tous les modes. Les canvas sont dessinés au plus proche voisin, à la densité de pixels de l'écran : les pixels restent nets à tout zoom.
 
-| Propriété  | Rôle                                                                                                           |
-| ---------- | -------------------------------------------------------------------------------------------------------------- |
-| `source`   | `PixelBuffer` de l'image à nettoyer                                                                            |
-| `result`   | `ProcessResult` du moteur (sans lui, seule la source s'affiche)                                                |
-| `grid`     | `GridParams` : place le résultat sur la source et dessine la grille                                            |
-| `mode`     | `split` (séparateur avant/après), `side` (côte à côte, zoom et déplacement synchronisés), `result` ou `source` |
-| `showGrid` | Grille des cellules détectées sur la source, des pixels de sortie sur le résultat                              |
+| Propriété        | Rôle                                                                                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `source`         | `PixelBuffer` de l'image à nettoyer                                                                                                                                  |
+| `result`         | `ProcessResult` du moteur (sans lui, seule la source s'affiche)                                                                                                      |
+| `grid`           | `GridParams` : place le résultat sur la source et dessine la grille                                                                                                  |
+| `mode`           | `split` (séparateur avant/après), `side` (côte à côte, zoom et déplacement synchronisés), `result` ou `source`                                                       |
+| `showGrid`       | Grille des cellules détectées sur la source, des pixels de sortie sur le résultat                                                                                    |
+| `highlightIndex` | Indice, dans `result.palette`, d'une couleur à mettre en évidence : ses pixels du résultat restent tels quels, les autres sont assombris (`--pc-viewport-dim-color`) |
 
 Événements : `pcPickColor` (`{ x, y, rgb, alpha, paletteIndex?, target }`, au clic ou sur Entrée ; `x`/`y` en pixels source, ou en pixels logiques pour le résultat) et `pcViewChange` (`{ mode, zoom, showGrid }`). Méthodes : `fit()`, `actualSize()`, `zoomIn()`, `zoomOut()`.
 
@@ -124,6 +127,21 @@ Interactions : molette et pincement zooment **autour du curseur** ; glisser, gli
 Le composant ne garde aucun écouteur global après sa déconnexion : son `ResizeObserver` est déconnecté, et les écouteurs `keydown`/`keyup` du document (suivre la touche Espace), posés seulement tant que le pointeur est sur l'image, sont retirés. Les calculs (zoom, déplacement, ajustement, grille) sont des fonctions pures (`viewport-math.ts`).
 
 Il se met en forme avec le thème de `<pc-editor>` (jetons `--pc-viewport-*` déclarés par le thème) : il se monte dans l'éditeur.
+
+## La palette : `<pc-palette>`
+
+`<pc-palette>` remplit le panneau « Palette » de la barre latérale (`data-region="palette"`). Il ne garde aucun état du moteur : l'éditeur lui donne les options de palette qu'il possède (`settings` : budget de couleurs, source, couleurs de l'hôte, modifications, c'est-à-dire `maxColors` et `palette` des options du moteur) et le `result` qui en découle, et applique les nouveaux réglages que le composant envoie (`pcPaletteChange`). La logique (réglages, modifications, ce que montrent les pastilles) est du TypeScript pur, dans `palette-model.ts`, testée par Vitest.
+
+- **Source** (`ds-select`) : _Automatique_ (K-Means d'après l'image), _Palette fournie_ (la palette de l'hôte telle quelle) ou _Palette fournie, ajustée_ (ses couleurs les plus utilisées servent de point de départ). Avec `hostPalette`, la palette de l'hôte est la source par défaut ; sans palette, ces deux choix sont désactivés. « Importer une palette… » lit un fichier `.gpl`, `.hex` ou `.pal` (`parsePalette` du moteur) et en fait la palette fournie ; un fichier illisible, vide ou d'un autre format est refusé avec un message. Sur une palette fournie telle quelle, le nombre de couleurs ne compte que si « Limiter aux couleurs les plus utilisées » est activé.
+- **Nombre de couleurs** (`ds-range`) : le budget `maxColors`, appliqué pendant le glissement.
+- **Pastilles** : une par couleur, avec sa part de l'image (pourcentage, barre d'usage relative à la couleur la plus utilisée ; le nombre de pixels est dans l'infobulle `ds-tooltip`) et son état : cadenas (verrouillée), crayon (modifiée), plus (ajoutée). Une couleur supprimée ou fusionnée quitte la grille et apparaît sous « Couleurs retirées », d'où « Rétablir » la ramène.
+- **Inspecteur** de la couleur sélectionnée : champ hexadécimal (`ds-field`, `#RRGGBB`, validé à la saisie) et sélecteur de couleur natif pour la recolorer ; Verrouiller / Déverrouiller, Réinitialiser, Fusionner dans… (on choisit ensuite la pastille de destination ; Échap ou Annuler abandonne) et Supprimer. « Ajouter une couleur » ajoute une couleur fixe (celle du pixel prélevé dans la source, sinon une copie de la couleur sélectionnée) et monte le budget d'un cran ; la supprimer le rend. « Annuler toutes les modifications » oublie toutes les modifications ; elles sont aussi oubliées quand on ouvre une autre image.
+- **Avec la vue** : survoler ou focaliser une pastille met ses pixels en évidence dans le résultat (`highlightIndex` de `<pc-viewport>`, via l'événement `pcPaletteHighlight`) ; la pipette de la vue (`pcPickColor`) sélectionne la pastille du pixel prélevé (celle de son indice de palette, ou la plus proche en couleur pour un pixel de la source).
+- **Clavier et lecteurs d'écran** : une seule pastille dans l'ordre de tabulation ; flèches, Début et Fin les parcourent, Entrée ou Espace sélectionne, Échap abandonne une fusion (le premier Échap ne fait que fermer l'infobulle si elle est affichée). Chaque pastille se nomme par sa couleur et ses états (« #DC1E1E, verrouillée »), et chaque action est annoncée dans une région `status`. Tous les textes sont en français.
+
+![Le panneau Palette d'<pc-editor> : source, nombre de couleurs, pastilles, inspecteur, et les pixels de la couleur survolée mis en évidence dans la vue](docs/pc-palette.png)
+
+Il se met en forme avec le thème de `<pc-editor>` (jetons `--pc-palette-*` déclarés par le thème) et se monte dans l'éditeur.
 
 ## Thème
 
@@ -166,6 +184,6 @@ npm start          # build de développement, page src/index.html sur http://loc
 | `npm run test:browser` | Tests navigateur du build de production (Playwright/Chromium) : lancer `npm run build` avant     |
 | `npm pack`             | Archive `pixelclean-<version>.tgz` (reconstruit le build de production)                          |
 
-`npm run test:browser` vérifie, dans Chromium, que `<pc-editor>` et ses `ds-*` s'hydratent sans erreur ni requête en échec, avec le chargeur paresseux (`www/`) et avec les éléments autonomes regroupés par **Vite** dans un hôte qui définit lui-même certains `ds-*` ; que le thème reste dans l'éditeur (rien sur `html`, `body`, `:root`) et cède aux surcharges de l'hôte ; et qu'un `ds-field` est lisible sur le thème sombre (contrastes WCAG). `test/browser/viewport.test.mjs` pilote `<pc-viewport>` dans le build (modes, zoom sur le curseur, molette et pincement, déplacement, séparateur, grille, pipette, clavier, nettoyage à la déconnexion). Chromium s'installe avec `npx playwright install chromium`.
+`npm run test:browser` vérifie, dans Chromium, que `<pc-editor>` et ses `ds-*` s'hydratent sans erreur ni requête en échec, avec le chargeur paresseux (`www/`) et avec les éléments autonomes regroupés par **Vite** dans un hôte qui définit lui-même certains `ds-*` ; que le thème reste dans l'éditeur (rien sur `html`, `body`, `:root`) et cède aux surcharges de l'hôte ; et qu'un `ds-field` est lisible sur le thème sombre (contrastes WCAG). `test/browser/viewport.test.mjs` pilote `<pc-viewport>` dans le build (modes, zoom sur le curseur, molette et pincement, déplacement, séparateur, grille, pipette, clavier, nettoyage à la déconnexion). `test/browser/palette.test.mjs` pilote `<pc-palette>` (source, palette de l'hôte et fichier importé, nombre de couleurs, modifications, fusion, ajout, mise en évidence dans la vue, pipette, clavier). Chromium s'installe avec `npx playwright install chromium`.
 
 La CI (`.github/workflows/ci.yml`) lance typecheck, lint, format, tests unitaires, build, vérification des fichiers générés, tests navigateur et `npm pack --dry-run`.

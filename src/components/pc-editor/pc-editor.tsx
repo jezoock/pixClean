@@ -1,4 +1,4 @@
-import { Component, Host, Prop, State, h } from '@stencil/core';
+import { Component, Host, Prop, State, Watch, h } from '@stencil/core';
 // The dot-stash components the editor renders: a side-effect import of their module makes them components of this
 // library (Stencil compiles them from the dot-stash collection), defined with <pc-editor> by its defineCustomElement()
 // and by the lazy loader. See "From another Stencil library" in the dot-stash README.
@@ -7,7 +7,10 @@ import 'dot-stash/components/ds-trigger.js';
 import { SAMPLE_SPRITE_GRID, generateCorruptedSampleSprite } from '../../demo/sample-sprite';
 import { autoDetectGrid, normalizeOptions, processPixelArt } from '../../engine';
 import type { GridParams, PixelBuffer, ProcessResult } from '../../engine';
+import { createPaletteSettings, hostColorsFromInput, indexOfEntry, withHostColors, withoutEdits } from '../pc-palette/palette-model';
+import type { HostPaletteInput, PaletteSettings } from '../pc-palette/palette-model';
 import { canvasToPixelBuffer, fileToPixelBuffer } from '../pc-viewport/pixel-buffer';
+import type { PickColorDetail } from '../pc-viewport/pc-viewport';
 
 /** A panel of the sidebar: its title, and the region its content (a sub-component of a later task) goes into. */
 interface SidebarPanel {
@@ -30,8 +33,8 @@ const SIDEBAR_PANELS: readonly SidebarPanel[] = [
  * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
  *
  * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
- * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
- * with sub-components.
+ * the detected grid. The palette panel (`data-region="palette"`) holds a `<pc-palette>`; the other panels
+ * (`data-region="grid"`, `"export"`) are empty for now: later tasks fill them with sub-components.
  */
 @Component({
   tag: 'pc-editor',
@@ -45,19 +48,72 @@ export class PcEditor {
    */
   @Prop() headingLevel: number = 2;
 
+  /**
+   * The palette of the host application, the default palette of the filter: hex strings (`'#ff0000'`), `[r, g, b]`
+   * arrays or `{ id?, rgb }` objects (`id` is the host's identifier of the colour, given back by the engine). The user
+   * can then switch to automatic colours, recolour, lock, delete, merge or add colours, and import a palette file.
+   */
+  @Prop() hostPalette?: HostPaletteInput[];
+
   @State() source?: PixelBuffer;
   @State() grid?: GridParams;
   @State() result?: ProcessResult;
   @State() error?: string;
+  /** The palette options the user sets in the palette panel (colour budget, source, host colours, edits). */
+  @State() paletteSettings: PaletteSettings = createPaletteSettings();
+  /** The palette entry the pointer or the focus is on in the palette panel: its pixels are highlighted in the view. */
+  @State() highlightedColorId: string | null = null;
 
   private fileInput?: HTMLInputElement;
+  private paletteElement?: HTMLPcPaletteElement;
+
+  componentWillLoad() {
+    this.paletteSettings = createPaletteSettings(this.hostPalette);
+  }
+
+  @Watch('hostPalette')
+  onHostPaletteChange() {
+    this.paletteSettings = withHostColors(this.paletteSettings, hostColorsFromInput(this.hostPalette));
+    this.process();
+  }
+
+  /** The options of the engine: the grid and the palette settings (the other options keep their defaults for now). */
+  private engineOptions(grid: GridParams) {
+    return normalizeOptions({ ...grid, ...this.paletteSettings });
+  }
+
+  /** Runs the engine again with the current palette settings; the palette keeps the ids of its colours. */
+  private process() {
+    if (!this.source || !this.grid) return;
+    this.result = processPixelArt(this.source, this.engineOptions(this.grid), { previousPalette: this.result?.palette });
+  }
 
   /** Shows an image: cleans it with the engine on its grid (detected unless given). */
   private load(source: PixelBuffer, grid: GridParams = autoDetectGrid(source)) {
     this.source = source;
     this.grid = grid;
-    this.result = processPixelArt(source, normalizeOptions(grid));
+    // The edits of the palette belong to the previous image.
+    this.paletteSettings = withoutEdits(this.paletteSettings);
+    this.result = processPixelArt(source, this.engineOptions(grid));
     this.error = undefined;
+  }
+
+  private readonly changePalette = (event: CustomEvent<PaletteSettings>) => {
+    this.paletteSettings = event.detail;
+    this.process();
+  };
+
+  private renderRegion(region: SidebarPanel['region']) {
+    if (region !== 'palette') return null;
+    return (
+      <pc-palette
+        ref={element => (this.paletteElement = element)}
+        settings={this.paletteSettings}
+        result={this.result}
+        onPcPaletteChange={this.changePalette}
+        onPcPaletteHighlight={event => (this.highlightedColorId = event.detail.id)}
+      ></pc-palette>
+    );
   }
 
   private readonly loadSample = () => this.load(canvasToPixelBuffer(generateCorruptedSampleSprite()), { ...SAMPLE_SPRITE_GRID });
@@ -110,13 +166,21 @@ export class PcEditor {
             {SIDEBAR_PANELS.map(panel => (
               <ds-panel key={panel.region} type="collapsible" level={this.headingLevel} expanded>
                 <span slot="title">{panel.title}</span>
-                <div class="pc-editor__panel-body" data-region={panel.region}></div>
+                <div class="pc-editor__panel-body" data-region={panel.region}>
+                  {this.renderRegion(panel.region)}
+                </div>
               </ds-panel>
             ))}
           </aside>
 
           <section class="pc-editor__view" data-region="view" aria-label="Vue de l'image">
-            <pc-viewport source={this.source} result={this.result} grid={this.grid}></pc-viewport>
+            <pc-viewport
+              source={this.source}
+              result={this.result}
+              grid={this.grid}
+              highlightIndex={indexOfEntry(this.result, this.highlightedColorId)}
+              onPcPickColor={(event: CustomEvent<PickColorDetail>) => void this.paletteElement?.selectPicked(event.detail)}
+            ></pc-viewport>
             {this.error && (
               <p class="pc-editor__error" role="alert">
                 {this.error}

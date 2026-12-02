@@ -13,6 +13,7 @@ import {
   clampPan,
   fitView,
   formatZoom,
+  highlightClearMask,
   pairMetrics,
   panBy,
   pinchView,
@@ -131,6 +132,12 @@ export class PcViewport {
 
   /** Draws the cell grid over the source and the output pixels over the result. */
   @Prop({ mutable: true, reflect: true }) showGrid: boolean = false;
+
+  /**
+   * Index in `result.palette` of a colour to highlight: the pixels of the result that use it stay as they are and the
+   * others are dimmed (`--pc-viewport-dim-color`). `null` or none: no highlight. Only the result is dimmed.
+   */
+  @Prop() highlightIndex?: number | null;
 
   /** The colour of the pixel the user clicked (or picked with Enter). */
   @Event() pcPickColor!: EventEmitter<PickColorDetail>;
@@ -386,6 +393,7 @@ export class PcViewport {
             cell: grid.pixelSize,
             clip,
             highlight,
+            dim: this.dimMask(colors.dim),
             grid: showGrid ? { color: gridColors.result, step: grid.pixelSize, startX: grid.offsetX, startY: grid.offsetY } : undefined,
           });
         }
@@ -418,7 +426,7 @@ export class PcViewport {
   }
 
   private readColors(): DrawColors {
-    const fallback: DrawColors = { checkerA: '#2a2e3d', checkerB: '#1b1f2c', highlight: '#ffffff', highlightContrast: '#000000' };
+    const fallback: DrawColors = { checkerA: '#2a2e3d', checkerB: '#1b1f2c', highlight: '#ffffff', highlightContrast: '#000000', dim: 'rgba(11, 11, 15, 0.72)' };
     const context = this.colorContext();
     if (!context) return fallback;
     const style = getComputedStyle(this.host);
@@ -427,7 +435,37 @@ export class PcViewport {
       checkerB: this.readColor(context, style, '--pc-viewport-checker-b', fallback.checkerB),
       highlight: this.readColor(context, style, '--pc-viewport-cursor-color', fallback.highlight),
       highlightContrast: this.readColor(context, style, '--pc-viewport-cursor-contrast-color', fallback.highlightContrast),
+      dim: this.readColor(context, style, '--pc-viewport-dim-color', fallback.dim),
     };
+  }
+
+  private dimCache?: { result: ProcessResult; index: number; color: string; canvas: HTMLCanvasElement };
+
+  /**
+   * The veil of the highlight, at the resolution of the result: `color` everywhere but on the pixels of the highlighted
+   * palette entry (and on the transparent ones). Rebuilt only when the result, the entry or the colour changes.
+   */
+  private dimMask(color: string): HTMLCanvasElement | null {
+    const { result } = this;
+    const index = this.highlightIndex;
+    if (!result || index === null || index === undefined) return null;
+    if (this.dimCache?.result === result && this.dimCache.index === index && this.dimCache.color === color) return this.dimCache.canvas;
+    const canvas = document.createElement('canvas');
+    canvas.width = result.gridWidth;
+    canvas.height = result.gridHeight;
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    context.fillStyle = color;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    // Punch out the pixels to keep as they are.
+    const clear = document.createElement('canvas');
+    clear.width = canvas.width;
+    clear.height = canvas.height;
+    clear.getContext('2d')?.putImageData(new ImageData(highlightClearMask(result.indices, index) as Uint8ClampedArray<ArrayBuffer>, canvas.width, canvas.height), 0, 0);
+    context.globalCompositeOperation = 'destination-out';
+    context.drawImage(clear, 0, 0);
+    this.dimCache = { result, index, color, canvas };
+    return canvas;
   }
 
   private readGridColors(): { source: string; result: string } {

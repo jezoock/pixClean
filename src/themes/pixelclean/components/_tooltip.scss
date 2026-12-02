@@ -1,0 +1,55 @@
+@use '../tokens' as *;
+
+// ds-tooltip: the message bubble and its arrow, on the raised surface. Custom properties: see the readme of ds-tooltip in
+// dot-stash; the component stylesheet places the message (--ds-tooltip-offset).
+
+pc-editor {
+  ds-tooltip {
+    --ds-tooltip-background: #{ds-color(surface, addon)};
+    --ds-tooltip-color: #{ds-color(text, strong)};
+    --ds-tooltip-font-size: #{ds-token(font-size, 100)};
+    --ds-tooltip-padding: #{ds-spacing(2) ds-spacing(3)};
+    --ds-tooltip-radius: #{ds-radius(sm)};
+    --ds-tooltip-shadow: 0 2px 8px #{ds-color(shadow, base)};
+    --ds-tooltip-width: 12rem;
+    --ds-tooltip-offset: 8px;
+  }
+
+  .ds-tooltip {
+    & [slot='message'] {
+      width: var(--ds-tooltip-width);
+      padding: var(--ds-tooltip-padding);
+      border: 1px solid ds-color(border, hover);
+      border-radius: var(--ds-tooltip-radius);
+      background-color: var(--ds-tooltip-background);
+      color: var(--ds-tooltip-color);
+      font-size: var(--ds-tooltip-font-size);
+      font-weight: normal;
+      line-height: 1.4;
+      text-align: start;
+      box-shadow: var(--ds-tooltip-shadow);
+    }
+
+    // The arrow, for the top and bottom positions.
+    &.--with-arrow.--top,
+    &.--with-arrow.--bottom {
+      & [slot='message']::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        border: ds-spacing(2) solid transparent;
+        transform: translateX(-50%);
+      }
+    }
+
+    &.--with-arrow.--top [slot='message']::after {
+      top: 100%;
+      border-top-color: var(--ds-tooltip-background);
+    }
+
+    &.--with-arrow.--bottom [slot='message']::after {
+      bottom: 100%;
+      border-bottom-color: var(--ds-tooltip-background);
+    }
+  }
+}

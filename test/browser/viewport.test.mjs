@@ -62,14 +62,25 @@ async function openEditor({ viewport = { width: 1280, height: 800 }, deviceScale
         return super.disconnect();
       }
     };
+    // The listeners held now, by (type, listener, capture): a removal of one that was never added (the ds-tooltips of the
+    // palette remove theirs when they are hidden) holds nothing, and adding the same one twice is one listener.
     const add = document.addEventListener.bind(document);
     const remove = document.removeEventListener.bind(document);
+    const held = new Set();
+    const ids = new WeakMap();
+    const keyOf = (type, listener, options) => {
+      if (!ids.has(listener)) ids.set(listener, ids.size + 1);
+      return `${type}:${ids.get(listener)}:${typeof options === 'object' ? Boolean(options?.capture) : Boolean(options)}`;
+    };
     document.addEventListener = (type, listener, options) => {
-      if (type === 'keydown' || type === 'keyup') window.__held.listeners++;
+      if ((type === 'keydown' || type === 'keyup') && listener) window.__held.listeners = held.add(keyOf(type, listener, options)).size;
       return add(type, listener, options);
     };
     document.removeEventListener = (type, listener, options) => {
-      if (type === 'keydown' || type === 'keyup') window.__held.listeners--;
+      if ((type === 'keydown' || type === 'keyup') && listener) {
+        held.delete(keyOf(type, listener, options));
+        window.__held.listeners = held.size;
+      }
       return remove(type, listener, options);
     };
     window.__events = [];
@@ -351,7 +362,11 @@ describe('<pc-viewport> in the editor', () => {
     const { page, context } = await openEditor();
     await button(page, 'Source').click();
     await page.waitForFunction(() => document.querySelector('pc-viewport').mode === 'source');
-    const snapshot = () => page.evaluate(() => document.querySelector('pc-viewport canvas').toDataURL());
+    // The canvas is redrawn by the render that follows a change: wait for it (the prop changes first).
+    const snapshot = async () => {
+      await settle(page);
+      return page.evaluate(() => document.querySelector('pc-viewport canvas').toDataURL());
+    };
     const plain = await snapshot();
     await page.getByRole('button', { name: 'Grille', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('pc-viewport').showGrid === true);

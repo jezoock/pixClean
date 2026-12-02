@@ -5,8 +5,10 @@
  * It contains typing information for all components that exist in this project.
  */
 import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
+import { HostPaletteInput, PaletteHighlightDetail, PaletteSettings, PickedColor } from "./components/pc-palette/palette-model";
 import { GridParams, PixelBuffer, ProcessResult } from "./engine";
 import { PickColorDetail, ViewChangeDetail, ViewMode } from "./components/pc-viewport/pc-viewport";
+export { HostPaletteInput, PaletteHighlightDetail, PaletteSettings, PickedColor } from "./components/pc-palette/palette-model";
 export { GridParams, PixelBuffer, ProcessResult } from "./engine";
 export { PickColorDetail, ViewChangeDetail, ViewMode } from "./components/pc-viewport/pc-viewport";
 export namespace Components {
@@ -17,8 +19,8 @@ export namespace Components {
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
      * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-     * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
-     * with sub-components.
+     * the detected grid. The palette panel (`data-region="palette"`) holds a `<pc-palette>`; the other panels
+     * (`data-region="grid"`, `"export"`) are empty for now: later tasks fill them with sub-components.
      */
     interface PcEditor {
         /**
@@ -26,6 +28,40 @@ export namespace Components {
           * @default 2
          */
         "headingLevel": number;
+        /**
+          * The palette of the host application, the default palette of the filter: hex strings (`'#ff0000'`), `[r, g, b]` arrays or `{ id?, rgb }` objects (`id` is the host's identifier of the colour, given back by the engine). The user can then switch to automatic colours, recolour, lock, delete, merge or add colours, and import a palette file.
+         */
+        "hostPalette"?: HostPaletteInput[];
+    }
+    /**
+     * The palette of the result as a panel: where the palette comes from (the image, or a palette of the host or of a file),
+     * how many colours it has, and one swatch per colour with its share of the image and its state (locked, recoloured,
+     * added). A swatch can be recoloured (colour picker or hex), locked, deleted, reset or merged into another, and a colour
+     * can be added; a colour that was deleted or merged can be brought back.
+     * It holds no engine state: the editor gives it the engine options it owns (`settings`) and the `result` computed from
+     * them, and applies the new settings it sends in `pcPaletteChange`. Hovering (or focusing) a swatch sends
+     * `pcPaletteHighlight`, so that the view can show where the colour is used; `selectPicked()` selects the swatch of a pixel
+     * picked in the view.
+     * Keyboard: Tab reaches the grid of swatches; the arrow keys, Home and End move between swatches; Enter or Space selects
+     * one (or, while merging, chooses the colour to merge into); Escape stops a merge (the first Escape only closes the bubble of
+     * the swatch when it is shown: that is how ds-tooltip dismisses its message).
+     * It renders in the light DOM like the rest of the editor, with no id of its own and no listener on the window or the
+     * document.
+     */
+    interface PcPalette {
+        /**
+          * What the engine made with `settings`: the palette to show (and the edits it could not apply).
+         */
+        "result"?: ProcessResult;
+        /**
+          * Selects the swatch of a pixel picked in the view (`pcPickColor`): the one of its palette index, or, for a pixel of the source, the nearest in colour. A colour of the source that is not in the palette can then be added.
+         */
+        "selectPicked": (pick: PickedColor) => Promise<void>;
+        /**
+          * The palette options of the engine: the colour budget, the source, the host colours and the edits.
+          * @default createPaletteSettings()
+         */
+        "settings": PaletteSettings;
     }
     /**
      * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
@@ -54,6 +90,10 @@ export namespace Components {
          */
         "grid"?: GridParams;
         /**
+          * Index in `result.palette` of a colour to highlight: the pixels of the result that use it stay as they are and the others are dimmed (`--pc-viewport-dim-color`). `null` or none: no highlight. Only the result is dimmed.
+         */
+        "highlightIndex"?: number | null;
+        /**
           * How the images are shown: `split` (a divider, source on the left, result on the right), `side` (side by side, synchronized), `result` or `source`.
           * @default 'split'
          */
@@ -81,6 +121,10 @@ export namespace Components {
         "zoomOut": () => Promise<void>;
     }
 }
+export interface PcPaletteCustomEvent<T> extends CustomEvent<T> {
+    detail: T;
+    target: HTMLPcPaletteElement;
+}
 export interface PcViewportCustomEvent<T> extends CustomEvent<T> {
     detail: T;
     target: HTMLPcViewportElement;
@@ -93,14 +137,47 @@ declare global {
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
      * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-     * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
-     * with sub-components.
+     * the detected grid. The palette panel (`data-region="palette"`) holds a `<pc-palette>`; the other panels
+     * (`data-region="grid"`, `"export"`) are empty for now: later tasks fill them with sub-components.
      */
     interface HTMLPcEditorElement extends Components.PcEditor, HTMLStencilElement {
     }
     var HTMLPcEditorElement: {
         prototype: HTMLPcEditorElement;
         new (): HTMLPcEditorElement;
+    };
+    interface HTMLPcPaletteElementEventMap {
+        "pcPaletteChange": PaletteSettings;
+        "pcPaletteHighlight": PaletteHighlightDetail;
+    }
+    /**
+     * The palette of the result as a panel: where the palette comes from (the image, or a palette of the host or of a file),
+     * how many colours it has, and one swatch per colour with its share of the image and its state (locked, recoloured,
+     * added). A swatch can be recoloured (colour picker or hex), locked, deleted, reset or merged into another, and a colour
+     * can be added; a colour that was deleted or merged can be brought back.
+     * It holds no engine state: the editor gives it the engine options it owns (`settings`) and the `result` computed from
+     * them, and applies the new settings it sends in `pcPaletteChange`. Hovering (or focusing) a swatch sends
+     * `pcPaletteHighlight`, so that the view can show where the colour is used; `selectPicked()` selects the swatch of a pixel
+     * picked in the view.
+     * Keyboard: Tab reaches the grid of swatches; the arrow keys, Home and End move between swatches; Enter or Space selects
+     * one (or, while merging, chooses the colour to merge into); Escape stops a merge (the first Escape only closes the bubble of
+     * the swatch when it is shown: that is how ds-tooltip dismisses its message).
+     * It renders in the light DOM like the rest of the editor, with no id of its own and no listener on the window or the
+     * document.
+     */
+    interface HTMLPcPaletteElement extends Components.PcPalette, HTMLStencilElement {
+        addEventListener<K extends keyof HTMLPcPaletteElementEventMap>(type: K, listener: (this: HTMLPcPaletteElement, ev: PcPaletteCustomEvent<HTMLPcPaletteElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLPcPaletteElementEventMap>(type: K, listener: (this: HTMLPcPaletteElement, ev: PcPaletteCustomEvent<HTMLPcPaletteElementEventMap[K]>) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void;
+    }
+    var HTMLPcPaletteElement: {
+        prototype: HTMLPcPaletteElement;
+        new (): HTMLPcPaletteElement;
     };
     interface HTMLPcViewportElementEventMap {
         "pcPickColor": PickColorDetail;
@@ -135,6 +212,7 @@ declare global {
     };
     interface HTMLElementTagNameMap {
         "pc-editor": HTMLPcEditorElement;
+        "pc-palette": HTMLPcPaletteElement;
         "pc-viewport": HTMLPcViewportElement;
     }
 }
@@ -146,8 +224,8 @@ declare namespace LocalJSX {
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
      * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-     * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
-     * with sub-components.
+     * the detected grid. The palette panel (`data-region="palette"`) holds a `<pc-palette>`; the other panels
+     * (`data-region="grid"`, `"export"`) are empty for now: later tasks fill them with sub-components.
      */
     interface PcEditor {
         /**
@@ -155,6 +233,44 @@ declare namespace LocalJSX {
           * @default 2
          */
         "headingLevel"?: number;
+        /**
+          * The palette of the host application, the default palette of the filter: hex strings (`'#ff0000'`), `[r, g, b]` arrays or `{ id?, rgb }` objects (`id` is the host's identifier of the colour, given back by the engine). The user can then switch to automatic colours, recolour, lock, delete, merge or add colours, and import a palette file.
+         */
+        "hostPalette"?: HostPaletteInput[];
+    }
+    /**
+     * The palette of the result as a panel: where the palette comes from (the image, or a palette of the host or of a file),
+     * how many colours it has, and one swatch per colour with its share of the image and its state (locked, recoloured,
+     * added). A swatch can be recoloured (colour picker or hex), locked, deleted, reset or merged into another, and a colour
+     * can be added; a colour that was deleted or merged can be brought back.
+     * It holds no engine state: the editor gives it the engine options it owns (`settings`) and the `result` computed from
+     * them, and applies the new settings it sends in `pcPaletteChange`. Hovering (or focusing) a swatch sends
+     * `pcPaletteHighlight`, so that the view can show where the colour is used; `selectPicked()` selects the swatch of a pixel
+     * picked in the view.
+     * Keyboard: Tab reaches the grid of swatches; the arrow keys, Home and End move between swatches; Enter or Space selects
+     * one (or, while merging, chooses the colour to merge into); Escape stops a merge (the first Escape only closes the bubble of
+     * the swatch when it is shown: that is how ds-tooltip dismisses its message).
+     * It renders in the light DOM like the rest of the editor, with no id of its own and no listener on the window or the
+     * document.
+     */
+    interface PcPalette {
+        /**
+          * The user changed the palette: the new settings to give to the engine.
+         */
+        "onPcPaletteChange"?: (event: PcPaletteCustomEvent<PaletteSettings>) => void;
+        /**
+          * The pointer or the focus is on a swatch (`id`), or left it (`null`): the view can show where that colour is used.
+         */
+        "onPcPaletteHighlight"?: (event: PcPaletteCustomEvent<PaletteHighlightDetail>) => void;
+        /**
+          * What the engine made with `settings`: the palette to show (and the edits it could not apply).
+         */
+        "result"?: ProcessResult;
+        /**
+          * The palette options of the engine: the colour budget, the source, the host colours and the edits.
+          * @default createPaletteSettings()
+         */
+        "settings"?: PaletteSettings;
     }
     /**
      * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
@@ -174,6 +290,10 @@ declare namespace LocalJSX {
           * The cell grid of the result in the plane of the source: source pixels per logical pixel and the phase. It places the result over the source and draws the grid overlay. Without it, the result is stretched over the whole source.
          */
         "grid"?: GridParams;
+        /**
+          * Index in `result.palette` of a colour to highlight: the pixels of the result that use it stay as they are and the others are dimmed (`--pc-viewport-dim-color`). `null` or none: no highlight. Only the result is dimmed.
+         */
+        "highlightIndex"?: number | null;
         /**
           * How the images are shown: `split` (a divider, source on the left, result on the right), `side` (side by side, synchronized), `result` or `source`.
           * @default 'split'
@@ -208,10 +328,12 @@ declare namespace LocalJSX {
     interface PcViewportAttributes {
         "mode": ViewMode;
         "showGrid": boolean;
+        "highlightIndex": number | null;
     }
 
     interface IntrinsicElements {
         "pc-editor": Omit<PcEditor, keyof PcEditorAttributes> & { [K in keyof PcEditor & keyof PcEditorAttributes]?: PcEditor[K] } & { [K in keyof PcEditor & keyof PcEditorAttributes as `attr:${K}`]?: PcEditorAttributes[K] } & { [K in keyof PcEditor & keyof PcEditorAttributes as `prop:${K}`]?: PcEditor[K] };
+        "pc-palette": PcPalette;
         "pc-viewport": Omit<PcViewport, keyof PcViewportAttributes> & { [K in keyof PcViewport & keyof PcViewportAttributes]?: PcViewport[K] } & { [K in keyof PcViewport & keyof PcViewportAttributes as `attr:${K}`]?: PcViewportAttributes[K] } & { [K in keyof PcViewport & keyof PcViewportAttributes as `prop:${K}`]?: PcViewport[K] };
     }
 }
@@ -226,10 +348,26 @@ declare module "@stencil/core" {
              * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
              * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
              * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-             * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
-             * with sub-components.
+             * the detected grid. The palette panel (`data-region="palette"`) holds a `<pc-palette>`; the other panels
+             * (`data-region="grid"`, `"export"`) are empty for now: later tasks fill them with sub-components.
              */
             "pc-editor": LocalJSX.IntrinsicElements["pc-editor"] & JSXBase.HTMLAttributes<HTMLPcEditorElement>;
+            /**
+             * The palette of the result as a panel: where the palette comes from (the image, or a palette of the host or of a file),
+             * how many colours it has, and one swatch per colour with its share of the image and its state (locked, recoloured,
+             * added). A swatch can be recoloured (colour picker or hex), locked, deleted, reset or merged into another, and a colour
+             * can be added; a colour that was deleted or merged can be brought back.
+             * It holds no engine state: the editor gives it the engine options it owns (`settings`) and the `result` computed from
+             * them, and applies the new settings it sends in `pcPaletteChange`. Hovering (or focusing) a swatch sends
+             * `pcPaletteHighlight`, so that the view can show where the colour is used; `selectPicked()` selects the swatch of a pixel
+             * picked in the view.
+             * Keyboard: Tab reaches the grid of swatches; the arrow keys, Home and End move between swatches; Enter or Space selects
+             * one (or, while merging, chooses the colour to merge into); Escape stops a merge (the first Escape only closes the bubble of
+             * the swatch when it is shown: that is how ds-tooltip dismisses its message).
+             * It renders in the light DOM like the rest of the editor, with no id of its own and no listener on the window or the
+             * document.
+             */
+            "pc-palette": LocalJSX.IntrinsicElements["pc-palette"] & JSXBase.HTMLAttributes<HTMLPcPaletteElement>;
             /**
              * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
              * Both images live in one plane, the plane of the source: the result is drawn at the place of its grid (`grid`), one

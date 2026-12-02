@@ -179,3 +179,13 @@ export function resolveGrid(grid: GridLike | undefined, source: Size, resultColu
   if (grid && grid.pixelSize > 0 && Number.isFinite(grid.pixelSize) && Number.isFinite(grid.offsetX) && Number.isFinite(grid.offsetY)) return grid;
   return { pixelSize: resultColumns > 0 ? source.width / resultColumns : 1, offsetX: 0, offsetY: 0 };
 }
+
+/**
+ * The pixels a highlight of one palette entry leaves as they are, as an RGBA mask for `destination-out`: opaque (alpha 255)
+ * where the pixel uses the entry, or is transparent (-1; there is nothing to dim there), transparent elsewhere.
+ */
+export function highlightClearMask(indices: ArrayLike<number>, index: number): Uint8ClampedArray {
+  const mask = new Uint8ClampedArray(indices.length * 4);
+  for (let i = 0; i < indices.length; i++) if (indices[i] === index || indices[i] < 0) mask[i * 4 + 3] = 255;
+  return mask;
+}
