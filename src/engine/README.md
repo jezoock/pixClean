@@ -60,3 +60,30 @@ Internal modules (`sampling`, `quantize`, `despeckle`, `grid-detect`, `color`, `
 - **Deterministic**: same pixels and same options always give the same result, bit for bit (no `Math.random`, no time, no dependence on iteration order of host objects).
 - **No DOM**: nothing from `DOM`/`WebWorker` libs. This is enforced by `src/engine/tsconfig.json` (`lib: ["ES2022"]`, no ambient types), checked from the test suite (`no-dom.spec.ts`) and by `npx tsc -p src/engine`.
 - **Algorithms unchanged** from the pre-refactor engine (grid detection, K-Means++ with Redmean distance, 3-of-4 despeckle). Behaviour fixes are tracked separately: grid detection (E-2), OKLab, palette (E-3 to E-5).
+
+## Export (`src/engine/export/`)
+
+Pure encoders and parsers, no DOM and no dependency (the zlib/DEFLATE compressor, CRC-32 and Adler-32 are implemented in-house: greedy LZ77 with hash chains, one fixed-Huffman block; PNG rows use adaptive filters).
+
+| Export                                                                | Purpose                                                                                                                                                      |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `encodePngIndexed(width, height, indices, palette, { scale? })`       | Indexed PNG (colour type 3), bit depth 1/2/4/8 from palette size. `-1` indices become a transparent entry appended to `PLTE` + `tRNS`. Returns `Uint8Array`. |
+| `encodePngRgba(image, { scale? })`                                    | RGBA PNG from a `PixelBuffer`. `scale` is an integer nearest-neighbour upscale (default 1).                                                                  |
+| `formatGpl` / `formatHex` / `formatJascPal` (`formatPalette(fmt, …)`) | GIMP `.gpl` (optional names), Lospec-style `.hex`, JASC `.pal` (CRLF). `Rgb[]` in, string out.                                                               |
+| `parseGpl` / `parseHex` / `parseJascPal` (`parsePalette(fmt, …)`)     | Tolerant of CRLF, BOM, blank lines and comments. Return `{ colors, names, name? }`; throw on a wrong `.gpl`/`.pal` header.                                   |
+| `crc32`, `adler32`, `zlibCompress`, `deflateRaw`                      | Building blocks, exposed for tests.                                                                                                                          |
+
+```ts
+const r = processPixelArt(source, options);
+const png = encodePngIndexed(
+  r.gridWidth,
+  r.gridHeight,
+  r.indices,
+  r.palette.map(p => p.rgb),
+  { scale: 8 },
+);
+const gpl = formatGpl(
+  r.palette.map(p => p.rgb),
+  { name: 'My palette' },
+);
+```
