@@ -13,21 +13,27 @@ const result = processPixelArt(source, { ...grid, maxColors: 12, despeckle: true
 
 result.image; // PixelBuffer, gridWidth x gridHeight, 1 px per logical pixel
 result.indices; // Int16Array, -1 = transparent, otherwise a palette index
-result.palette; // [{ index, rgb, hex, count }], sorted by descending count
+result.palette; // [{ index, id, rgb, hex, count, baseRgb, source, locked, edited }], sorted by descending count
+result.unmatchedEdits; // ids of edits that found no entry in this run
 ```
 
 ## API
 
-| Export                                         | Purpose                                                                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `processPixelArt(source, options?)`            | Full pipeline: sample, quantise, (despeckle), order palette. Options are normalised internally.   |
-| `autoDetectGrid(source)`                       | Estimates `{ pixelSize, offsetX, offsetY }`. _Known to be unreliable; being reworked in E-2._     |
-| `normalizeOptions(input?)`                     | Fills defaults and clamps every value. Never throws. Idempotent.                                  |
-| `DEFAULT_OPTIONS`, `LIMITS`, `OPTIONS_VERSION` | Defaults (frozen), accepted ranges, current options version (`1`).                                |
-| `rgbToHex`, `hexToRgb`                         | Colour helpers.                                                                                   |
-| Types                                          | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `ProcessResult`, `PaletteEntry`, `Rgb`, ... |
+| Export                                                       | Purpose                                                                                                                                                    |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `processPixelArt(source, options?, context?)`                | Full pipeline: sample, resolve the palette, (despeckle), order palette. Options are normalised internally.                                                 |
+| `autoDetectGrid(source)`                                     | Estimates `{ pixelSize, offsetX, offsetY }`. _Known to be unreliable; being reworked in E-2._                                                              |
+| `normalizeOptions(input?)`                                   | Fills defaults, clamps every value, migrates v1 options. Never throws. Idempotent.                                                                         |
+| `setPaletteColor`, `lockPaletteColor`, `deletePaletteColor`  | Palette edit helpers: `(options, entry, ...)` -> new normalised options (see [Palette](#palette)).                                                         |
+| `mergePaletteColors`, `addPaletteColor`, `resetPaletteColor` | More edit helpers. `addPaletteColor` returns `{ options, id }`.                                                                                            |
+| `anchorLegacyOverrides(options, result)`                     | Turns v1 rank-based overrides into stable edits.                                                                                                           |
+| `DEFAULT_OPTIONS`, `DEFAULT_PALETTE_OPTIONS`, `LIMITS`       | Defaults (frozen) and accepted ranges.                                                                                                                     |
+| `OPTIONS_VERSION`                                            | Current options version (`2`).                                                                                                                             |
+| `REDMEAN_METRIC`, `DEFAULT_METRIC`, `ColorMetric`            | The colour distance used everywhere (see [Colour distance](#colour-distance)).                                                                             |
+| `rgbToHex`, `hexToRgb`, `SAMPLING_MODES`, `PALETTE_SOURCES`  | Colour helpers and enumerations.                                                                                                                           |
+| Types                                                        | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `PaletteOptions`, `PaletteEdit`, `HostColor`, `PaletteEntry`, `ProcessResult`, `ProcessContext`, ... |
 
-Internal modules (`sampling`, `quantize`, `despeckle`, `grid-detect`, `color`, `options`, `pipeline`) are not part of the public API; import from `index.ts` only.
+Internal modules (`sampling`, `quantize`, `palette`, `palette-edits`, `color-metric`, `despeckle`, `grid-detect`, `color`, `options`, `pipeline`) are not part of the public API; import from `index.ts` only.
 
 ## Input / output contract
 
@@ -37,26 +43,95 @@ Internal modules (`sampling`, `quantize`, `despeckle`, `grid-detect`, `color`, `
 
 ## Options
 
-`EngineOptions` is plain JSON (no `Map`, `Set`, class or typed array), versioned with `version: 1`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
+`EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 2`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
 
-| Option              | Default  | Range / values                                      |
-| ------------------- | -------- | --------------------------------------------------- |
-| `version`           | `1`      | always `1`                                          |
-| `pixelSize`         | `1`      | 1 to 4096, fractions allowed                        |
-| `offsetX`/`offsetY` | `0`      | 0 to 65536 (source pixels)                          |
-| `samplingMode`      | `'mode'` | `'mode'`, `'center'`, `'median'`, `'average'`       |
-| `maxColors`         | `16`     | integer 1 to 256                                    |
-| `alphaThreshold`    | `128`    | integer 0 to 255                                    |
-| `despeckle`         | `false`  | boolean                                             |
-| `paletteOverrides`  | `[]`     | `{ index, rgb: [r, g, b] }[]`, last entry per index |
+| Option                    | Default  | Range / values                                                                      |
+| ------------------------- | -------- | ----------------------------------------------------------------------------------- |
+| `version`                 | `2`      | always `2`                                                                          |
+| `pixelSize`               | `1`      | 1 to 4096, fractions allowed                                                        |
+| `offsetX`/`offsetY`       | `0`      | 0 to 65536 (source pixels)                                                          |
+| `samplingMode`            | `'mode'` | `'mode'`, `'center'`, `'median'`, `'average'`                                       |
+| `maxColors`               | `16`     | integer 1 to 256: palette budget, fixed colours (locked, added) count first         |
+| `alphaThreshold`          | `128`    | integer 0 to 255                                                                    |
+| `despeckle`               | `false`  | boolean                                                                             |
+| `palette.source`          | `'auto'` | `'auto'`, `'host'`, `'seeded'`                                                      |
+| `palette.hostColors`      | `[]`     | `{ id, rgb }[]` (input may also be `[r, g, b]`, id then `host-<position>`), max 256 |
+| `palette.limitHostColors` | `false`  | boolean (`host` source)                                                             |
+| `palette.edits`           | `[]`     | `PaletteEdit[]`, one per id (last wins), sorted by id, max 512                      |
+| `palette.legacyOverrides` | `[]`     | `{ index, rgb }[]`, migrated from v1                                                |
 
 `processPixelArt` accepts a partial, even untrusted object (e.g. parsed JSON) and calls `normalizeOptions` itself: unknown, mistyped or non-finite values fall back to the default, out-of-range numbers are clamped.
 
-`paletteOverrides` keeps the **current** semantics: `index` refers to the palette _after_ the frequency sort of this run, so an override can point to a different colour as soon as the image or the other options change. A stable definition is planned for E-4.
+### Migration from v1
+
+v1 options (`version: 1`, or no `version`) had `paletteOverrides: { index, rgb }[]`, where `index` was a rank in the frequency-sorted palette of the current run. `normalizeOptions` moves them to `palette.legacyOverrides`, which renders exactly as v1 did, so an old document looks the same. Ranks are not stable, so convert them as soon as a result is available: `options = anchorLegacyOverrides(options, processPixelArt(source, options))` replaces each one with an anchored edit on the entry it pointed to. On `version: 2` options, a top-level `paletteOverrides` is ignored.
+
+## Palette
+
+### Sources
+
+- **`auto`**: deterministic K-Means++ (Redmean, zero dithering) on the sampled cells, `maxColors` colours.
+- **`host`**: the host palette is used as is: every cell takes its nearest host colour. Unused host colours are left out of `result.palette`. With `limitHostColors`, only the `maxColors` most used host colours are kept (a colour is "used" by the cells for which it is the nearest), then cells are mapped to the nearest kept one.
+- **`seeded`**: K-Means++ whose free centroids start from the most used host colours (up to the budget, unused ones are skipped); the rest of the budget is filled by K-Means++. Seeded entries keep their host id and `source: 'host'`, but their colour moves to the mean of their cluster.
+
+The `id` of a host colour is the host's own identifier: map `result.palette[i].id` back to the host palette.
+
+### Stable identities and edits
+
+Every entry has an `id`. Edits (`palette.edits`) are keyed by it, so they follow the colour, not a rank:
+
+| Edit     | Fields                     | Effect                                                                                                                                  |
+| -------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| recolour | `rgb`                      | Output colour replaced; the clustering is unchanged (`baseRgb` keeps the computed colour).                                              |
+| lock     | `locked`                   | Fixed centroid at `rgb ?? anchor`: it never moves, attracts its cells, and stays in the palette across recomputes, even with 0 cells.   |
+| delete   | `deleted`                  | Entry removed; each of its cells goes to its nearest remaining entry. Ignored if it would leave no entry.                               |
+| merge    | `mergeInto: id`            | The cells take the target entry (chains are followed; a cycle or a missing target leaves the entry as is). The target keeps its colour. |
+| add      | `added`, `anchor` = colour | A user colour, fixed like a locked one, with `source: 'added'`.                                                                         |
+
+How an edit finds its entry again after the image or the settings change:
+
+1. **Locked and added** colours are fixed centroids: they are always there.
+2. **Host colours** (`host`, `seeded`) are found by id.
+3. **Other edits** carry an `anchor`, the computed colour of the entry when it was edited. After quantisation, they are bound to the computed clusters by nearest anchor (greedy over all pairs, within the metric's `matchThresholdSq`). Quantisation itself ignores them, so recolouring, deleting or merging never moves the other colours.
+4. If a **recoloured** entry's colour is still in the image but lost its cluster (typically when `maxColors` goes down and two colours merge), the image is quantised again with the recoloured anchors as seeds, so changing the colour count keeps edited colours.
+
+An edit that finds nothing (its colour left the image) is listed in `result.unmatchedEdits`; it stays in the options and applies again when its colour comes back.
+
+Unedited computed entries get fresh ids `c1`, `c2`... in frequency order. To keep them stable across recomputes (e.g. for a selection in the UI), pass the previous palette: `processPixelArt(source, options, { previousPalette: previous.palette })`. Each unedited entry then takes the id of the previous entry nearest in colour (within the threshold); new entries get ids never used by the previous palette. `previousPalette` only affects ids, never colours or indices.
+
+`maxColors` is the budget of the quantisation: fixed colours (locked, added, locked host colours) are counted first, and all of them are kept even beyond the budget; deleted and merged entries still use their slot. A UI that adds a colour usually raises `maxColors` by one.
+
+### Edit helpers
+
+The helpers take options and an entry of the result computed from those options (`{ id, baseRgb }` is enough) and return new normalised options; run `processPixelArt` again to see the change.
+
+```ts
+let options = normalizeOptions({ pixelSize: 8, maxColors: 12 });
+let result = processPixelArt(source, options);
+const [skin, outline] = result.palette;
+
+options = setPaletteColor(options, skin, [255, 204, 170]); // recolour (null restores)
+options = lockPaletteColor(options, outline); // lock (false unlocks)
+options = deletePaletteColor(options, result.palette[5]);
+options = mergePaletteColors(options, result.palette[6], skin);
+({ options } = addPaletteColor(options, [255, 0, 77])); // returns { options, id }
+options = resetPaletteColor(options, skin.id); // forget the entry's edits
+
+result = processPixelArt(source, options, { previousPalette: result.palette });
+```
+
+### Result palette
+
+`PaletteEntry = { index, id, rgb, hex, count, baseRgb, source, locked, edited }`: `index` is the value used in `indices` (it changes between runs, `id` does not), `rgb`/`hex` the output colour, `baseRgb` the computed (or host) colour before an override (the anchor to use for an edit), `source` `'auto' | 'host' | 'added'`, `edited` true when an override colour is applied. Sorted by descending `count`; entries with no cell are left out, except locked and added colours (`count: 0`).
+
+### Colour distance
+
+Every colour comparison (quantisation, nearest-colour mapping, edit and previous-palette matching) goes through a `ColorMetric` (`color-metric.ts`): `distSq(r1, g1, b1, r2, g2, b2)` and `matchThresholdSq`, the largest squared distance at which two colours are still "the same entry", in the metric's units. The pipeline uses `DEFAULT_METRIC` (Redmean, threshold 96, about 32 levels on every channel); switching to OKLab means providing another metric there.
 
 ## Guarantees
 
 - **Pure**: no I/O, no global state, no mutation of `source` or `options`; every call returns fresh objects.
 - **Deterministic**: same pixels and same options always give the same result, bit for bit (no `Math.random`, no time, no dependence on iteration order of host objects).
 - **No DOM**: nothing from `DOM`/`WebWorker` libs. This is enforced by `src/engine/tsconfig.json` (`lib: ["ES2022"]`, no ambient types), checked from the test suite (`no-dom.spec.ts`) and by `npx tsc -p src/engine`.
-- **Algorithms unchanged** from the pre-refactor engine (grid detection, K-Means++ with Redmean distance, 3-of-4 despeckle). Behaviour fixes are tracked separately: grid detection (E-2), OKLab, palette (E-3 to E-5).
+- **Algorithms**: with no edit and the `auto` source, quantisation gives the same palette as the pre-refactor engine (K-Means++ with Redmean distance, 3-of-4 despeckle). Behaviour fixes are tracked separately: grid detection (E-2), OKLab.
+- **`previousPalette`** only changes ids: same pixels and options give the same colours and indices with or without it.

@@ -19,32 +19,105 @@ export type SamplingMode = 'mode' | 'center' | 'median' | 'average';
 
 export const SAMPLING_MODES: readonly SamplingMode[] = ['mode', 'center', 'median', 'average'];
 
-/** Manual colour edit of one palette entry. `index` refers to the frequency-sorted output palette. */
+/**
+ * v1 colour override, kept as `palette.legacyOverrides` by the v1 -> v2 migration.
+ * `index` is a rank in the frequency-sorted output palette, so it is NOT stable:
+ * convert these to anchored edits with `anchorLegacyOverrides()` as soon as a result is available.
+ */
 export interface PaletteOverride {
   index: number;
   rgb: Rgb;
 }
 
+/**
+ * Where the palette comes from.
+ * - `auto`: K-Means++ on the image, `maxColors` colours.
+ * - `host`: the host palette (`hostColors`) is used as is; every cell takes its nearest host colour.
+ * - `seeded`: K-Means++ whose free centroids start from the most used host colours (and keep their ids).
+ */
+export type PaletteSource = 'auto' | 'host' | 'seeded';
+
+export const PALETTE_SOURCES: readonly PaletteSource[] = ['auto', 'host', 'seeded'];
+
+/** A colour of the palette supplied by the host editor. `id` is the host's own identifier for it. */
+export interface HostColor {
+  id: string;
+  rgb: Rgb;
+}
+
+/**
+ * A user edit of one palette entry, keyed by the entry's stable `id`.
+ *
+ * Non-locked edits find their entry again after a recompute by colour: the entry is the cluster whose
+ * computed colour is nearest to `anchor` (within the metric's match threshold), or, for a host colour, the
+ * entry with the same id. Locked and added edits are fixed centroids and need no matching.
+ */
+export interface PaletteEdit {
+  id: string;
+  /** Computed colour of the entry when it was (last) edited. For an added colour, its colour. */
+  anchor: Rgb;
+  /** Replacement output colour, or null to keep the computed one. */
+  rgb: Rgb | null;
+  /** Fixed centroid at `rgb ?? anchor`: never moves, kept in the palette across recomputes (even if unused). */
+  locked: boolean;
+  /** The entry is removed; each of its cells goes to its nearest remaining entry. */
+  deleted: boolean;
+  /** Id of the entry this one is merged into (its cells take that entry), or null. */
+  mergeInto: string | null;
+  /** A colour added by the user (not produced by quantisation): a fixed centroid like a locked one. */
+  added: boolean;
+}
+
+export interface PaletteOptions {
+  source: PaletteSource;
+  /** The host palette, in the host's order (ids unique). Used by the `host` and `seeded` sources. */
+  hostColors: HostColor[];
+  /** `host` source only: keep at most `maxColors` colours, the most used ones (locked ones always kept). */
+  limitHostColors: boolean;
+  /** At most one edit per id, sorted by id. */
+  edits: PaletteEdit[];
+  /** Rank-based overrides migrated from v1 options, applied as v1 did. At most one per index, sorted by index. */
+  legacyOverrides: PaletteOverride[];
+}
+
 /** Fully-resolved, JSON-serialisable engine options. Produce one with `normalizeOptions()`. */
 export interface EngineOptions {
-  version: 1;
+  version: 2;
   /** Source pixels per logical pixel (>= 1, may be fractional). */
   pixelSize: number;
   /** Grid phase in source pixels (>= 0). */
   offsetX: number;
   offsetY: number;
   samplingMode: SamplingMode;
-  /** Palette size budget (integer, 1..256). */
+  /** Palette size budget (integer, 1..256): fixed colours (locked, added, host) count first. */
   maxColors: number;
   /** Alpha (0..255) at or above which a source pixel counts as opaque. */
   alphaThreshold: number;
   despeckle: boolean;
-  /** At most one entry per index, sorted by index. */
-  paletteOverrides: PaletteOverride[];
+  palette: PaletteOptions;
 }
 
-/** What callers may pass in: everything optional, untrusted values tolerated. */
-export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version'>> & { version?: number };
+/** A host colour as callers may pass it: `{ id?, rgb }` or a bare `[r, g, b]` (id defaults to `host-<position>`). */
+export type HostColorInput = Rgb | { id?: string; rgb: Rgb };
+
+/** An edit as callers may pass it: only `id` and `anchor` (or `rgb`) are needed. */
+export type PaletteEditInput = Partial<PaletteEdit> & { id: string };
+
+export interface PaletteOptionsInput {
+  source?: PaletteSource;
+  hostColors?: HostColorInput[];
+  limitHostColors?: boolean;
+  edits?: PaletteEditInput[];
+  legacyOverrides?: PaletteOverride[];
+}
+
+/** What callers may pass in: everything optional, untrusted values tolerated, v1 options accepted. */
+export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette'>> & {
+  version?: number;
+  palette?: PaletteOptionsInput;
+  /** v1 only (`version` 1 or absent): migrated to `palette.legacyOverrides`. */
+  paletteOverrides?: PaletteOverride[];
+};
 
 export interface GridParams {
   pixelSize: number;
@@ -52,11 +125,39 @@ export interface GridParams {
   offsetY: number;
 }
 
+export type PaletteEntrySource = 'auto' | 'host' | 'added';
+
 export interface PaletteEntry {
+  /** Position in the palette, the value used in `ProcessResult.indices`. Changes between runs; use `id`. */
   index: number;
+  /** Stable identity: the edit's id, the host colour's id, or an id carried over from `previousPalette`. */
+  id: string;
+  /** Output colour (with the user's override, if any). */
   rgb: Rgb;
   hex: string;
+  /** Number of logical pixels using this entry (0 is possible for locked and added colours). */
   count: number;
+  /** Colour computed by quantisation (or the host colour), before any override. Use it as an edit's anchor. */
+  baseRgb: Rgb;
+  source: PaletteEntrySource;
+  locked: boolean;
+  /** An override colour is applied. */
+  edited: boolean;
+}
+
+/** What `previousPalette` needs from a previous result's entries. */
+export interface PaletteRef {
+  id: string;
+  rgb: Rgb;
+  baseRgb?: Rgb;
+}
+
+export interface ProcessContext {
+  /**
+   * Palette of the previous result. Unedited entries take the id of the previous entry nearest in colour
+   * (within the match threshold), so a UI keeps its selection across recomputes. Ids only, never colours.
+   */
+  previousPalette?: readonly PaletteRef[];
 }
 
 export interface ProcessResult {
@@ -66,5 +167,8 @@ export interface ProcessResult {
   indices: Int16Array;
   /** RGBA image at grid resolution (1 px per logical pixel). */
   image: PixelBuffer;
+  /** Sorted by descending count (ties: quantisation order). */
   palette: PaletteEntry[];
+  /** Ids of the edits that found no entry in this run (they stay in the options and may apply again later). */
+  unmatchedEdits: string[];
 }

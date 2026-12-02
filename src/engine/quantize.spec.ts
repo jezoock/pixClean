@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { quantizeKMeans } from './quantize';
+import { collectColors, kMeans, quantizeKMeans, type WeightedColor } from './quantize';
 import { makeBuffer, seededRandom, setPixel } from './test-helpers';
+import type { Rgb } from './types';
 
 describe('quantizeKMeans', () => {
   it('returns an empty palette and -1 assignments for a fully transparent image', () => {
@@ -78,5 +79,71 @@ describe('quantizeKMeans', () => {
       expect(a).toBeGreaterThanOrEqual(-1);
       expect(a).toBeLessThan(centroids.length);
     }
+  });
+});
+
+describe('kMeans with fixed centroids and seeds', () => {
+  const colours = (list: [number, number, number, number][]): WeightedColor[] => list.map(([r, g, b, weight]) => ({ r, g, b, weight }));
+  const COLOURS = colours([
+    [250, 10, 10, 5],
+    [240, 20, 20, 5],
+    [10, 250, 10, 4],
+    [10, 10, 250, 3],
+  ]);
+
+  it('returns [...fixed, ...free]: fixed centroids never move, free ones do', () => {
+    const fixed: Rgb[] = [[255, 0, 0]];
+    const centroids = kMeans(COLOURS, 2, { fixed });
+    expect(centroids).toHaveLength(3);
+    expect(centroids[0]).toEqual([255, 0, 0]);
+    // the two reds go to the fixed centroid, so the free ones are green and blue
+    expect(centroids.slice(1).sort()).toEqual([
+      [10, 10, 250],
+      [10, 250, 10],
+    ]);
+  });
+
+  it('starts free centroids from the seeds, then fills with K-Means++', () => {
+    const centroids = kMeans(COLOURS, 3, { seeds: [[0, 0, 200]] });
+    expect(centroids[0]).toEqual([10, 10, 250]); // the seed moved to its cluster's mean
+    expect(centroids).toHaveLength(3);
+  });
+
+  it('uses at most k seeds and returns only the fixed centroids when k is 0 or there is no colour', () => {
+    expect(
+      kMeans(COLOURS, 1, {
+        seeds: [
+          [1, 1, 1],
+          [2, 2, 2],
+        ],
+      }),
+    ).toHaveLength(1);
+    expect(kMeans(COLOURS, 0, { fixed: [[1, 2, 3]] })).toEqual([[1, 2, 3]]);
+    expect(kMeans([], 4, { fixed: [[1, 2, 3]] })).toEqual([[1, 2, 3]]);
+  });
+
+  it('stops adding centroids when every colour already sits on one', () => {
+    expect(kMeans(COLOURS, 10, { fixed: [[250, 10, 10]] })).toHaveLength(4);
+  });
+
+  it('collectColors counts unique opaque colours by descending weight', () => {
+    const buf = makeBuffer(4, 1, [1, 2, 3, 255]);
+    setPixel(buf, 0, 0, [9, 9, 9, 255]);
+    setPixel(buf, 1, 0, [0, 0, 0, 0]);
+    expect(collectColors(buf.data)).toEqual([
+      { r: 1, g: 2, b: 3, weight: 2 },
+      { r: 9, g: 9, b: 9, weight: 1 },
+    ]);
+  });
+
+  it('quantizeKMeans indexes [...fixed, ...free] in its assignments', () => {
+    const buf = makeBuffer(2, 1, [250, 10, 10, 255]);
+    setPixel(buf, 1, 0, [10, 250, 10, 255]);
+    const { centroids, assignments } = quantizeKMeans(buf.data, 1, { fixed: [[255, 0, 0]] });
+    expect(centroids).toEqual([
+      [255, 0, 0],
+      [10, 250, 10],
+    ]);
+    expect(Array.from(assignments)).toEqual([0, 1]);
   });
 });
