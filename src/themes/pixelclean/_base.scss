@@ -1,0 +1,55 @@
+@use './tokens' as *;
+
+// Base styles of the editor: the box model, the text, the native controls, the focus indicator, less motion and the
+// visually hidden text, all scoped to `pc-editor`. Nothing is written on html, body or :root: the host page keeps its own.
+
+pc-editor {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  // The focus indicator, from the focus tokens (--ds-focus-color…): no rule of the theme removes it.
+  :focus-visible {
+    @include ds-focus-ring();
+  }
+
+  // Hidden on the screen, read by screen readers (the dot-stash components render it: the prefix of an error…).
+  // !important: the class wins over the rules of the element it is set on.
+  .ds-visually-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  // Less motion: the transitions and animations of the editor end at once (0.01ms, so that transitionend still comes:
+  // ds-panel waits for it). !important: wins over the transitions of the skins and of the component stylesheets.
+  @include ds-reduced-motion() {
+    &,
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
+      animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

@@ -1,0 +1,91 @@
+@use '../tokens' as *;
+
+// <pc-editor>: the look of the editor and of its regions. The structure (the grid of the regions, their overflow) is in
+// the component stylesheet (src/components/pc-editor/pc-editor.scss), which reads the custom properties set here.
+
+// The custom properties of the editor: `:where()` gives them no specificity, so a rule of the host on `pc-editor` wins.
+:where(pc-editor) {
+  --pc-editor-background: #{ds-color(surface, canvas)};
+  --pc-editor-color: #{ds-color(text, base)};
+  --pc-editor-border-color: #{ds-color(border, base)};
+  --pc-editor-header-background: #{ds-color(surface, base)};
+  --pc-editor-sidebar-background: #{ds-color(surface, base)};
+  --pc-editor-sidebar-width: 21rem;
+  --pc-editor-checker-color: #{ds-color(surface, checker)};
+  --pc-editor-checker-size: 20px;
+}
+
+pc-editor {
+  // The native controls of the editor (select lists, number spinners, scrollbars) in their dark version.
+  color-scheme: dark;
+  background-color: var(--pc-editor-background);
+  color: var(--pc-editor-color);
+  font-family: ds-font-family(page);
+  font-size: ds-token(font-size, 200);
+  font-weight: ds-font-weight(page);
+  line-height: 1.45;
+  text-align: start;
+
+  .pc-editor__header {
+    gap: ds-spacing(4);
+    padding: ds-spacing(3) ds-spacing(5);
+    border-bottom: 1px solid var(--pc-editor-border-color);
+    background-color: var(--pc-editor-header-background);
+  }
+
+  .pc-editor__brand {
+    gap: ds-spacing(3);
+  }
+
+  .pc-editor__logo {
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: ds-radius(sm);
+    background: conic-gradient(from 90deg, ds-color(logo, q1) 0 25%, ds-color(logo, q2) 25% 50%, ds-color(logo, q3) 50% 75%, ds-color(logo, q4) 75%);
+  }
+
+  .pc-editor__title {
+    font-family: ds-font-family(title);
+    font-size: ds-token(font-size, 300);
+    font-weight: ds-font-weight(title);
+    letter-spacing: -0.01em;
+  }
+
+  .pc-editor__actions {
+    gap: ds-spacing(2);
+  }
+
+  .pc-editor__sidebar {
+    gap: ds-spacing(3);
+    padding: ds-spacing(3);
+    border-inline-end: 1px solid var(--pc-editor-border-color);
+    background-color: var(--pc-editor-sidebar-background);
+  }
+
+  .pc-editor__panel-body {
+    display: flex;
+    flex-direction: column;
+    gap: ds-spacing(3);
+  }
+
+  .pc-editor__view {
+    padding: ds-spacing(4);
+    background-color: var(--pc-editor-background);
+    background-image:
+      linear-gradient(45deg, var(--pc-editor-checker-color) 25%, transparent 25%), linear-gradient(-45deg, var(--pc-editor-checker-color) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--pc-editor-checker-color) 75%), linear-gradient(-45deg, transparent 75%, var(--pc-editor-checker-color) 75%);
+    background-position:
+      0 0,
+      0 calc(var(--pc-editor-checker-size) / 2),
+      calc(var(--pc-editor-checker-size) / 2) calc(var(--pc-editor-checker-size) / -2),
+      calc(var(--pc-editor-checker-size) / -2) 0;
+    background-size: var(--pc-editor-checker-size) var(--pc-editor-checker-size);
+  }
+
+  @container pc-editor (width < 56rem) {
+    .pc-editor__sidebar {
+      border-inline-end: 0;
+      border-bottom: 1px solid var(--pc-editor-border-color);
+    }
+  }
+}

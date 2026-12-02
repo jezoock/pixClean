@@ -6,21 +6,36 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig(
   {
-    ignores: ['dist/', 'node_modules/', 'coverage/'],
+    // Build outputs, and the typings Stencil generates.
+    ignores: ['dist/', 'loader/', 'www/', '.stencil/', 'node_modules/', 'coverage/', 'test-results/', 'src/components.d.ts'],
   },
   eslint.configs.recommended,
   tseslint.configs.recommended,
   {
-    files: ['**/*.ts'],
+    files: ['src/**/*.{ts,tsx}'],
     languageOptions: {
       globals: globals.browser,
     },
   },
   {
-    // Configuration files, run by Node.
-    files: ['*.mjs', '*.mts', 'vite.config.ts', 'vitest.config.ts'],
+    // `h` is the JSX factory of Stencil (tsconfig.json `jsxFactory`): the compiled JSX calls it.
+    files: ['src/**/*.tsx'],
+    rules: {
+      '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^h$' }],
+    },
+  },
+  {
+    // Configuration files and the browser tests, run by Node.
+    files: ['*.mjs', '*.mts', '*.ts', 'test/**/*.{js,mjs,ts}'],
     languageOptions: {
       globals: globals.node,
+    },
+  },
+  {
+    // The browser tests also run functions in the page (page.evaluate()), and the fixtures are pages.
+    files: ['test/browser/**/*.{js,mjs,ts}'],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
     },
   },
 );

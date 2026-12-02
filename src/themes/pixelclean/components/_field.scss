@@ -1,0 +1,161 @@
+@use '../tokens' as *;
+
+// ds-field: the label, the box of the control (the control, a prefix, a suffix, the password toggle), the hint, the error
+// and the counter. In the dark editor: a light label, a sunken control with a light text and a visible border.
+// Custom properties: see the readme of ds-field in dot-stash.
+
+// The controls of a field the box draws (a direct child; not a ds-select, which draws its own box).
+$-controls: 'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select';
+
+pc-editor {
+  ds-field {
+    --ds-field-gap: #{ds-spacing(1)};
+    --ds-field-label-color: #{ds-color(text, label)};
+    --ds-field-required-color: #{ds-color(status, error)};
+    --ds-field-hint-color: #{ds-color(text, muted)};
+    --ds-field-background: #{ds-color(surface, sunken)};
+    --ds-field-readonly-background: #{ds-color(surface, raised)};
+    --ds-field-border-color: #{ds-color(border, control)};
+    --ds-field-radius: #{ds-radius(sm)};
+    --ds-field-padding: #{ds-spacing(2) ds-spacing(3)};
+    --ds-field-addon-background: #{ds-color(surface, addon)};
+    --ds-field-addon-color: #{ds-color(text, addon)};
+    --ds-field-invalid-color: #{ds-color(status, error)};
+  }
+
+  ds-field > ds-select {
+    --ds-select-border-color: var(--ds-field-border-color);
+  }
+
+  .ds-field {
+    > label {
+      margin-bottom: var(--ds-field-gap);
+      color: var(--ds-field-label-color);
+      font-size: ds-token(font-size, 200);
+      font-weight: ds-font-weight(form, label);
+    }
+
+    &__required {
+      margin-inline-start: 0.25em;
+      color: var(--ds-field-required-color);
+    }
+
+    > :is(#{$-controls}) {
+      min-width: 0;
+      margin: 0;
+      padding: var(--ds-field-padding);
+      border: 1px solid var(--ds-field-border-color);
+      border-radius: var(--ds-field-radius);
+      background-color: var(--ds-field-background);
+      color: ds-color(text, base);
+      caret-color: ds-color(input, caret);
+
+      &::placeholder {
+        color: ds-color(text, muted);
+        opacity: 1;
+      }
+
+      &:hover {
+        border-color: ds-color(border, hover);
+      }
+
+      &:focus {
+        border-color: ds-color(primary, base);
+      }
+    }
+
+    > [slot='prefix'],
+    > [slot='suffix'],
+    &__toggle {
+      display: flex;
+      align-items: center;
+      margin: 0;
+      padding: 0 ds-spacing(3);
+      border: 1px solid var(--ds-field-border-color);
+      background-color: var(--ds-field-addon-background);
+      color: var(--ds-field-addon-color);
+      font-size: ds-token(font-size, 100);
+    }
+
+    > [slot='prefix'] {
+      border-inline-end: 0;
+      border-start-start-radius: var(--ds-field-radius);
+      border-end-start-radius: var(--ds-field-radius);
+    }
+
+    > [slot='suffix'],
+    &__toggle {
+      border-inline-start: 0;
+      border-start-end-radius: var(--ds-field-radius);
+      border-end-end-radius: var(--ds-field-radius);
+    }
+
+    &.--prefix > :is(#{$-controls}) {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+
+    &:is(.--suffix, .--password) > :is(#{$-controls}),
+    &.--suffix > .ds-field__toggle {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+    }
+
+    &__toggle {
+      cursor: pointer;
+
+      &::before {
+        @include ds-icon(eye, $alt: '');
+      }
+
+      &[aria-pressed='true']::before {
+        @include ds-icon-content(eye-off);
+      }
+    }
+
+    > [slot='hint'],
+    &__hint,
+    &__error,
+    &__counter {
+      margin-top: var(--ds-field-gap);
+      font-size: ds-token(font-size, 100);
+    }
+
+    > [slot='hint'],
+    &__hint,
+    &__counter {
+      color: var(--ds-field-hint-color);
+    }
+
+    &__error {
+      color: var(--ds-field-invalid-color);
+
+      &::before {
+        margin-inline-end: 0.25em;
+        @include ds-icon(attention-alt, $alt: '');
+      }
+    }
+
+    &__counter.--over {
+      color: var(--ds-field-invalid-color);
+    }
+
+    &.--readonly > :is(#{$-controls}) {
+      background-color: var(--ds-field-readonly-background);
+    }
+
+    &.--invalid > :is(#{$-controls}) {
+      border-color: var(--ds-field-invalid-color);
+    }
+
+    &.--disabled {
+      > :is(#{$-controls}),
+      > [slot='prefix'],
+      > [slot='suffix'],
+      .ds-field__toggle {
+        cursor: not-allowed;
+        opacity: 0.5;
+      }
+    }
+  }
+}
