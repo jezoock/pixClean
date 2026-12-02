@@ -17,8 +17,11 @@
 @use './components/field';
 @use './components/panel';
 @use './components/range';
+@use './components/select';
+@use './components/settings';
 @use './components/toaster';
 @use './components/toggle';
+@use './components/tooltip';
 
 // The design tokens, as custom properties of the editor element (--ds-color-primary-base…), with the images of the icons
 // the skins above drew (--ds-icons-angle-down…). `:where()` gives them no specificity: any rule of the host on

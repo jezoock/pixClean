@@ -1,0 +1,100 @@
+@use '../tokens' as *;
+
+// The settings panels (<pc-grid-settings>, <pc-export-settings>), the drop hint of the editor and the readable values.
+
+pc-editor {
+  .pc-settings {
+    display: flex;
+    flex-direction: column;
+    gap: ds-spacing(3);
+  }
+
+  .pc-settings__field {
+    display: flex;
+    flex-direction: column;
+    gap: ds-spacing(1);
+  }
+
+  .pc-settings__choice {
+    display: flex;
+    gap: ds-spacing(2);
+    align-items: center;
+    color: ds-color(text, base);
+    cursor: pointer;
+  }
+
+  .pc-settings ds-toggle-group {
+    display: flex;
+    flex-direction: column;
+    gap: ds-spacing(2);
+  }
+
+  .pc-settings__row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: ds-spacing(2);
+  }
+
+  .pc-settings__detect {
+    display: flex;
+    flex-direction: column;
+    gap: ds-spacing(2);
+    align-items: flex-start;
+  }
+
+  .pc-settings__detection {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: ds-spacing(2) ds-spacing(3);
+    border: 1px solid ds-color(border, control);
+    border-radius: ds-radius(sm);
+    background-color: ds-color(surface, sunken);
+    color: ds-color(text, base);
+    font-size: ds-token(font-size, 100);
+
+    &.--low {
+      border-color: ds-color(status, warning);
+      color: ds-color(status, warning);
+    }
+  }
+
+  .pc-settings__range-head {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: ds-spacing(1);
+  }
+
+  .pc-settings__label {
+    color: ds-color(text, label);
+    font-size: ds-token(font-size, 200);
+    font-weight: ds-font-weight(form, label);
+  }
+
+  .pc-settings__value {
+    color: ds-color(text, base);
+    font-family: ds-token(font-family, mono);
+    font-size: ds-token(font-size, 100);
+  }
+
+  // The label of a toggle and of a group of toggles, readable on the panel.
+  .pc-settings ds-toggle,
+  .pc-settings ds-toggle-group {
+    color: ds-color(text, base);
+  }
+
+  .pc-editor__drop {
+    position: absolute;
+    inset: ds-spacing(3);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed ds-color(primary, base);
+    border-radius: ds-radius(sm);
+    background-color: ds-color(surface, overlay);
+    color: ds-color(text, strong);
+    font-size: ds-token(font-size, 300);
+    pointer-events: none;
+  }
+}

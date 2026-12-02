@@ -65,11 +65,12 @@ async function openEditor({ viewport = { width: 1280, height: 800 }, deviceScale
     const add = document.addEventListener.bind(document);
     const remove = document.removeEventListener.bind(document);
     document.addEventListener = (type, listener, options) => {
-      if (type === 'keydown' || type === 'keyup') window.__held.listeners++;
+      // Capture listeners are other components' (ds-tooltip's): the viewport's are not.
+      if ((type === 'keydown' || type === 'keyup') && !(options === true || options?.capture)) window.__held.listeners++;
       return add(type, listener, options);
     };
     document.removeEventListener = (type, listener, options) => {
-      if (type === 'keydown' || type === 'keyup') window.__held.listeners--;
+      if ((type === 'keydown' || type === 'keyup') && !(options === true || options?.capture)) window.__held.listeners--;
       return remove(type, listener, options);
     };
     window.__events = [];
@@ -355,6 +356,7 @@ describe('<pc-viewport> in the editor', () => {
     const plain = await snapshot();
     await page.getByRole('button', { name: 'Grille', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('pc-viewport').showGrid === true);
+    await settle(page);
     const gridded = await snapshot();
     assert.notEqual(plain, gridded);
     assert.equal((await events(page, 'view')).at(-1).showGrid, true);

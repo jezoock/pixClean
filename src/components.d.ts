@@ -5,9 +5,15 @@
  * It contains typing information for all components that exist in this project.
  */
 import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
-import { GridParams, PixelBuffer, ProcessResult } from "./engine";
+import { EngineOptions, GridDetection, GridParams, PixelBuffer, ProcessResult } from "./engine";
+import { ExportFile, ExportKind } from "./components/settings/export-state";
+import { ExportSettingsDetail } from "./components/pc-export-settings/pc-export-settings";
+import { GridPatch } from "./components/settings/settings-state";
 import { PickColorDetail, ViewChangeDetail, ViewMode } from "./components/pc-viewport/pc-viewport";
-export { GridParams, PixelBuffer, ProcessResult } from "./engine";
+export { EngineOptions, GridDetection, GridParams, PixelBuffer, ProcessResult } from "./engine";
+export { ExportFile, ExportKind } from "./components/settings/export-state";
+export { ExportSettingsDetail } from "./components/pc-export-settings/pc-export-settings";
+export { GridPatch } from "./components/settings/settings-state";
 export { PickColorDetail, ViewChangeDetail, ViewMode } from "./components/pc-viewport/pc-viewport";
 export namespace Components {
     /**
@@ -17,8 +23,11 @@ export namespace Components {
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
      * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-     * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
-     * with sub-components.
+     * the grid of the options. The "grid" and "export" panels hold `<pc-grid-settings>` and `<pc-export-settings>`; the
+     * "palette" panel is empty for now (a later task fills it).
+     * The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
+     * "Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
+     * disconnected.
      */
     interface PcEditor {
         /**
@@ -26,6 +35,46 @@ export namespace Components {
           * @default 2
          */
         "headingLevel": number;
+    }
+    /**
+     * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
+     * file with the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the
+     * host cancels the event (`preventDefault()`) to take the file itself.
+     */
+    interface PcExportSettings {
+        /**
+          * Base name of the exported files, without extension.
+          * @default 'pixelclean'
+         */
+        "basename": string;
+        /**
+          * Exports `kind` (`png`, or a palette format) with the current settings, as the buttons do.
+         */
+        "exportFile": (kind: ExportKind) => Promise<void>;
+        /**
+          * The engine result to export (the palette as edited). Without it, the export buttons are disabled.
+         */
+        "result"?: ProcessResult;
+    }
+    /**
+     * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
+     * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
+     * owns the state (`EngineOptions`) and sends it back down.
+     */
+    interface PcGridSettings {
+        /**
+          * Result of the last auto-detection, shown under the button (detected size and offset, confidence).
+         */
+        "detection"?: GridDetection;
+        /**
+          * Disables the controls (no image to clean yet).
+          * @default false
+         */
+        "disabled": boolean;
+        /**
+          * The options the panel shows (normalized `EngineOptions`).
+         */
+        "options": EngineOptions;
     }
     /**
      * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
@@ -81,11 +130,26 @@ export namespace Components {
         "zoomOut": () => Promise<void>;
     }
 }
+export interface PcEditorCustomEvent<T> extends CustomEvent<T> {
+    detail: T;
+    target: HTMLPcEditorElement;
+}
+export interface PcExportSettingsCustomEvent<T> extends CustomEvent<T> {
+    detail: T;
+    target: HTMLPcExportSettingsElement;
+}
+export interface PcGridSettingsCustomEvent<T> extends CustomEvent<T> {
+    detail: T;
+    target: HTMLPcGridSettingsElement;
+}
 export interface PcViewportCustomEvent<T> extends CustomEvent<T> {
     detail: T;
     target: HTMLPcViewportElement;
 }
 declare global {
+    interface HTMLPcEditorElementEventMap {
+        "pcOptionsChange": EngineOptions;
+    }
     /**
      * The PixelClean editor: a header with the brand and the actions, a sidebar of settings panels and the view of the image.
      * It renders in the light DOM, as the dot-stash components it uses: their skins are stylesheet rules on their classes,
@@ -93,14 +157,71 @@ declare global {
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
      * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-     * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
-     * with sub-components.
+     * the grid of the options. The "grid" and "export" panels hold `<pc-grid-settings>` and `<pc-export-settings>`; the
+     * "palette" panel is empty for now (a later task fills it).
+     * The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
+     * "Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
+     * disconnected.
      */
     interface HTMLPcEditorElement extends Components.PcEditor, HTMLStencilElement {
+        addEventListener<K extends keyof HTMLPcEditorElementEventMap>(type: K, listener: (this: HTMLPcEditorElement, ev: PcEditorCustomEvent<HTMLPcEditorElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLPcEditorElementEventMap>(type: K, listener: (this: HTMLPcEditorElement, ev: PcEditorCustomEvent<HTMLPcEditorElementEventMap[K]>) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void;
     }
     var HTMLPcEditorElement: {
         prototype: HTMLPcEditorElement;
         new (): HTMLPcEditorElement;
+    };
+    interface HTMLPcExportSettingsElementEventMap {
+        "pcExport": ExportFile;
+        "pcExportSettingsChange": ExportSettingsDetail;
+    }
+    /**
+     * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
+     * file with the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the
+     * host cancels the event (`preventDefault()`) to take the file itself.
+     */
+    interface HTMLPcExportSettingsElement extends Components.PcExportSettings, HTMLStencilElement {
+        addEventListener<K extends keyof HTMLPcExportSettingsElementEventMap>(type: K, listener: (this: HTMLPcExportSettingsElement, ev: PcExportSettingsCustomEvent<HTMLPcExportSettingsElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLPcExportSettingsElementEventMap>(type: K, listener: (this: HTMLPcExportSettingsElement, ev: PcExportSettingsCustomEvent<HTMLPcExportSettingsElementEventMap[K]>) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void;
+    }
+    var HTMLPcExportSettingsElement: {
+        prototype: HTMLPcExportSettingsElement;
+        new (): HTMLPcExportSettingsElement;
+    };
+    interface HTMLPcGridSettingsElementEventMap {
+        "pcGridChange": GridPatch;
+        "pcAutoDetect": void;
+    }
+    /**
+     * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
+     * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
+     * owns the state (`EngineOptions`) and sends it back down.
+     */
+    interface HTMLPcGridSettingsElement extends Components.PcGridSettings, HTMLStencilElement {
+        addEventListener<K extends keyof HTMLPcGridSettingsElementEventMap>(type: K, listener: (this: HTMLPcGridSettingsElement, ev: PcGridSettingsCustomEvent<HTMLPcGridSettingsElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLPcGridSettingsElementEventMap>(type: K, listener: (this: HTMLPcGridSettingsElement, ev: PcGridSettingsCustomEvent<HTMLPcGridSettingsElementEventMap[K]>) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void;
+    }
+    var HTMLPcGridSettingsElement: {
+        prototype: HTMLPcGridSettingsElement;
+        new (): HTMLPcGridSettingsElement;
     };
     interface HTMLPcViewportElementEventMap {
         "pcPickColor": PickColorDetail;
@@ -135,6 +256,8 @@ declare global {
     };
     interface HTMLElementTagNameMap {
         "pc-editor": HTMLPcEditorElement;
+        "pc-export-settings": HTMLPcExportSettingsElement;
+        "pc-grid-settings": HTMLPcGridSettingsElement;
         "pc-viewport": HTMLPcViewportElement;
     }
 }
@@ -146,8 +269,11 @@ declare namespace LocalJSX {
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
      * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-     * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
-     * with sub-components.
+     * the grid of the options. The "grid" and "export" panels hold `<pc-grid-settings>` and `<pc-export-settings>`; the
+     * "palette" panel is empty for now (a later task fills it).
+     * The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
+     * "Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
+     * disconnected.
      */
     interface PcEditor {
         /**
@@ -155,6 +281,62 @@ declare namespace LocalJSX {
           * @default 2
          */
         "headingLevel"?: number;
+        /**
+          * The options changed (grid settings, a new image): the detail is the normalized `EngineOptions`.
+         */
+        "onPcOptionsChange"?: (event: PcEditorCustomEvent<EngineOptions>) => void;
+    }
+    /**
+     * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
+     * file with the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the
+     * host cancels the event (`preventDefault()`) to take the file itself.
+     */
+    interface PcExportSettings {
+        /**
+          * Base name of the exported files, without extension.
+          * @default 'pixelclean'
+         */
+        "basename"?: string;
+        /**
+          * An export is ready: the detail is the file (`kind`, `filename`, `mime`, `data`, `blob`). Cancelable: when the host calls `preventDefault()`, the component does not download it.
+         */
+        "onPcExport"?: (event: PcExportSettingsCustomEvent<ExportFile>) => void;
+        /**
+          * A change of the export settings.
+         */
+        "onPcExportSettingsChange"?: (event: PcExportSettingsCustomEvent<ExportSettingsDetail>) => void;
+        /**
+          * The engine result to export (the palette as edited). Without it, the export buttons are disabled.
+         */
+        "result"?: ProcessResult;
+    }
+    /**
+     * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
+     * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
+     * owns the state (`EngineOptions`) and sends it back down.
+     */
+    interface PcGridSettings {
+        /**
+          * Result of the last auto-detection, shown under the button (detected size and offset, confidence).
+         */
+        "detection"?: GridDetection;
+        /**
+          * Disables the controls (no image to clean yet).
+          * @default false
+         */
+        "disabled"?: boolean;
+        /**
+          * The user asked for an auto-detection of the grid.
+         */
+        "onPcAutoDetect"?: (event: PcGridSettingsCustomEvent<void>) => void;
+        /**
+          * A change of the grid and anti-mixel options: only the changed keys (`GridPatch`).
+         */
+        "onPcGridChange"?: (event: PcGridSettingsCustomEvent<GridPatch>) => void;
+        /**
+          * The options the panel shows (normalized `EngineOptions`).
+         */
+        "options": EngineOptions;
     }
     /**
      * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
@@ -205,6 +387,12 @@ declare namespace LocalJSX {
     interface PcEditorAttributes {
         "headingLevel": number;
     }
+    interface PcExportSettingsAttributes {
+        "basename": string;
+    }
+    interface PcGridSettingsAttributes {
+        "disabled": boolean;
+    }
     interface PcViewportAttributes {
         "mode": ViewMode;
         "showGrid": boolean;
@@ -212,6 +400,8 @@ declare namespace LocalJSX {
 
     interface IntrinsicElements {
         "pc-editor": Omit<PcEditor, keyof PcEditorAttributes> & { [K in keyof PcEditor & keyof PcEditorAttributes]?: PcEditor[K] } & { [K in keyof PcEditor & keyof PcEditorAttributes as `attr:${K}`]?: PcEditorAttributes[K] } & { [K in keyof PcEditor & keyof PcEditorAttributes as `prop:${K}`]?: PcEditor[K] };
+        "pc-export-settings": Omit<PcExportSettings, keyof PcExportSettingsAttributes> & { [K in keyof PcExportSettings & keyof PcExportSettingsAttributes]?: PcExportSettings[K] } & { [K in keyof PcExportSettings & keyof PcExportSettingsAttributes as `attr:${K}`]?: PcExportSettingsAttributes[K] } & { [K in keyof PcExportSettings & keyof PcExportSettingsAttributes as `prop:${K}`]?: PcExportSettings[K] };
+        "pc-grid-settings": Omit<PcGridSettings, keyof PcGridSettingsAttributes> & { [K in keyof PcGridSettings & keyof PcGridSettingsAttributes]?: PcGridSettings[K] } & { [K in keyof PcGridSettings & keyof PcGridSettingsAttributes as `attr:${K}`]?: PcGridSettingsAttributes[K] } & { [K in keyof PcGridSettings & keyof PcGridSettingsAttributes as `prop:${K}`]?: PcGridSettings[K] };
         "pc-viewport": Omit<PcViewport, keyof PcViewportAttributes> & { [K in keyof PcViewport & keyof PcViewportAttributes]?: PcViewport[K] } & { [K in keyof PcViewport & keyof PcViewportAttributes as `attr:${K}`]?: PcViewportAttributes[K] } & { [K in keyof PcViewport & keyof PcViewportAttributes as `prop:${K}`]?: PcViewport[K] };
     }
 }
@@ -226,10 +416,25 @@ declare module "@stencil/core" {
              * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
              * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
              * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-             * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
-             * with sub-components.
+             * the grid of the options. The "grid" and "export" panels hold `<pc-grid-settings>` and `<pc-export-settings>`; the
+             * "palette" panel is empty for now (a later task fills it).
+             * The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
+             * "Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
+             * disconnected.
              */
             "pc-editor": LocalJSX.IntrinsicElements["pc-editor"] & JSXBase.HTMLAttributes<HTMLPcEditorElement>;
+            /**
+             * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
+             * file with the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the
+             * host cancels the event (`preventDefault()`) to take the file itself.
+             */
+            "pc-export-settings": LocalJSX.IntrinsicElements["pc-export-settings"] & JSXBase.HTMLAttributes<HTMLPcExportSettingsElement>;
+            /**
+             * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
+             * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
+             * owns the state (`EngineOptions`) and sends it back down.
+             */
+            "pc-grid-settings": LocalJSX.IntrinsicElements["pc-grid-settings"] & JSXBase.HTMLAttributes<HTMLPcGridSettingsElement>;
             /**
              * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
              * Both images live in one plane, the plane of the source: the result is drawn at the place of its grid (`grid`), one
