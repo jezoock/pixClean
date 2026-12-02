@@ -1,4 +1,10 @@
 /**
+ * The grid the sample sprite is drawn on (see below): 8 px per logical pixel, phase 3 px in X and 2 px in Y. The editor uses
+ * it for the sprite instead of detecting it, since the detection can lock on a multiple of it (32 px).
+ */
+export const SAMPLE_SPRITE_GRID = { pixelSize: 8, offsetX: 3, offsetY: 2 } as const;
+
+/**
  * Generates a 256x256 magic potion sprite intentionally corrupted with:
  * - 8px base pixel grid + 3px X / 2px Y phase offset
  * - Subtle vertical/radial AI gradients on flat surfaces

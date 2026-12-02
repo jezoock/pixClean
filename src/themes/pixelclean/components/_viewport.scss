@@ -1,0 +1,196 @@
+@use '../tokens' as *;
+
+// <pc-viewport>: the look of the view of the image: its toolbar (modes, zoom, grid), the stage around the canvases, the
+// divider of the split view and the status line of the eyedropper. The structure is in the component stylesheet
+// (src/components/pc-viewport/pc-viewport.scss), which reads the custom properties set here.
+
+// `:where()` gives the custom properties no specificity: a rule of the host on `pc-viewport` wins.
+:where(pc-viewport) {
+  --pc-viewport-background: #{ds-color(surface, canvas)};
+  --pc-viewport-toolbar-background: #{ds-color(surface, toolbar)};
+  --pc-viewport-border-color: #{ds-color(border, base)};
+  --pc-viewport-checker-a: #{ds-color(surface, addon)};
+  --pc-viewport-checker-b: #{ds-color(surface, checker)};
+  --pc-viewport-grid-source-color: #{ds-color(status, new)};
+  --pc-viewport-grid-result-color: #{ds-color(text, strong)};
+  --pc-viewport-cursor-color: #{ds-color(text, strong)};
+  --pc-viewport-cursor-contrast-color: #{ds-color(surface, canvas)};
+  --pc-viewport-divider-color: #{ds-color(primary, base)};
+}
+
+pc-editor {
+  // The viewport fills the view region edge to edge.
+  .pc-editor__view {
+    padding: 0;
+  }
+
+  // An image that could not be read, over the bottom of the view.
+  .pc-editor__error {
+    position: absolute;
+    inset-inline: ds-spacing(3);
+    bottom: ds-spacing(8);
+    margin: 0;
+    padding: ds-spacing(2) ds-spacing(3);
+    border: 1px solid ds-color(status, error);
+    border-radius: ds-radius(md);
+    background-color: ds-color(surface, raised);
+    color: ds-color(text, strong);
+  }
+
+  pc-viewport {
+    color: ds-color(text, base);
+    font-size: ds-token(font-size, 200);
+
+    .pc-viewport__toolbar {
+      gap: ds-spacing(2) ds-spacing(4);
+      padding: ds-spacing(2) ds-spacing(3);
+      border-bottom: 1px solid var(--pc-viewport-border-color);
+      background-color: var(--pc-viewport-toolbar-background);
+    }
+
+    .pc-viewport__zoom {
+      gap: ds-spacing(1);
+    }
+
+    .pc-viewport__zoom-value {
+      min-width: 4.5rem;
+      color: ds-color(text, label);
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+
+    // The display modes: a segmented control of toggle buttons (ds-toggle `icon`, `aria-pressed`).
+    .pc-viewport__modes {
+      display: inline-flex;
+      border: 1px solid ds-color(border, control);
+      border-radius: ds-radius(md);
+      overflow: hidden;
+    }
+
+    ds-toggle.--icon {
+      display: inline-flex;
+      align-items: center;
+      padding: ds-spacing(1) ds-spacing(3);
+      color: ds-color(text, base);
+      font-size: ds-token(font-size, 200);
+      line-height: 1.25;
+      white-space: nowrap;
+      user-select: none;
+
+      &:hover:not(.--disabled):not([aria-pressed='true']) {
+        background-color: ds-color(surface, hover);
+      }
+
+      &[aria-pressed='true'] {
+        background-color: ds-color(primary, base);
+        color: ds-color(text, on-primary);
+      }
+
+      &.--disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+    }
+
+    .pc-viewport__modes ds-toggle.--icon + ds-toggle.--icon {
+      border-inline-start: 1px solid ds-color(border, control);
+    }
+
+    // The grid toggle stands alone: its own outline.
+    .pc-viewport__grid-toggle.--icon {
+      border: 1px solid ds-color(border, control);
+      border-radius: ds-radius(md);
+
+      &[aria-pressed='true'] {
+        border-color: ds-color(primary, base);
+      }
+    }
+
+    .pc-viewport__stage {
+      &:focus-visible {
+        outline: 2px solid ds-color(primary, light);
+        outline-offset: -2px;
+      }
+    }
+
+    .pc-viewport__caption {
+      padding: ds-spacing(1) ds-spacing(2);
+      border-radius: ds-radius(sm);
+      background-color: ds-color(surface, overlay);
+      color: ds-color(text, label);
+      font-size: ds-token(font-size, 100);
+      letter-spacing: 0.02em;
+    }
+
+    .pc-viewport__pane + .pc-viewport__pane {
+      border-inline-start: 1px solid var(--pc-viewport-border-color);
+    }
+
+    .pc-viewport__divider {
+      &::before {
+        background-color: var(--pc-viewport-divider-color);
+        box-shadow: 0 0 0 1px rgb(0 0 0 / 35%);
+      }
+
+      &:focus-visible {
+        outline: none;
+
+        .pc-viewport__divider-grip {
+          outline: 2px solid ds-color(primary, light);
+          outline-offset: 2px;
+        }
+      }
+    }
+
+    .pc-viewport__divider-grip {
+      border: 2px solid var(--pc-viewport-divider-color);
+      border-radius: ds-radius(md);
+      background-color: ds-color(surface, raised);
+      box-shadow: 0 1px 4px rgb(0 0 0 / 45%);
+
+      // Two grooves.
+      &::before,
+      &::after {
+        content: '';
+        position: absolute;
+        top: 25%;
+        bottom: 25%;
+        width: 2px;
+        border-radius: 1px;
+        background-color: ds-color(text, muted);
+      }
+
+      &::before {
+        inset-inline-start: calc(50% - 4px);
+      }
+
+      &::after {
+        inset-inline-start: calc(50% + 2px);
+      }
+    }
+
+    .pc-viewport__empty {
+      color: ds-color(text, muted);
+    }
+
+    .pc-viewport__status {
+      gap: ds-spacing(2);
+      padding: ds-spacing(1) ds-spacing(3);
+      border-top: 1px solid var(--pc-viewport-border-color);
+      background-color: var(--pc-viewport-toolbar-background);
+      color: ds-color(text, label);
+      font-family: ds-token(font-family, mono);
+      font-size: ds-token(font-size, 100);
+    }
+
+    .pc-viewport__swatch {
+      border: 1px solid ds-color(border, control);
+      border-radius: ds-radius(sm);
+      background-color: transparent;
+
+      &[data-empty] {
+        background-image: linear-gradient(45deg, transparent 45%, ds-color(text, muted) 45% 55%, transparent 55%);
+      }
+    }
+  }
+}

@@ -14,8 +14,9 @@ their slots are emulated in the light DOM, and some find their elements with `do
 structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
 element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
 
-The regions are empty for now; later tasks fill them with sub-components: the view (`data-region="view"`), the panels
-(`data-region="grid"`, `"palette"`, `"export"`) and the actions (`data-region="actions"`).
+The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
+the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
+with sub-components.
 
 ## Properties
 
@@ -46,12 +47,17 @@ The regions are empty for now; later tasks fill them with sub-components: the vi
 
 - ds-trigger
 - ds-panel
+- [pc-viewport](../pc-viewport)
 
 ### Graph
 ```mermaid
 graph TD;
   pc-editor --> ds-trigger
   pc-editor --> ds-panel
+  pc-editor --> pc-viewport
+  pc-viewport --> ds-toggle-group
+  pc-viewport --> ds-toggle
+  pc-viewport --> ds-trigger
   style pc-editor fill:#f9f,stroke:#333,stroke-width:4px
 ```
 

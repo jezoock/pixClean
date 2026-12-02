@@ -61,6 +61,11 @@ pc-editor {
     overflow: hidden;
   }
 
+  .pc-editor__view > pc-viewport {
+    flex: 1 1 auto;
+    align-self: stretch;
+  }
+
   @container pc-editor (width < 56rem) {
     .pc-editor__workspace {
       grid-template-columns: minmax(0, 1fr);

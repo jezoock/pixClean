@@ -5,6 +5,10 @@
  * It contains typing information for all components that exist in this project.
  */
 import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
+import { GridParams, PixelBuffer, ProcessResult } from "./engine";
+import { PickColorDetail, ViewChangeDetail, ViewMode } from "./components/pc-viewport/pc-viewport";
+export { GridParams, PixelBuffer, ProcessResult } from "./engine";
+export { PickColorDetail, ViewChangeDetail, ViewMode } from "./components/pc-viewport/pc-viewport";
 export namespace Components {
     /**
      * The PixelClean editor: a header with the brand and the actions, a sidebar of settings panels and the view of the image.
@@ -12,8 +16,9 @@ export namespace Components {
      * their slots are emulated in the light DOM, and some find their elements with `document` queries. Its stylesheets (its
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
-     * The regions are empty for now; later tasks fill them with sub-components: the view (`data-region="view"`), the panels
-     * (`data-region="grid"`, `"palette"`, `"export"`) and the actions (`data-region="actions"`).
+     * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
+     * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
+     * with sub-components.
      */
     interface PcEditor {
         /**
@@ -22,6 +27,63 @@ export namespace Components {
          */
         "headingLevel": number;
     }
+    /**
+     * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
+     * Both images live in one plane, the plane of the source: the result is drawn at the place of its grid (`grid`), one
+     * logical pixel being `grid.pixelSize` source pixels wide, so the two always line up, and the zoom and the pan are shared
+     * by every mode. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
+     * stay crisp at any zoom.
+     * Interactions: the wheel and a pinch zoom around the cursor; a drag, a drag with Space held or the middle button pans;
+     * a click picks the colour under the cursor (`pcPickColor`). With the keyboard (the image takes the focus): the arrow
+     * keys move the pixel cursor, Shift and the arrow keys pan, Enter picks, `+`, `-`, `0` (fit) and `1` (100%) zoom.
+     * It renders in the light DOM like the rest of the editor. While it is connected it holds a `ResizeObserver` and, while
+     * the pointer is over the image, `keydown` and `keyup` listeners on the document (to follow the Space key); every one is
+     * released when it is disconnected.
+     */
+    interface PcViewport {
+        /**
+          * Shows the image at 100%: one source pixel per CSS pixel, centred.
+         */
+        "actualSize": () => Promise<void>;
+        /**
+          * Fits the whole image in the view, centred.
+         */
+        "fit": () => Promise<void>;
+        /**
+          * The cell grid of the result in the plane of the source: source pixels per logical pixel and the phase. It places the result over the source and draws the grid overlay. Without it, the result is stretched over the whole source.
+         */
+        "grid"?: GridParams;
+        /**
+          * How the images are shown: `split` (a divider, source on the left, result on the right), `side` (side by side, synchronized), `result` or `source`.
+          * @default 'split'
+         */
+        "mode": ViewMode;
+        /**
+          * What the engine made of `source`. Without it, only the source is shown.
+         */
+        "result"?: ProcessResult;
+        /**
+          * Draws the cell grid over the source and the output pixels over the result.
+          * @default false
+         */
+        "showGrid": boolean;
+        /**
+          * The image to clean, as the engine reads it.
+         */
+        "source"?: PixelBuffer;
+        /**
+          * Zooms in by one step, around the centre of the view.
+         */
+        "zoomIn": () => Promise<void>;
+        /**
+          * Zooms out by one step, around the centre of the view.
+         */
+        "zoomOut": () => Promise<void>;
+    }
+}
+export interface PcViewportCustomEvent<T> extends CustomEvent<T> {
+    detail: T;
+    target: HTMLPcViewportElement;
 }
 declare global {
     /**
@@ -30,8 +92,9 @@ declare global {
      * their slots are emulated in the light DOM, and some find their elements with `document` queries. Its stylesheets (its
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
-     * The regions are empty for now; later tasks fill them with sub-components: the view (`data-region="view"`), the panels
-     * (`data-region="grid"`, `"palette"`, `"export"`) and the actions (`data-region="actions"`).
+     * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
+     * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
+     * with sub-components.
      */
     interface HTMLPcEditorElement extends Components.PcEditor, HTMLStencilElement {
     }
@@ -39,8 +102,40 @@ declare global {
         prototype: HTMLPcEditorElement;
         new (): HTMLPcEditorElement;
     };
+    interface HTMLPcViewportElementEventMap {
+        "pcPickColor": PickColorDetail;
+        "pcViewChange": ViewChangeDetail;
+    }
+    /**
+     * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
+     * Both images live in one plane, the plane of the source: the result is drawn at the place of its grid (`grid`), one
+     * logical pixel being `grid.pixelSize` source pixels wide, so the two always line up, and the zoom and the pan are shared
+     * by every mode. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
+     * stay crisp at any zoom.
+     * Interactions: the wheel and a pinch zoom around the cursor; a drag, a drag with Space held or the middle button pans;
+     * a click picks the colour under the cursor (`pcPickColor`). With the keyboard (the image takes the focus): the arrow
+     * keys move the pixel cursor, Shift and the arrow keys pan, Enter picks, `+`, `-`, `0` (fit) and `1` (100%) zoom.
+     * It renders in the light DOM like the rest of the editor. While it is connected it holds a `ResizeObserver` and, while
+     * the pointer is over the image, `keydown` and `keyup` listeners on the document (to follow the Space key); every one is
+     * released when it is disconnected.
+     */
+    interface HTMLPcViewportElement extends Components.PcViewport, HTMLStencilElement {
+        addEventListener<K extends keyof HTMLPcViewportElementEventMap>(type: K, listener: (this: HTMLPcViewportElement, ev: PcViewportCustomEvent<HTMLPcViewportElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLPcViewportElementEventMap>(type: K, listener: (this: HTMLPcViewportElement, ev: PcViewportCustomEvent<HTMLPcViewportElementEventMap[K]>) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void;
+    }
+    var HTMLPcViewportElement: {
+        prototype: HTMLPcViewportElement;
+        new (): HTMLPcViewportElement;
+    };
     interface HTMLElementTagNameMap {
         "pc-editor": HTMLPcEditorElement;
+        "pc-viewport": HTMLPcViewportElement;
     }
 }
 declare namespace LocalJSX {
@@ -50,8 +145,9 @@ declare namespace LocalJSX {
      * their slots are emulated in the light DOM, and some find their elements with `document` queries. Its stylesheets (its
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
-     * The regions are empty for now; later tasks fill them with sub-components: the view (`data-region="view"`), the panels
-     * (`data-region="grid"`, `"palette"`, `"export"`) and the actions (`data-region="actions"`).
+     * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
+     * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
+     * with sub-components.
      */
     interface PcEditor {
         /**
@@ -60,13 +156,63 @@ declare namespace LocalJSX {
          */
         "headingLevel"?: number;
     }
+    /**
+     * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
+     * Both images live in one plane, the plane of the source: the result is drawn at the place of its grid (`grid`), one
+     * logical pixel being `grid.pixelSize` source pixels wide, so the two always line up, and the zoom and the pan are shared
+     * by every mode. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
+     * stay crisp at any zoom.
+     * Interactions: the wheel and a pinch zoom around the cursor; a drag, a drag with Space held or the middle button pans;
+     * a click picks the colour under the cursor (`pcPickColor`). With the keyboard (the image takes the focus): the arrow
+     * keys move the pixel cursor, Shift and the arrow keys pan, Enter picks, `+`, `-`, `0` (fit) and `1` (100%) zoom.
+     * It renders in the light DOM like the rest of the editor. While it is connected it holds a `ResizeObserver` and, while
+     * the pointer is over the image, `keydown` and `keyup` listeners on the document (to follow the Space key); every one is
+     * released when it is disconnected.
+     */
+    interface PcViewport {
+        /**
+          * The cell grid of the result in the plane of the source: source pixels per logical pixel and the phase. It places the result over the source and draws the grid overlay. Without it, the result is stretched over the whole source.
+         */
+        "grid"?: GridParams;
+        /**
+          * How the images are shown: `split` (a divider, source on the left, result on the right), `side` (side by side, synchronized), `result` or `source`.
+          * @default 'split'
+         */
+        "mode"?: ViewMode;
+        /**
+          * The colour of the pixel the user clicked (or picked with Enter).
+         */
+        "onPcPickColor"?: (event: PcViewportCustomEvent<PickColorDetail>) => void;
+        /**
+          * The user changed the mode, the zoom or the grid.
+         */
+        "onPcViewChange"?: (event: PcViewportCustomEvent<ViewChangeDetail>) => void;
+        /**
+          * What the engine made of `source`. Without it, only the source is shown.
+         */
+        "result"?: ProcessResult;
+        /**
+          * Draws the cell grid over the source and the output pixels over the result.
+          * @default false
+         */
+        "showGrid"?: boolean;
+        /**
+          * The image to clean, as the engine reads it.
+         */
+        "source"?: PixelBuffer;
+    }
 
     interface PcEditorAttributes {
         "headingLevel": number;
     }
+    interface PcViewportAttributes {
+        "mode": ViewMode;
+        "showGrid": boolean;
+    }
 
     interface IntrinsicElements {
         "pc-editor": Omit<PcEditor, keyof PcEditorAttributes> & { [K in keyof PcEditor & keyof PcEditorAttributes]?: PcEditor[K] } & { [K in keyof PcEditor & keyof PcEditorAttributes as `attr:${K}`]?: PcEditorAttributes[K] } & { [K in keyof PcEditor & keyof PcEditorAttributes as `prop:${K}`]?: PcEditor[K] };
+        "pc-viewport": Omit<PcViewport, keyof PcViewportAttributes> & { [K in keyof PcViewport & keyof PcViewportAttributes]?: PcViewport[K] } & { [K in keyof PcViewport & keyof PcViewportAttributes as `attr:${K}`]?: PcViewportAttributes[K] } & { [K in keyof PcViewport & keyof PcViewportAttributes as `prop:${K}`]?: PcViewport[K] };
     }
 }
 export { LocalJSX as JSX };
@@ -79,10 +225,25 @@ declare module "@stencil/core" {
              * their slots are emulated in the light DOM, and some find their elements with `document` queries. Its stylesheets (its
              * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
              * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
-             * The regions are empty for now; later tasks fill them with sub-components: the view (`data-region="view"`), the panels
-             * (`data-region="grid"`, `"palette"`, `"export"`) and the actions (`data-region="actions"`).
+             * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
+             * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
+             * with sub-components.
              */
             "pc-editor": LocalJSX.IntrinsicElements["pc-editor"] & JSXBase.HTMLAttributes<HTMLPcEditorElement>;
+            /**
+             * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
+             * Both images live in one plane, the plane of the source: the result is drawn at the place of its grid (`grid`), one
+             * logical pixel being `grid.pixelSize` source pixels wide, so the two always line up, and the zoom and the pan are shared
+             * by every mode. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
+             * stay crisp at any zoom.
+             * Interactions: the wheel and a pinch zoom around the cursor; a drag, a drag with Space held or the middle button pans;
+             * a click picks the colour under the cursor (`pcPickColor`). With the keyboard (the image takes the focus): the arrow
+             * keys move the pixel cursor, Shift and the arrow keys pan, Enter picks, `+`, `-`, `0` (fit) and `1` (100%) zoom.
+             * It renders in the light DOM like the rest of the editor. While it is connected it holds a `ResizeObserver` and, while
+             * the pointer is over the image, `keydown` and `keyup` listeners on the document (to follow the Space key); every one is
+             * released when it is disconnected.
+             */
+            "pc-viewport": LocalJSX.IntrinsicElements["pc-viewport"] & JSXBase.HTMLAttributes<HTMLPcViewportElement>;
         }
     }
 }

@@ -1,0 +1,161 @@
+import { gridLines } from './viewport-math';
+import type { Point, View } from './viewport-math';
+
+/** One image of the viewport, placed in the world (the plane of the source, in source pixels). */
+export interface DrawLayer {
+  image: CanvasImageSource & { width: number; height: number };
+  /** World position of the top-left corner of the image. */
+  origin: Point;
+  /** World size of one pixel of the image (source pixels per image pixel). */
+  cell: number;
+  /** Screen range (CSS pixels, from the left of the pane) the layer is drawn in; all of the pane by default. */
+  clip?: { from: number; to: number };
+  /** The grid lines, drawn over the image: each image pixel boundary when `cell` is the step. */
+  grid?: { color: string; step: number; startX: number; startY: number };
+  /** An image pixel to outline (the one under the cursor). */
+  highlight?: Point | null;
+}
+
+export interface DrawColors {
+  checkerA: string;
+  checkerB: string;
+  highlight: string;
+  highlightContrast: string;
+}
+
+export interface DrawOptions {
+  context: CanvasRenderingContext2D;
+  /** Size of the pane in CSS pixels. */
+  width: number;
+  height: number;
+  dpr: number;
+  view: View;
+  layers: readonly DrawLayer[];
+  colors: DrawColors;
+  /** Size of a square of the checkerboard behind the images, in CSS pixels. */
+  checkerSize: number;
+}
+
+/** Below this screen step (CSS pixels) the grid is too dense to read and is not drawn. */
+export const MIN_GRID_STEP = 5;
+
+const patterns = new WeakMap<CanvasRenderingContext2D, { key: string; pattern: CanvasPattern }>();
+
+function checkerPattern(context: CanvasRenderingContext2D, a: string, b: string, size: number): CanvasPattern | null {
+  const key = `${a}|${b}|${size}`;
+  const cached = patterns.get(context);
+  if (cached?.key === key) return cached.pattern;
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = size * 2;
+  const tileContext = tile.getContext('2d');
+  if (!tileContext) return null;
+  tileContext.fillStyle = a;
+  tileContext.fillRect(0, 0, size * 2, size * 2);
+  tileContext.fillStyle = b;
+  tileContext.fillRect(0, 0, size, size);
+  tileContext.fillRect(size, size, size, size);
+  const pattern = context.createPattern(tile, 'repeat');
+  if (pattern) patterns.set(context, { key, pattern });
+  return pattern;
+}
+
+/**
+ * Draws the layers of a pane: a checkerboard behind each image, the image with nearest-neighbour sampling (crisp at any
+ * zoom), its grid, and the outlined pixel. The canvas backing store is `width * dpr` by `height * dpr`; every edge is
+ * snapped to device pixels.
+ */
+export function drawPane(options: DrawOptions): void {
+  const { context, width, height, dpr, view, layers, colors, checkerSize } = options;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, width * dpr, height * dpr);
+  context.imageSmoothingEnabled = false;
+
+  for (const layer of layers) {
+    const from = Math.max(0, layer.clip?.from ?? 0);
+    const to = Math.min(width, layer.clip?.to ?? width);
+    if (to <= from) continue;
+
+    const scale = view.zoom * layer.cell;
+    const left = layer.origin.x * view.zoom + view.panX;
+    const top = layer.origin.y * view.zoom + view.panY;
+    const imageWidth = layer.image.width;
+    const imageHeight = layer.image.height;
+
+    // The visible part of the image, in image pixels (whole pixels, so that edges are exact).
+    const firstX = Math.max(0, Math.floor((from - left) / scale));
+    const lastX = Math.min(imageWidth, Math.ceil((to - left) / scale));
+    const firstY = Math.max(0, Math.floor((0 - top) / scale));
+    const lastY = Math.min(imageHeight, Math.ceil((height - top) / scale));
+    if (lastX <= firstX || lastY <= firstY) continue;
+
+    context.save();
+    context.beginPath();
+    context.rect(from * dpr, 0, (to - from) * dpr, height * dpr);
+    context.clip();
+
+    // Snap the destination rectangle to device pixels.
+    const destLeft = Math.round((left + firstX * scale) * dpr);
+    const destTop = Math.round((top + firstY * scale) * dpr);
+    const destRight = Math.round((left + lastX * scale) * dpr);
+    const destBottom = Math.round((top + lastY * scale) * dpr);
+
+    // Checkerboard, anchored at the image corner.
+    const pattern = checkerPattern(context, colors.checkerA, colors.checkerB, Math.max(2, Math.round(checkerSize * dpr)));
+    if (pattern) {
+      context.save();
+      context.translate(Math.round(left * dpr), Math.round(top * dpr));
+      context.fillStyle = pattern;
+      context.fillRect(destLeft - Math.round(left * dpr), destTop - Math.round(top * dpr), destRight - destLeft, destBottom - destTop);
+      context.restore();
+    }
+
+    context.drawImage(layer.image, firstX, firstY, lastX - firstX, lastY - firstY, destLeft, destTop, destRight - destLeft, destBottom - destTop);
+
+    if (layer.grid) drawGrid(context, layer, view, dpr, { from, to, height }, { destLeft, destTop, destRight, destBottom });
+    if (layer.highlight) drawHighlight(context, layer, scale, left, top, dpr, colors);
+    context.restore();
+  }
+}
+
+function drawGrid(
+  context: CanvasRenderingContext2D,
+  layer: DrawLayer,
+  view: View,
+  dpr: number,
+  pane: { from: number; to: number; height: number },
+  box: { destLeft: number; destTop: number; destRight: number; destBottom: number },
+): void {
+  const { step, startX, startY, color } = layer.grid!;
+  if (step * view.zoom < MIN_GRID_STEP) return;
+  context.fillStyle = color;
+  const thickness = Math.max(1, Math.round(dpr * 0.75));
+
+  // Vertical lines (world x), within the image and the clip.
+  const worldFrom = (Math.max(pane.from, box.destLeft / dpr) - view.panX) / view.zoom;
+  const worldTo = (Math.min(pane.to, box.destRight / dpr) - view.panX) / view.zoom;
+  for (const x of gridLines(startX, step, worldFrom, worldTo)) {
+    const device = Math.round((x * view.zoom + view.panX) * dpr);
+    context.fillRect(device, box.destTop, thickness, box.destBottom - box.destTop);
+  }
+  const worldTop = (Math.max(0, box.destTop / dpr) - view.panY) / view.zoom;
+  const worldBottom = (Math.min(pane.height, box.destBottom / dpr) - view.panY) / view.zoom;
+  for (const y of gridLines(startY, step, worldTop, worldBottom)) {
+    const device = Math.round((y * view.zoom + view.panY) * dpr);
+    context.fillRect(Math.max(box.destLeft, pane.from * dpr), device, Math.min(box.destRight, pane.to * dpr) - Math.max(box.destLeft, pane.from * dpr), thickness);
+  }
+}
+
+function drawHighlight(context: CanvasRenderingContext2D, layer: DrawLayer, scale: number, left: number, top: number, dpr: number, colors: DrawColors): void {
+  const cell = layer.highlight!;
+  const x = Math.round((left + cell.x * scale) * dpr);
+  const y = Math.round((top + cell.y * scale) * dpr);
+  const w = Math.max(1, Math.round((left + (cell.x + 1) * scale) * dpr) - x);
+  const h = Math.max(1, Math.round((top + (cell.y + 1) * scale) * dpr) - y);
+  const line = Math.max(1, Math.round(dpr));
+  // A dark line outside and a light one inside: visible on any colour.
+  context.lineWidth = line;
+  context.strokeStyle = colors.highlightContrast;
+  context.strokeRect(x - line / 2, y - line / 2, w + line, h + line);
+  context.strokeStyle = colors.highlight;
+  context.strokeRect(x + line / 2, y + line / 2, w - line, h - line);
+}
