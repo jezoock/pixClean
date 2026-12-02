@@ -31,6 +31,7 @@ describe('normalizeOptions', () => {
       maxColors: 10,
       alphaThreshold: 200,
       despeckle: true,
+      metric: 'oklab',
       palette: {
         source: 'host',
         hostColors: [{ id: 'ink', rgb: [1, 2, 3] }],
@@ -231,5 +232,30 @@ describe('serialisation', () => {
   it('also survives structuredClone (what postMessage uses)', () => {
     const o = normalizeOptions({ paletteOverrides: [{ index: 0, rgb: [1, 2, 3] }], palette: { edits: [{ id: 'a', rgb: [1, 2, 3] }] } });
     expect(structuredClone(o)).toEqual(o);
+  });
+});
+
+describe('metric option', () => {
+  it('defaults to redmean (unchanged behaviour) without bumping the options version', () => {
+    expect(normalizeOptions().metric).toBe('redmean');
+    expect(OPTIONS_VERSION).toBe(2);
+  });
+
+  it('accepts redmean and oklab, falls back to the default for anything else', () => {
+    expect(normalizeOptions({ metric: 'oklab' }).metric).toBe('oklab');
+    expect(normalizeOptions({ metric: 'redmean' }).metric).toBe('redmean');
+    expect(normalizeOptions({ metric: 'lab' as never }).metric).toBe('redmean');
+    expect(normalizeOptions({ metric: 3 as never }).metric).toBe('redmean');
+  });
+
+  it('is absent from v1 and older v2 documents, which then render as before', () => {
+    expect(normalizeOptions({ version: 1 }).metric).toBe('redmean');
+    expect(normalizeOptions({ version: 2, maxColors: 4 }).metric).toBe('redmean');
+  });
+
+  it('is idempotent and survives JSON', () => {
+    const o = normalizeOptions({ metric: 'oklab' });
+    expect(normalizeOptions(o)).toEqual(o);
+    expect(JSON.parse(JSON.stringify(o))).toEqual(o);
   });
 });

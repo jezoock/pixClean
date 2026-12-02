@@ -1,4 +1,4 @@
-import { DEFAULT_METRIC, nearestIndex, type ColorMetric } from './color-metric';
+import { DEFAULT_METRIC, nearestIndex, type ColorMetric, type ColorSpace } from './color-metric';
 import type { Rgb } from './types';
 
 export interface WeightedColor {
@@ -77,6 +77,8 @@ export function kMeans(colors: readonly WeightedColor[], k: number, options: KMe
   const all = fixed.concat(free);
   const nFixed = fixed.length;
   const cluster = new Int16Array(colors.length).fill(-1);
+  const space = metric.space;
+  if (space) return kMeansInSpace(colors, all, nFixed, cluster, space);
 
   for (let iter = 0; iter < MAX_ITERATIONS; iter++) {
     let changed = false;
@@ -105,6 +107,67 @@ export function kMeans(colors: readonly WeightedColor[], k: number, options: KMe
     if (!changed) break;
   }
 
+  return all;
+}
+
+/**
+ * Lloyd iterations for a metric with a Euclidean working space: distances and centroid averages are
+ * computed in that space (e.g. OKLab); centroids are converted back to sRGB (rounded, clamped) each iteration.
+ */
+function kMeansInSpace(colors: readonly WeightedColor[], all: Rgb[], nFixed: number, cluster: Int16Array, space: ColorSpace): Rgb[] {
+  const n = colors.length;
+  const k = all.length;
+  const pts = new Float64Array(n * 3);
+  const tmp = new Float64Array(3);
+  for (let i = 0; i < n; i++) {
+    space.toSpace(colors[i].r, colors[i].g, colors[i].b, tmp);
+    pts.set(tmp, i * 3);
+  }
+  const cen = new Float64Array(k * 3);
+  const setCentroid = (j: number) => {
+    space.toSpace(all[j][0], all[j][1], all[j][2], tmp);
+    cen.set(tmp, j * 3);
+  };
+  for (let j = 0; j < k; j++) setCentroid(j);
+
+  for (let iter = 0; iter < MAX_ITERATIONS; iter++) {
+    let changed = false;
+    const sum = new Float64Array(k * 3);
+    const sumW = new Float64Array(k);
+    for (let i = 0; i < n; i++) {
+      const x = pts[i * 3];
+      const y = pts[i * 3 + 1];
+      const z = pts[i * 3 + 2];
+      let best = 0;
+      let bestD = Infinity;
+      for (let j = 0; j < k; j++) {
+        const dx = x - cen[j * 3];
+        const dy = y - cen[j * 3 + 1];
+        const dz = z - cen[j * 3 + 2];
+        const d = dx * dx + dy * dy + dz * dz;
+        if (d < bestD) {
+          bestD = d;
+          best = j;
+        }
+      }
+      if (cluster[i] !== best) {
+        cluster[i] = best;
+        changed = true;
+      }
+      const w = colors[i].weight;
+      sum[best * 3] += x * w;
+      sum[best * 3 + 1] += y * w;
+      sum[best * 3 + 2] += z * w;
+      sumW[best] += w;
+    }
+    for (let j = nFixed; j < k; j++) {
+      if (sumW[j] > 0) {
+        all[j] = space.fromSpace(sum[j * 3] / sumW[j], sum[j * 3 + 1] / sumW[j], sum[j * 3 + 2] / sumW[j]);
+        setCentroid(j);
+      }
+    }
+    if (!changed) break;
+  }
   return all;
 }
 
