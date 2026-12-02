@@ -1,9 +1,13 @@
-import { Component, Host, Prop, h } from '@stencil/core';
+import { Component, Host, Prop, State, h } from '@stencil/core';
 // The dot-stash components the editor renders: a side-effect import of their module makes them components of this
 // library (Stencil compiles them from the dot-stash collection), defined with <pc-editor> by its defineCustomElement()
 // and by the lazy loader. See "From another Stencil library" in the dot-stash README.
 import 'dot-stash/components/ds-panel.js';
 import 'dot-stash/components/ds-trigger.js';
+import { SAMPLE_SPRITE_GRID, generateCorruptedSampleSprite } from '../../demo/sample-sprite';
+import { autoDetectGrid, normalizeOptions, processPixelArt } from '../../engine';
+import type { GridParams, PixelBuffer, ProcessResult } from '../../engine';
+import { canvasToPixelBuffer, fileToPixelBuffer } from '../pc-viewport/pixel-buffer';
 
 /** A panel of the sidebar: its title, and the region its content (a sub-component of a later task) goes into. */
 interface SidebarPanel {
@@ -25,8 +29,9 @@ const SIDEBAR_PANELS: readonly SidebarPanel[] = [
  * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
  * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
  *
- * The regions are empty for now; later tasks fill them with sub-components: the view (`data-region="view"`), the panels
- * (`data-region="grid"`, `"palette"`, `"export"`) and the actions (`data-region="actions"`).
+ * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
+ * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
+ * with sub-components.
  */
 @Component({
   tag: 'pc-editor',
@@ -40,6 +45,36 @@ export class PcEditor {
    */
   @Prop() headingLevel: number = 2;
 
+  @State() source?: PixelBuffer;
+  @State() grid?: GridParams;
+  @State() result?: ProcessResult;
+  @State() error?: string;
+
+  private fileInput?: HTMLInputElement;
+
+  /** Shows an image: cleans it with the engine on its grid (detected unless given). */
+  private load(source: PixelBuffer, grid: GridParams = autoDetectGrid(source)) {
+    this.source = source;
+    this.grid = grid;
+    this.result = processPixelArt(source, normalizeOptions(grid));
+    this.error = undefined;
+  }
+
+  private readonly loadSample = () => this.load(canvasToPixelBuffer(generateCorruptedSampleSprite()), { ...SAMPLE_SPRITE_GRID });
+
+  private readonly importFile = async (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    // So that the same file can be chosen again.
+    input.value = '';
+    if (!file) return;
+    try {
+      this.load(await fileToPixelBuffer(file));
+    } catch {
+      this.error = `Impossible de lire « ${file.name} » : ce n’est pas une image.`;
+    }
+  };
+
   render() {
     return (
       <Host class="pc-editor">
@@ -48,12 +83,20 @@ export class PcEditor {
             <span class="pc-editor__logo" aria-hidden="true"></span>
             <span class="pc-editor__title">PixelClean</span>
           </div>
-          {/* The actions, disabled until the engine is wired to the editor. */}
           <div class="pc-editor__actions" data-region="actions">
-            <ds-trigger type="button" mods="stl-2,sm" disabled>
+            <input
+              class="pc-editor__file"
+              type="file"
+              accept="image/*"
+              hidden
+              aria-label="Importer une image"
+              ref={element => (this.fileInput = element)}
+              onChange={this.importFile}
+            />
+            <ds-trigger type="button" mods="stl-2,sm" onClick={() => this.fileInput?.click()}>
               Importer
             </ds-trigger>
-            <ds-trigger type="button" mods="stl-3,sm" disabled>
+            <ds-trigger type="button" mods="stl-3,sm" onClick={this.loadSample}>
               Sprite de test
             </ds-trigger>
             <ds-trigger type="button" mods="stl-1,sm" disabled>
@@ -72,7 +115,14 @@ export class PcEditor {
             ))}
           </aside>
 
-          <section class="pc-editor__view" data-region="view" aria-label="Vue de l'image"></section>
+          <section class="pc-editor__view" data-region="view" aria-label="Vue de l'image">
+            <pc-viewport source={this.source} result={this.result} grid={this.grid}></pc-viewport>
+            {this.error && (
+              <p class="pc-editor__error" role="alert">
+                {this.error}
+              </p>
+            )}
+          </section>
         </div>
       </Host>
     );
