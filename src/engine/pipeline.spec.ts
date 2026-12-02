@@ -110,15 +110,22 @@ describe('processPixelArt end to end', () => {
     expect(Math.max(...r.indices)).toBe(1);
   });
 
-  it('applies palette overrides to the output palette and image (current index semantics)', () => {
+  it('applies an edit to the output palette and image, by stable id', () => {
     const base = processPixelArt(source, options);
-    const r = processPixelArt(source, { ...options, paletteOverrides: [{ index: 0, rgb: [1, 2, 3] }] });
-    expect(r.palette[0].rgb).toEqual([1, 2, 3]);
-    expect(r.palette[0].hex).toBe('#010203');
+    const target = base.palette[0];
+    const r = processPixelArt(source, { ...options, palette: { edits: [{ id: target.id, anchor: target.baseRgb, rgb: [1, 2, 3] }] } });
+    expect(r.palette[0]).toMatchObject({ id: target.id, rgb: [1, 2, 3], hex: '#010203', baseRgb: target.baseRgb, edited: true });
     expect(r.palette[1]).toEqual(base.palette[1]);
     expect(Array.from(r.indices)).toEqual(Array.from(base.indices));
     const first = Array.from(r.indices).indexOf(0);
     expect(r.image.data.slice(first * 4, first * 4 + 4)).toEqual(Uint8ClampedArray.of(1, 2, 3, 255));
+  });
+
+  it('still applies v1 rank-based overrides (migrated options)', () => {
+    const base = processPixelArt(source, options);
+    const r = processPixelArt(source, { version: 1, ...options, paletteOverrides: [{ index: 0, rgb: [1, 2, 3] }] });
+    expect(r.palette[0]).toMatchObject({ id: base.palette[0].id, rgb: [1, 2, 3], edited: true });
+    expect(Array.from(r.indices)).toEqual(Array.from(base.indices));
   });
 
   it('despeckles isolated logical pixels when enabled', () => {
@@ -142,7 +149,7 @@ describe('processPixelArt end to end', () => {
   });
 
   it('accepts options that went through JSON and applies defaults for missing ones', () => {
-    const viaJson = JSON.parse(JSON.stringify({ version: 1, ...options, samplingMode: 'median' }));
+    const viaJson = JSON.parse(JSON.stringify({ version: 2, ...options, samplingMode: 'median' }));
     expect(processPixelArt(source, viaJson)).toEqual(processPixelArt(source, { ...options, samplingMode: 'median' }));
     const fallback = processPixelArt(source); // pixelSize 1 default: 1:1 passthrough
     expect(fallback.gridWidth).toBe(source.width);
@@ -160,6 +167,7 @@ describe('processPixelArt end to end', () => {
   it('handles degenerate inputs without throwing', () => {
     const empty = processPixelArt(makeBuffer(4, 4), { pixelSize: 2 });
     expect(empty.palette).toEqual([]);
+    expect(empty.unmatchedEdits).toEqual([]);
     expect(Array.from(empty.indices)).toEqual([-1, -1, -1, -1]);
 
     const tiny = processPixelArt(makeBuffer(1, 1, [9, 9, 9, 255]), { pixelSize: 8, offsetX: 40 });

@@ -1,15 +1,17 @@
-import { redmeanDistSq } from './color';
+import { DEFAULT_METRIC, nearestIndex, type ColorMetric } from './color-metric';
 import type { Rgb } from './types';
 
-/** Deterministic K-Means++ quantization with perceptual Redmean distance (zero dithering) */
-export function quantizeKMeans(pixels: Uint8ClampedArray, k: number): { centroids: Rgb[]; assignments: Int16Array } {
-  const pixelCount = pixels.length / 4;
-  const assignments = new Int16Array(pixelCount).fill(-1);
+export interface WeightedColor {
+  r: number;
+  g: number;
+  b: number;
+  weight: number;
+}
 
-  // Deduplicate unique opaque colors with weights for speed & determinism
-  const colorMap = new Map<number, { r: number; g: number; b: number; weight: number }>();
-  for (let i = 0; i < pixelCount; i++) {
-    const idx = i * 4;
+/** Unique opaque (alpha > 0) colours with their pixel count, by descending count (ties: first occurrence). */
+export function collectColors(pixels: Uint8ClampedArray): WeightedColor[] {
+  const colorMap = new Map<number, WeightedColor>();
+  for (let idx = 0; idx < pixels.length; idx += 4) {
     if (pixels[idx + 3] === 0) continue;
     const key = (pixels[idx] << 16) | (pixels[idx + 1] << 8) | pixels[idx + 2];
     const existing = colorMap.get(key);
@@ -19,97 +21,118 @@ export function quantizeKMeans(pixels: Uint8ClampedArray, k: number): { centroid
       colorMap.set(key, { r: pixels[idx], g: pixels[idx + 1], b: pixels[idx + 2], weight: 1 });
     }
   }
+  return Array.from(colorMap.values()).sort((a, b) => b.weight - a.weight);
+}
 
-  const uniqueColors = Array.from(colorMap.values()).sort((a, b) => b.weight - a.weight);
-  if (uniqueColors.length === 0) {
-    return { centroids: [], assignments };
-  }
+export interface KMeansOptions {
+  /** Centroids that take part in the assignment but never move (locked, added or host colours). */
+  fixed?: readonly Rgb[];
+  /** Starting positions of the first free centroids (at most `k` are used); the rest are picked by K-Means++. */
+  seeds?: readonly Rgb[];
+  metric?: ColorMetric;
+}
 
-  const actualK = Math.min(k, uniqueColors.length);
+const MAX_ITERATIONS = 18;
 
-  // Deterministic K-Means++ initialization: first centroid = most frequent color, then farthest weighted
-  const centroids: Rgb[] = [[uniqueColors[0].r, uniqueColors[0].g, uniqueColors[0].b]];
+/**
+ * Deterministic weighted K-Means with K-Means++ (farthest-first) seeding.
+ * Returns `[...fixed, ...free]`, with at most `k` free centroids (fewer if the colours run out).
+ * With no fixed centroid and no seed, the first centroid is the most frequent colour.
+ */
+export function kMeans(colors: readonly WeightedColor[], k: number, options: KMeansOptions = {}): Rgb[] {
+  const metric = options.metric ?? DEFAULT_METRIC;
+  const fixed = (options.fixed ?? []).map((c): Rgb => [c[0], c[1], c[2]]);
+  const free: Rgb[] = (options.seeds ?? []).slice(0, Math.max(0, k)).map((c): Rgb => [c[0], c[1], c[2]]);
+  if (colors.length === 0 || k <= 0) return fixed.concat(free);
 
-  const minDists = new Float64Array(uniqueColors.length).fill(Infinity);
+  if (fixed.length + free.length === 0) free.push([colors[0].r, colors[0].g, colors[0].b]);
 
-  while (centroids.length < actualK) {
-    const last = centroids[centroids.length - 1];
-    let bestIdx = 0;
-    let bestScore = -1;
-
-    for (let i = 0; i < uniqueColors.length; i++) {
-      const c = uniqueColors[i];
-      const d = redmeanDistSq(c.r, c.g, c.b, last[0], last[1], last[2]);
+  // Farthest-first seeding, weighted by sqrt(count), from every centroid placed so far.
+  const minDists = new Float64Array(colors.length).fill(Infinity);
+  const updateMinDists = (c: Rgb) => {
+    for (let i = 0; i < colors.length; i++) {
+      const d = metric.distSq(colors[i].r, colors[i].g, colors[i].b, c[0], c[1], c[2]);
       if (d < minDists[i]) minDists[i] = d;
-      const score = minDists[i] * Math.sqrt(c.weight);
+    }
+  };
+  fixed.forEach(updateMinDists);
+  free.forEach(updateMinDists);
+
+  while (free.length < k) {
+    let bestIdx = -1;
+    let bestScore = 0;
+    for (let i = 0; i < colors.length; i++) {
+      const score = minDists[i] * Math.sqrt(colors[i].weight);
       if (score > bestScore) {
         bestScore = score;
         bestIdx = i;
       }
     }
-    const next = uniqueColors[bestIdx];
-    centroids.push([next.r, next.g, next.b]);
+    if (bestIdx < 0) break; // every colour already sits on a centroid
+    const next: Rgb = [colors[bestIdx].r, colors[bestIdx].g, colors[bestIdx].b];
+    free.push(next);
+    updateMinDists(next);
   }
 
-  // Run K-Means iterations
-  const colorCluster = new Int16Array(uniqueColors.length);
-  const maxIter = 18;
+  const all = fixed.concat(free);
+  const nFixed = fixed.length;
+  const cluster = new Int16Array(colors.length).fill(-1);
 
-  for (let iter = 0; iter < maxIter; iter++) {
+  for (let iter = 0; iter < MAX_ITERATIONS; iter++) {
     let changed = false;
-    const sumR = new Float64Array(actualK);
-    const sumG = new Float64Array(actualK);
-    const sumB = new Float64Array(actualK);
-    const sumW = new Float64Array(actualK);
+    const sumR = new Float64Array(all.length);
+    const sumG = new Float64Array(all.length);
+    const sumB = new Float64Array(all.length);
+    const sumW = new Float64Array(all.length);
 
-    for (let i = 0; i < uniqueColors.length; i++) {
-      const c = uniqueColors[i];
-      let bestC = 0;
-      let bestD = Infinity;
-      for (let j = 0; j < actualK; j++) {
-        const d = redmeanDistSq(c.r, c.g, c.b, centroids[j][0], centroids[j][1], centroids[j][2]);
-        if (d < bestD) {
-          bestD = d;
-          bestC = j;
-        }
-      }
-      if (colorCluster[i] !== bestC) {
-        colorCluster[i] = bestC;
+    for (let i = 0; i < colors.length; i++) {
+      const c = colors[i];
+      const best = nearestIndex(metric, c.r, c.g, c.b, all);
+      if (cluster[i] !== best) {
+        cluster[i] = best;
         changed = true;
       }
-      sumR[bestC] += c.r * c.weight;
-      sumG[bestC] += c.g * c.weight;
-      sumB[bestC] += c.b * c.weight;
-      sumW[bestC] += c.weight;
+      sumR[best] += c.r * c.weight;
+      sumG[best] += c.g * c.weight;
+      sumB[best] += c.b * c.weight;
+      sumW[best] += c.weight;
     }
 
-    for (let j = 0; j < actualK; j++) {
-      if (sumW[j] > 0) {
-        centroids[j] = [Math.round(sumR[j] / sumW[j]), Math.round(sumG[j] / sumW[j]), Math.round(sumB[j] / sumW[j])];
-      }
+    for (let j = nFixed; j < all.length; j++) {
+      if (sumW[j] > 0) all[j] = [Math.round(sumR[j] / sumW[j]), Math.round(sumG[j] / sumW[j]), Math.round(sumB[j] / sumW[j])];
     }
 
     if (!changed) break;
   }
 
-  // Assign each pixel to its nearest centroid
-  for (let i = 0; i < pixelCount; i++) {
+  return all;
+}
+
+/** Nearest centroid of every pixel; -1 for transparent (alpha 0) pixels or when there is no centroid. */
+export function assignPixels(pixels: Uint8ClampedArray, centroids: readonly Rgb[], metric: ColorMetric = DEFAULT_METRIC): Int16Array {
+  const assignments = new Int16Array(pixels.length / 4).fill(-1);
+  if (centroids.length === 0) return assignments;
+  const cache = new Map<number, number>();
+  for (let i = 0; i < assignments.length; i++) {
     const idx = i * 4;
     if (pixels[idx + 3] === 0) continue;
-    const r = pixels[idx];
-    const g = pixels[idx + 1];
-    const b = pixels[idx + 2];
-    let bestC = 0;
-    let bestD = Infinity;
-    for (let j = 0; j < actualK; j++) {
-      const d = redmeanDistSq(r, g, b, centroids[j][0], centroids[j][1], centroids[j][2]);
-      if (d < bestD) {
-        bestD = d;
-        bestC = j;
-      }
+    const key = (pixels[idx] << 16) | (pixels[idx + 1] << 8) | pixels[idx + 2];
+    let best = cache.get(key);
+    if (best === undefined) {
+      best = nearestIndex(metric, pixels[idx], pixels[idx + 1], pixels[idx + 2], centroids);
+      cache.set(key, best);
     }
-    assignments[i] = bestC;
+    assignments[i] = best;
   }
+  return assignments;
+}
 
-  return { centroids, assignments };
+/**
+ * Deterministic K-Means++ quantisation (zero dithering): `k` free centroids plus the optional fixed ones.
+ * `centroids` is `[...fixed, ...free]` and `assignments` indexes it (-1 for transparent pixels).
+ */
+export function quantizeKMeans(pixels: Uint8ClampedArray, k: number, options: KMeansOptions = {}): { centroids: Rgb[]; assignments: Int16Array } {
+  const metric = options.metric ?? DEFAULT_METRIC;
+  const centroids = kMeans(collectColors(pixels), k, options);
+  return { centroids, assignments: assignPixels(pixels, centroids, metric) };
 }

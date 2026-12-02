@@ -1,21 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_OPTIONS, LIMITS, normalizeOptions } from './options';
+import { DEFAULT_OPTIONS, LIMITS, OPTIONS_VERSION, normalizeOptions } from './options';
 import type { EngineOptionsInput } from './types';
 
 describe('normalizeOptions', () => {
-  it('fills every default and stamps version 1', () => {
+  it('fills every default and stamps version 2', () => {
     const o = normalizeOptions();
     expect(o).toEqual(DEFAULT_OPTIONS);
-    expect(o.version).toBe(1);
+    expect(o.version).toBe(2);
+    expect(OPTIONS_VERSION).toBe(2);
     expect(normalizeOptions({})).toEqual(o);
     expect(normalizeOptions(null)).toEqual(o);
   });
 
   it('returns a fresh object each time (defaults cannot be mutated through results)', () => {
     const a = normalizeOptions();
-    a.paletteOverrides.push({ index: 0, rgb: [1, 2, 3] });
-    expect(normalizeOptions().paletteOverrides).toEqual([]);
-    expect(DEFAULT_OPTIONS.paletteOverrides).toEqual([]);
+    a.palette.edits.push({ id: 'x', anchor: [1, 2, 3], rgb: null, locked: false, deleted: false, mergeInto: null, added: false });
+    a.palette.hostColors.push({ id: 'h', rgb: [1, 2, 3] });
+    expect(normalizeOptions().palette.edits).toEqual([]);
+    expect(normalizeOptions().palette.hostColors).toEqual([]);
+    expect(DEFAULT_OPTIONS.palette.edits).toEqual([]);
+    expect(Object.isFrozen(DEFAULT_OPTIONS.palette)).toBe(true);
   });
 
   it('keeps valid values untouched', () => {
@@ -27,9 +31,15 @@ describe('normalizeOptions', () => {
       maxColors: 10,
       alphaThreshold: 200,
       despeckle: true,
-      paletteOverrides: [{ index: 1, rgb: [1, 2, 3] }],
+      palette: {
+        source: 'host',
+        hostColors: [{ id: 'ink', rgb: [1, 2, 3] }],
+        limitHostColors: true,
+        edits: [{ id: 'c1', anchor: [4, 5, 6], rgb: [7, 8, 9], locked: true, deleted: false, mergeInto: 'ink', added: false }],
+        legacyOverrides: [{ index: 1, rgb: [1, 2, 3] }],
+      },
     };
-    expect(normalizeOptions(input)).toEqual({ version: 1, ...input });
+    expect(normalizeOptions({ version: 2, ...input })).toEqual({ version: 2, ...input });
   });
 
   it('clamps numeric values to their supported range', () => {
@@ -61,28 +71,63 @@ describe('normalizeOptions', () => {
       alphaThreshold: undefined,
       despeckle: 'yes',
       paletteOverrides: 'nope',
+      palette: { source: 'magic', hostColors: 'nope', limitHostColors: 1, edits: {}, legacyOverrides: 3 },
     } as unknown as EngineOptionsInput;
     expect(normalizeOptions(garbage)).toEqual(DEFAULT_OPTIONS);
   });
 
-  it('ignores any incoming version and always emits 1', () => {
-    expect(normalizeOptions({ version: 99 }).version).toBe(1);
+  it('ignores any incoming version and always emits 2', () => {
+    expect(normalizeOptions({ version: 99 }).version).toBe(2);
+    expect(normalizeOptions({ version: 1 }).version).toBe(2);
   });
 
   it('is idempotent', () => {
     const once = normalizeOptions({ pixelSize: 3.3, maxColors: 1000, paletteOverrides: [{ index: 2, rgb: [300, -1, 7.6] }] });
     expect(normalizeOptions(once)).toEqual(once);
+    const v2 = normalizeOptions({
+      palette: {
+        source: 'seeded',
+        hostColors: [[1, 2, 3], { rgb: [300, 0, 0] }, { id: 'x', rgb: [4, 5, 6] }],
+        edits: [
+          { id: 'b', rgb: [1, 1, 1] },
+          { id: 'a', anchor: [2.4, 2, 2], mergeInto: 'b', locked: 'yes' as unknown as boolean },
+        ],
+      },
+    });
+    expect(normalizeOptions(v2)).toEqual(v2);
+    expect(normalizeOptions(JSON.parse(JSON.stringify(v2)))).toEqual(v2);
   });
 
   it('does not mutate its input', () => {
-    const input: EngineOptionsInput = { maxColors: 1000, paletteOverrides: [{ index: 0, rgb: [999, 0, 0] }] };
+    const input: EngineOptionsInput = {
+      maxColors: 1000,
+      paletteOverrides: [{ index: 0, rgb: [999, 0, 0] }],
+      palette: { hostColors: [[999, 0, 0]], edits: [{ id: 'a', anchor: [999, 0, 0] }] },
+    };
     const snapshot = JSON.stringify(input);
     normalizeOptions(input);
     expect(JSON.stringify(input)).toBe(snapshot);
   });
 });
 
-describe('palette overrides normalisation', () => {
+describe('v1 -> v2 migration (paletteOverrides)', () => {
+  it('moves v1 rank-based overrides to palette.legacyOverrides and drops the v1 field', () => {
+    const v1 = { version: 1, maxColors: 8, paletteOverrides: [{ index: 0, rgb: [1, 2, 3] as [number, number, number] }] };
+    const o = normalizeOptions(v1);
+    expect(o.version).toBe(2);
+    expect(o.maxColors).toBe(8);
+    expect(o.palette.legacyOverrides).toEqual([{ index: 0, rgb: [1, 2, 3] }]);
+    expect(o.palette.edits).toEqual([]);
+    expect('paletteOverrides' in o).toBe(false);
+    expect(normalizeOptions(o)).toEqual(o);
+  });
+
+  it('treats options without a version as v1, but ignores paletteOverrides on v2 options', () => {
+    const overrides = [{ index: 2, rgb: [9, 9, 9] as [number, number, number] }];
+    expect(normalizeOptions({ paletteOverrides: overrides }).palette.legacyOverrides).toEqual(overrides);
+    expect(normalizeOptions({ version: 2, paletteOverrides: overrides }).palette.legacyOverrides).toEqual([]);
+  });
+
   it('keeps the last override per index (like repeated Map.set) and sorts by index', () => {
     const o = normalizeOptions({
       paletteOverrides: [
@@ -91,7 +136,7 @@ describe('palette overrides normalisation', () => {
         { index: 3, rgb: [9, 9, 9] },
       ],
     });
-    expect(o.paletteOverrides).toEqual([
+    expect(o.palette.legacyOverrides).toEqual([
       { index: 1, rgb: [1, 1, 1] },
       { index: 3, rgb: [9, 9, 9] },
     ]);
@@ -107,19 +152,72 @@ describe('palette overrides normalisation', () => {
       { index: 0 },
     ] as unknown as EngineOptionsInput['paletteOverrides'];
     const o = normalizeOptions({ paletteOverrides: [...bad!, { index: 2, rgb: [300, -4, 127.6] }] });
-    expect(o.paletteOverrides).toEqual([{ index: 2, rgb: [255, 0, 128] }]);
+    expect(o.palette.legacyOverrides).toEqual([{ index: 2, rgb: [255, 0, 128] }]);
+  });
+});
+
+describe('palette options normalisation', () => {
+  it('accepts host colours as [r, g, b] or { id?, rgb }, with default ids, first id wins, invalid ones dropped', () => {
+    const o = normalizeOptions({
+      palette: {
+        source: 'host',
+        hostColors: [[300, 1, 2], { rgb: [4, 5, 6] }, { id: 'ink', rgb: [7, 8, 9] }, { id: 'ink', rgb: [0, 0, 0] }, null, [1, 2], { id: 'x' }] as never,
+      },
+    });
+    expect(o.palette.hostColors).toEqual([
+      { id: 'host-0', rgb: [255, 1, 2] },
+      { id: 'host-1', rgb: [4, 5, 6] },
+      { id: 'ink', rgb: [7, 8, 9] },
+    ]);
+  });
+
+  it('caps the host palette and the edits', () => {
+    const hostColors = Array.from({ length: 300 }, (_, i): [number, number, number] => [i % 256, 0, 0]);
+    expect(normalizeOptions({ palette: { hostColors } }).palette.hostColors).toHaveLength(LIMITS.hostColors);
+    const edits = Array.from({ length: 600 }, (_, i) => ({ id: `e${String(i).padStart(3, '0')}`, anchor: [0, 0, 0] as [number, number, number] }));
+    const kept = normalizeOptions({ palette: { edits } }).palette.edits;
+    expect(kept).toHaveLength(LIMITS.edits);
+    expect(kept[0].id).toBe('e000');
+  });
+
+  it('fills edit defaults, sorts by id, keeps the last edit per id and drops edits without id or colour', () => {
+    const o = normalizeOptions({
+      palette: {
+        edits: [
+          { id: 'b', anchor: [1, 2, 3], rgb: [400, 0, 0] },
+          { id: 'a', rgb: [5, 5, 5], added: true },
+          { id: 'b', anchor: [9, 9, 9], locked: true },
+          { id: 'self', anchor: [0, 0, 0], mergeInto: 'self' },
+          { id: '', anchor: [0, 0, 0] },
+          { id: 'none' },
+          { id: 'x'.repeat(65), anchor: [0, 0, 0] },
+        ],
+      },
+    });
+    expect(o.palette.edits).toEqual([
+      { id: 'a', anchor: [5, 5, 5], rgb: [5, 5, 5], locked: false, deleted: false, mergeInto: null, added: true },
+      { id: 'b', anchor: [9, 9, 9], rgb: null, locked: true, deleted: false, mergeInto: null, added: false },
+      { id: 'self', anchor: [0, 0, 0], rgb: null, locked: false, deleted: false, mergeInto: null, added: false },
+    ]);
   });
 });
 
 describe('serialisation', () => {
   it('survives a JSON round trip unchanged', () => {
-    const o = normalizeOptions({ pixelSize: 6, samplingMode: 'average', despeckle: true, paletteOverrides: [{ index: 0, rgb: [10, 20, 30] }] });
+    const o = normalizeOptions({
+      pixelSize: 6,
+      samplingMode: 'average',
+      despeckle: true,
+      paletteOverrides: [{ index: 0, rgb: [10, 20, 30] }],
+      palette: { source: 'host', hostColors: [[1, 2, 3]], edits: [{ id: 'a', anchor: [1, 2, 3], mergeInto: 'b' }] },
+    });
     expect(JSON.parse(JSON.stringify(o))).toEqual(o);
     expect(normalizeOptions(JSON.parse(JSON.stringify(o)))).toEqual(o);
   });
 
-  it('contains only JSON primitives, arrays and plain objects (no Map/Set/typed arrays)', () => {
+  it('contains only JSON primitives (null included), arrays and plain objects (no Map/Set/typed arrays/undefined)', () => {
     const check = (v: unknown): void => {
+      if (v === null) return;
       if (Array.isArray(v)) return v.forEach(check);
       if (v !== null && typeof v === 'object') {
         expect(Object.getPrototypeOf(v)).toBe(Object.prototype);
@@ -127,11 +225,11 @@ describe('serialisation', () => {
       }
       expect(['string', 'number', 'boolean']).toContain(typeof v);
     };
-    check(normalizeOptions({ paletteOverrides: [{ index: 0, rgb: [1, 2, 3] }] }));
+    check(normalizeOptions({ paletteOverrides: [{ index: 0, rgb: [1, 2, 3] }], palette: { hostColors: [[1, 2, 3]], edits: [{ id: 'a', rgb: [1, 2, 3] }] } }));
   });
 
   it('also survives structuredClone (what postMessage uses)', () => {
-    const o = normalizeOptions({ paletteOverrides: [{ index: 0, rgb: [1, 2, 3] }] });
+    const o = normalizeOptions({ paletteOverrides: [{ index: 0, rgb: [1, 2, 3] }], palette: { edits: [{ id: 'a', rgb: [1, 2, 3] }] } });
     expect(structuredClone(o)).toEqual(o);
   });
 });
