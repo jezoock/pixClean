@@ -1,4 +1,5 @@
-import { Component, Host, Prop, State, h } from '@stencil/core';
+import { Component, Element, Event, Host, Prop, State, h } from '@stencil/core';
+import type { EventEmitter } from '@stencil/core';
 // The dot-stash components the editor renders: a side-effect import of their module makes them components of this
 // library (Stencil compiles them from the dot-stash collection), defined with <pc-editor> by its defineCustomElement()
 // and by the lazy loader. See "From another Stencil library" in the dot-stash README.
@@ -6,8 +7,14 @@ import 'dot-stash/components/ds-panel.js';
 import 'dot-stash/components/ds-trigger.js';
 import { SAMPLE_SPRITE_GRID, generateCorruptedSampleSprite } from '../../demo/sample-sprite';
 import { autoDetectGrid, normalizeOptions, processPixelArt } from '../../engine';
-import type { GridParams, PixelBuffer, ProcessResult } from '../../engine';
+import type { EngineOptions, GridDetection, GridParams, PixelBuffer, ProcessResult } from '../../engine';
 import { canvasToPixelBuffer, fileToPixelBuffer } from '../pc-viewport/pixel-buffer';
+import { dragHasFiles, firstImageFile, optionsForNewImage } from '../settings/import-state';
+import { applyGridPatch, debounce, detectionToPatch } from '../settings/settings-state';
+import type { GridPatch } from '../settings/settings-state';
+
+/** Delay before the engine runs again after a change of the options (a slider drag sends many). */
+const RECOMPUTE_DELAY = 150;
 
 /** A panel of the sidebar: its title, and the region its content (a sub-component of a later task) goes into. */
 interface SidebarPanel {
@@ -30,8 +37,12 @@ const SIDEBAR_PANELS: readonly SidebarPanel[] = [
  * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
  *
  * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
- * the detected grid. The panels (`data-region="grid"`, `"palette"`, `"export"`) are empty for now: later tasks fill them
- * with sub-components.
+ * the grid of the options. The "grid" and "export" panels hold `<pc-grid-settings>` and `<pc-export-settings>`; the
+ * "palette" panel is empty for now (a later task fills it).
+ *
+ * The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
+ * "Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
+ * disconnected.
  */
 @Component({
   tag: 'pc-editor',
@@ -45,39 +56,146 @@ export class PcEditor {
    */
   @Prop() headingLevel: number = 2;
 
+  /** The engine options (the single source of truth of the settings): the panels show them and send changes as events. */
+  @State() options: EngineOptions = normalizeOptions();
+  @State() detection?: GridDetection;
   @State() source?: PixelBuffer;
   @State() grid?: GridParams;
   @State() result?: ProcessResult;
   @State() error?: string;
+  @State() dragging = false;
+
+  /** The options changed (grid settings, a new image): the detail is the normalized `EngineOptions`. */
+  @Event() pcOptionsChange!: EventEmitter<EngineOptions>;
+
+  @Element() host!: HTMLElement;
 
   private fileInput?: HTMLInputElement;
+  private exportPanel?: HTMLPcExportSettingsElement;
+
+  /** Runs the engine on the current source and options; the ids of the previous palette are kept for the palette UI. */
+  private recompute(keepIds = true) {
+    this.recomputeLater.cancel();
+    if (!this.source) return;
+    const { pixelSize, offsetX, offsetY } = this.options;
+    this.result = processPixelArt(this.source, this.options, { previousPalette: keepIds ? this.result?.palette : undefined });
+    this.grid = { pixelSize, offsetX, offsetY };
+  }
+
+  private readonly recomputeLater = debounce(() => this.recompute(), RECOMPUTE_DELAY);
+
+  private setOptions(options: EngineOptions) {
+    this.options = options;
+    this.pcOptionsChange.emit(options);
+  }
 
   /** Shows an image: cleans it with the engine on its grid (detected unless given). */
-  private load(source: PixelBuffer, grid: GridParams = autoDetectGrid(source)) {
+  private load(source: PixelBuffer, known?: GridParams) {
+    const detection = known ? undefined : autoDetectGrid(source);
     this.source = source;
-    this.grid = grid;
-    this.result = processPixelArt(source, normalizeOptions(grid));
+    this.detection = detection;
+    this.setOptions(applyGridPatch(optionsForNewImage(this.options), known ?? detectionToPatch(detection!)));
+    this.recompute(false);
     this.error = undefined;
   }
 
   private readonly loadSample = () => this.load(canvasToPixelBuffer(generateCorruptedSampleSprite()), { ...SAMPLE_SPRITE_GRID });
+
+  private readonly onGridChange = (event: CustomEvent<GridPatch>) => {
+    this.setOptions(applyGridPatch(this.options, event.detail));
+    this.recomputeLater();
+  };
+
+  private readonly onAutoDetect = () => {
+    if (!this.source) return;
+    this.detection = autoDetectGrid(this.source);
+    this.setOptions(applyGridPatch(this.options, detectionToPatch(this.detection)));
+    this.recompute();
+  };
+
+  private async importImage(file: File) {
+    try {
+      this.load(await fileToPixelBuffer(file));
+    } catch {
+      this.error = `Impossible de lire « ${file.name} » : ce n’est pas une image.`;
+    }
+  }
 
   private readonly importFile = async (event: Event) => {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     // So that the same file can be chosen again.
     input.value = '';
-    if (!file) return;
-    try {
-      this.load(await fileToPixelBuffer(file));
-    } catch {
-      this.error = `Impossible de lire « ${file.name} » : ce n’est pas une image.`;
-    }
+    if (file) await this.importImage(file);
   };
+
+  private readonly onPaste = (event: ClipboardEvent) => {
+    const file = firstImageFile(event.clipboardData?.files);
+    if (!file) return;
+    event.preventDefault();
+    void this.importImage(file);
+  };
+
+  private readonly onDragOver = (event: DragEvent) => {
+    if (!dragHasFiles(event.dataTransfer?.types)) return;
+    // Allows the drop.
+    event.preventDefault();
+    this.dragging = true;
+  };
+
+  private readonly onDragLeave = (event: DragEvent) => {
+    // Leaving a child fires a dragleave too: only leaving the editor itself ends the drag.
+    if (!event.relatedTarget || !this.host.contains(event.relatedTarget as Node)) this.dragging = false;
+  };
+
+  private readonly onDrop = (event: DragEvent) => {
+    this.dragging = false;
+    if (!dragHasFiles(event.dataTransfer?.types)) return;
+    event.preventDefault();
+    const file = firstImageFile(event.dataTransfer?.files);
+    if (file) void this.importImage(file);
+    else this.error = 'Ce fichier n’est pas une image.';
+  };
+
+  // Paste and drop listeners live on the element itself (not on window or document), so they only see what happens in the
+  // editor, and they go away with it.
+  connectedCallback() {
+    this.host.addEventListener('paste', this.onPaste);
+    this.host.addEventListener('dragover', this.onDragOver);
+    this.host.addEventListener('dragleave', this.onDragLeave);
+    this.host.addEventListener('drop', this.onDrop);
+  }
+
+  disconnectedCallback() {
+    this.host.removeEventListener('paste', this.onPaste);
+    this.host.removeEventListener('dragover', this.onDragOver);
+    this.host.removeEventListener('dragleave', this.onDragLeave);
+    this.host.removeEventListener('drop', this.onDrop);
+    this.recomputeLater.cancel();
+  }
+
+  /** The content of a panel: the grid and export panels are filled; the palette one is left to its own task. */
+  private renderPanel(region: SidebarPanel['region']) {
+    if (region === 'grid') {
+      return (
+        <pc-grid-settings
+          options={this.options}
+          detection={this.detection}
+          disabled={!this.source}
+          onPcGridChange={this.onGridChange}
+          onPcAutoDetect={this.onAutoDetect}
+        ></pc-grid-settings>
+      );
+    }
+    if (region === 'export') {
+      return <pc-export-settings result={this.result} ref={element => (this.exportPanel = element)}></pc-export-settings>;
+    }
+    return null;
+  }
 
   render() {
     return (
-      <Host class="pc-editor">
+      <Host class={{ 'pc-editor': true, '--dragging': this.dragging }} tabindex="-1">
         <header class="pc-editor__header">
           <div class="pc-editor__brand">
             <span class="pc-editor__logo" aria-hidden="true"></span>
@@ -99,7 +217,7 @@ export class PcEditor {
             <ds-trigger type="button" mods="stl-3,sm" onClick={this.loadSample}>
               Sprite de test
             </ds-trigger>
-            <ds-trigger type="button" mods="stl-1,sm" disabled>
+            <ds-trigger type="button" mods="stl-1,sm" disabled={!this.result} onClick={() => void this.exportPanel?.exportFile('png')}>
               Exporter PNG
             </ds-trigger>
           </div>
@@ -110,13 +228,16 @@ export class PcEditor {
             {SIDEBAR_PANELS.map(panel => (
               <ds-panel key={panel.region} type="collapsible" level={this.headingLevel} expanded>
                 <span slot="title">{panel.title}</span>
-                <div class="pc-editor__panel-body" data-region={panel.region}></div>
+                <div class="pc-editor__panel-body" data-region={panel.region}>
+                  {this.renderPanel(panel.region)}
+                </div>
               </ds-panel>
             ))}
           </aside>
 
           <section class="pc-editor__view" data-region="view" aria-label="Vue de l'image">
             <pc-viewport source={this.source} result={this.result} grid={this.grid}></pc-viewport>
+            {this.dragging && <div class="pc-editor__drop">Déposez l’image ici</div>}
             {this.error && (
               <p class="pc-editor__error" role="alert">
                 {this.error}

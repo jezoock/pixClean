@@ -2,7 +2,7 @@
 
 Nettoyage de pixel art généré par IA (détection de grille, échantillonnage anti-mixels, réduction de palette), distribué comme **composant web réutilisable** : `<pc-editor>`, une bibliothèque **Stencil 4** construite sur les composants et le moteur SCSS de [**dot-stash**](https://github.com/jezoock/dot-stash). Elle s'intègre comme un plugin dans d'autres applications (application web d'édition pixel art, application Tauri 2).
 
-> État : `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème. La zone de vue affiche l'image dans `<pc-viewport>` (tâche U-2) : sprite de test ou image importée, nettoyée par le moteur sur la grille détectée. Les panneaux de la barre latérale et la palette arrivent avec les tâches U-3 et U-4.
+> État : `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème. La zone de vue affiche l'image dans `<pc-viewport>` (tâche U-2) : sprite de test ou image importée, nettoyée par le moteur sur la grille détectée. Les panneaux « Grille & anti-mixels » et « Export » (tâche U-3) et l'import (bouton, collage, glisser-déposer) sont en place ; la palette arrive avec la tâche U-4.
 
 ## Architecture
 
@@ -104,6 +104,20 @@ import 'pixelclean/components/pc-editor.js'; // <pc-editor> devient un composant
 | `heading-level` | `headingLevel` | `2`    | Niveau des titres des panneaux (`aria-level`), à accorder au plan de la page de l'hôte |
 
 Le détail (propriétés, custom properties, dépendances) est dans [src/components/pc-editor/readme.md](src/components/pc-editor/readme.md), généré à chaque build.
+
+## Les réglages : `<pc-grid-settings>` et `<pc-export-settings>`
+
+`<pc-editor>` détient les options du moteur (`EngineOptions`, via `normalizeOptions`) : les panneaux les reçoivent en propriétés et signalent les changements par des événements. Un changement de grille ne touche jamais `options.palette` (les retouches de palette sont conservées) ; le moteur est relancé après un court délai (anti-rebond de 150 ms), tout de suite après un import ou une détection.
+
+| Composant              | Propriétés                         | Événements                                                                                   |
+| ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
+| `<pc-grid-settings>`   | `options`, `detection`, `disabled` | `pcGridChange` (`GridPatch`, les seules clés modifiées), `pcAutoDetect`                      |
+| `<pc-export-settings>` | `result`, `basename`               | `pcExport` (annulable : `ExportFile`), `pcExportSettingsChange` ; méthode `exportFile(kind)` |
+| `<pc-editor>`          | —                                  | `pcOptionsChange` (`EngineOptions` normalisées)                                              |
+
+L'export (échelle entière 1 à 32, PNG indexé ou RGBA, palette `.gpl`, `.hex` ou `.pal`) utilise les encodeurs de `src/engine/export`. Par défaut, la démo autonome télécharge le fichier (Blob et lien) ; un hôte appelle `preventDefault()` sur `pcExport` pour le récupérer lui-même (`detail.blob`, `detail.data`, `detail.filename`).
+
+L'import passe par le bouton « Importer », le collage (`paste`) et le dépôt de fichiers (`drop`) : les écouteurs sont posés sur l'élément `pc-editor` (jamais sur `window` ni `document`) et retirés à la déconnexion. Une nouvelle image remet à zéro les retouches de palette, qui portaient sur les couleurs de l'ancienne.
 
 ## La vue : `<pc-viewport>`
 
