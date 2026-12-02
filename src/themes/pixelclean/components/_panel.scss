@@ -1,0 +1,62 @@
+@use '../tokens' as *;
+
+// ds-panel: the collapsible sections of the sidebar, raised cards with an uppercase title and a chevron.
+// Custom properties: see the readme of ds-panel in dot-stash.
+
+pc-editor {
+  ds-panel {
+    --ds-panel-border-color: #{ds-color(border, base)};
+    --ds-panel-tab-color: #{ds-color(text, muted)};
+    --ds-panel-active-color: #{ds-color(primary, base)};
+    --ds-panel-title-font-size: #{ds-token(font-size, 100)};
+    --ds-panel-transition-duration: 0.2s;
+  }
+
+  .ds-panel {
+    &__title {
+      position: relative;
+      padding: ds-spacing(3) ds-spacing(6) ds-spacing(3) 0;
+      color: var(--ds-panel-tab-color);
+      font-family: ds-font-family(title);
+      font-size: var(--ds-panel-title-font-size);
+      font-weight: ds-font-weight(title);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+
+      & > *,
+      & > .ds-panel__control > * {
+        margin: 0;
+        font: inherit;
+      }
+
+      &::after {
+        position: absolute;
+        top: 50%;
+        right: 0;
+        transform: translateY(-50%);
+        transition: transform 0.2s ease;
+        @include ds-icon(angle-down, $alt: '');
+      }
+
+      &:hover {
+        color: ds-color(text, base);
+      }
+    }
+
+    &__content-wrapper {
+      padding-bottom: ds-spacing(3);
+    }
+
+    &[expanded] > .ds-panel__title::after {
+      transform: translateY(-50%) rotate(180deg);
+    }
+
+    &.--collapsible {
+      padding: 0 ds-spacing(3);
+      border: 1px solid var(--ds-panel-border-color);
+      border-radius: ds-radius(md);
+      background-color: ds-color(surface, raised);
+    }
+  }
+}

@@ -1,0 +1,58 @@
+@use '../tokens' as *;
+
+// ds-range: a dark track filled in the primary color up to the value, under a white thumb with a primary border.
+// Custom properties: see the readme of ds-range in dot-stash.
+
+pc-editor {
+  ds-range {
+    --ds-range-thumb-size: 1rem;
+    --ds-range-track-height: 0.375rem;
+    --ds-range-track-color: #{ds-color(input, track)};
+    --ds-range-buffer-color: #{ds-color(border, hover)};
+    --ds-range-fill-color: #{ds-color(primary, base)};
+    --ds-range-thumb-color: #{ds-color(text, strong)};
+    --ds-range-thumb-border-color: #{ds-color(primary, base)};
+    --ds-range-radius: #{ds-radius(pill)};
+  }
+
+  .ds-range {
+    &__track {
+      border: 1px solid transparent;
+      border-radius: var(--ds-range-radius);
+      background-color: var(--ds-range-track-color);
+    }
+
+    &__buffer {
+      background-color: var(--ds-range-buffer-color);
+    }
+
+    &__fill {
+      color: var(--ds-range-fill-color);
+      background-color: currentColor;
+      forced-color-adjust: none;
+      forced-color-adjust: preserve-parent-color;
+
+      @media (forced-colors: active) {
+        color: inherit;
+      }
+    }
+
+    &__input::-webkit-slider-thumb {
+      border: 2px solid var(--ds-range-thumb-border-color);
+      border-radius: var(--ds-range-radius);
+      background-color: var(--ds-range-thumb-color);
+      box-shadow: 0 1px 3px ds-color(shadow, base);
+    }
+
+    &__input::-moz-range-thumb {
+      border: 2px solid var(--ds-range-thumb-border-color);
+      border-radius: var(--ds-range-radius);
+      background-color: var(--ds-range-thumb-color);
+      box-shadow: 0 1px 3px ds-color(shadow, base);
+    }
+
+    &.--disabled {
+      opacity: 0.5;
+    }
+  }
+}

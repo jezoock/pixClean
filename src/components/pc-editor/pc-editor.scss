@@ -1,0 +1,75 @@
+// <pc-editor>: the structure of the editor (the layout of its regions, their overflow). It writes no look: the colors,
+// fonts, borders and spacing are in the theme (src/themes/pixelclean/components/_editor.scss), which sets the custom
+// properties below from its tokens. The component renders in the light DOM: every rule is scoped to `pc-editor`.
+
+/**
+ * @prop --pc-editor-height: Height of the editor (`100%` of its container by default).
+ * @prop --pc-editor-min-height: Minimum height of the editor.
+ * @prop --pc-editor-sidebar-width: Width of the sidebar, beside the view (the sidebar goes above the view when the editor is narrower than 56rem).
+ * @prop --pc-editor-background: Background of the editor, behind the image of the view.
+ * @prop --pc-editor-color: Text color of the editor.
+ * @prop --pc-editor-border-color: Color of the lines between the regions.
+ * @prop --pc-editor-header-background: Background of the header (brand and actions).
+ * @prop --pc-editor-sidebar-background: Background of the sidebar.
+ * @prop --pc-editor-checker-color: Color of the dark squares of the checkerboard behind the image (transparency).
+ * @prop --pc-editor-checker-size: Size of a square of the checkerboard.
+ */
+
+pc-editor {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: var(--pc-editor-height, 100%);
+  min-height: var(--pc-editor-min-height, 30rem);
+  overflow: hidden;
+  // The layout follows the width of the editor, not of the viewport: a host can give it any part of its page.
+  container: pc-editor / inline-size;
+
+  .pc-editor__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .pc-editor__brand,
+  .pc-editor__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .pc-editor__workspace {
+    display: grid;
+    grid-template-columns: var(--pc-editor-sidebar-width, 21rem) minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .pc-editor__sidebar {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .pc-editor__view {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  @container pc-editor (width < 56rem) {
+    .pc-editor__workspace {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(20rem, 1fr);
+      overflow-y: auto;
+    }
+
+    .pc-editor__sidebar {
+      overflow-y: visible;
+    }
+  }
+}

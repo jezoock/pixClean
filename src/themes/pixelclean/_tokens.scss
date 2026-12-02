@@ -1,0 +1,130 @@
+// The PixelClean theme tokens: the dot-stash engine, configured for the dark look of the editor.
+// The other files of the theme load it with `@use '../tokens' as *;` (or `'./tokens'`): they all get the configured tokens.
+// The engine comes from the installed package only (`dot-stash/scss/engine`, through the `node_modules` load path of
+// stencil.config.ts), never from a copy of it.
+//
+// A configured map replaces the whole default map, so every family keeps all the shades the engine and the skins read.
+// The families after `indicator` are the theme's own, named after their role (surface, text, border…): each one gets its
+// custom property (`--ds-color-surface-canvas`…), which a host can override on `pc-editor` (see README).
+
+@forward 'dot-stash/scss/engine' with (
+  $colors: (
+    primary: (
+      darker: #3d55c4,
+      dark: #5674f0,
+      base: #6c8cff,
+      light: #839eff,
+    ),
+    secondary: (
+      darker: #0b0e17,
+      dark: #23283a,
+      base: #2c3144,
+      light: #98a2b8,
+    ),
+    gray: (
+      white: #ffffff,
+      lightest: #eef1f8,
+      lighter: #d7dceb,
+      light: #c7cee0,
+      base: #98a2b8,
+      dark: #4b5575,
+      darker: #2c3144,
+      darkest: #11131a,
+      black: #000000,
+    ),
+    status: (
+      success: #4ade80,
+      warning: #fbbf24,
+      error: #f87171,
+      info: #6c8cff,
+      busy: #98a2b8,
+      disabled: #4b5575,
+      discount: #f87171,
+      new: #38bdf8,
+    ),
+    input: (
+      caret: #6c8cff,
+      unchecked: #98a2b8,
+      checked: #6c8cff,
+      disabled: #4b5575,
+      track: #2c3144,
+      track-disabled: #202433,
+      knob: #98a2b8,
+      knob-checked: #6c8cff,
+      knob-disabled: #363c54,
+    ),
+    shadow: (
+      base: rgb(0 0 0 / 35%),
+      strong: rgb(0 0 0 / 60%),
+    ),
+    indicator: (
+      base: #4b5575,
+      active: #6c8cff,
+    ),
+    // The backgrounds of the editor, from the page behind the image to the raised panels.
+    surface: (
+      canvas: #11131a,
+      base: #181b25,
+      toolbar: #151822,
+      raised: #202433,
+      sunken: #12151e,
+      addon: #23283a,
+      hover: #2b3146,
+      checker: #1b1f2c,
+      overlay: rgb(17 19 26 / 85%),
+    ),
+    // The texts on these surfaces: all at a contrast of 4.5:1 at least on `surface` (WCAG 1.4.3).
+    text: (
+      base: #eef1f8,
+      strong: #ffffff,
+      label: #d7dceb,
+      addon: #c7cee0,
+      muted: #98a2b8,
+      on-primary: #0b0e17,
+    ),
+    // The lines: the borders of the regions and panels, and of the form controls (3:1 at least, WCAG 1.4.11).
+    border: (
+      base: #2c3144,
+      control: #5a6488,
+      hover: #444d6b,
+    ),
+    // Translucent primary veils: a hovered outlined button, a pressed button, a badge.
+    highlight: (
+      subtle: rgb(108 140 255 / 14%),
+      base: rgb(108 140 255 / 22%),
+      border: rgb(108 140 255 / 35%),
+    ),
+    // The four quarters of the logo of the editor.
+    logo: (
+      q1: #6c8cff,
+      q2: #38bdf8,
+      q3: #a78bfa,
+      q4: #4ade80,
+    ),
+    // The toasts (ds-toaster): neutral, and the success modifier.
+    toast: (
+      background: #23283a,
+      success-background: #173326,
+      success-text: #bbf7d0,
+    ),
+  ),
+  $font-family-base: (
+    Inter,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif,
+  ),
+  $font-family-mono: (
+    'JetBrains Mono',
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace,
+  ),
+  $font-size-100: 0.75rem,
+  $font-size-200: 0.875rem,
+  $font-size-300: 1rem,
+  $font-size-400: 1.125rem
+);

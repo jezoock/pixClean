@@ -1,0 +1,30 @@
+// The PixelClean theme: the dark look of <pc-editor>, built with the dot-stash SCSS engine (see _tokens.scss).
+// It is the second stylesheet of the component (styleUrls of pc-editor.tsx): Stencil injects it with the component, so a
+// host needs no stylesheet of its own. Every rule is scoped to `pc-editor`, and the tokens are custom properties declared
+// on the `pc-editor` element (not on :root): nothing reaches the rest of the host page, and the host overrides any token
+// on `pc-editor` (see README, "Theming").
+
+@use './tokens';
+@use './base';
+
+// The editor itself: its regions.
+@use './components/editor';
+
+// The skins of the dot-stash components the editor renders, copied from the `default` theme of dot-stash and adapted to
+// the dark tokens. The .ds-button skin of ds-trigger first, as in the default theme.
+@use './components/trigger';
+@use './components/field';
+@use './components/panel';
+@use './components/range';
+@use './components/toaster';
+@use './components/toggle';
+
+// The design tokens, as custom properties of the editor element (--ds-color-primary-base…), with the images of the icons
+// the skins above drew (--ds-icons-angle-down…). `:where()` gives them no specificity: any rule of the host on
+// `pc-editor` wins, whatever the order of the stylesheets.
+:where(pc-editor) {
+  @include tokens.ds-tokens();
+}
+
+// The licence notice of the icons (a /*! */ comment), which ds-tokens() writes only at the root of a stylesheet.
+@include tokens.ds-icon-notice();

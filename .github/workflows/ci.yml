@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   check:
-    name: Typecheck, lint, test and build
+    name: Typecheck, lint, test, build and browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,3 +28,10 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run build
+      - name: Check that the generated typings and readmes are committed
+        run: git diff --exit-code -- src/components.d.ts 'src/components/**/readme.md'
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - name: Check the package contents
+        run: npm pack --dry-run

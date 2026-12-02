@@ -1,0 +1,144 @@
+@use 'sass:list';
+@use 'sass:map';
+@use '../tokens' as *;
+
+// ds-trigger (`type="button"`, the .ds-button class): sizes xs to md, and three colors:
+// stl-1 the main action (solid primary), stl-2 a secondary action (outlined primary), stl-3 a neutral action (raised).
+// Custom properties: see the readme of ds-trigger in dot-stash.
+
+$-sizes: (
+  xs: (
+    font-size: ds-token(font-size, 100),
+    padding: ds-spacing(1) ds-spacing(2),
+  ),
+  sm: (
+    font-size: ds-token(font-size, 200),
+    padding: ds-spacing(1) ds-spacing(3),
+  ),
+  md: (
+    font-size: ds-token(font-size, 200),
+    padding: ds-spacing(2) ds-spacing(4),
+  ),
+);
+
+// The colors of each style, then of its hover state: text, border, background.
+$-styles: (
+  stl-1: (
+    base: (
+      ds-color(text, on-primary),
+      ds-color(primary, base),
+      ds-color(primary, base),
+    ),
+    hover: (
+      ds-color(text, on-primary),
+      ds-color(primary, light),
+      ds-color(primary, light),
+    ),
+  ),
+  stl-2: (
+    base: (
+      ds-color(primary, base),
+      ds-color(primary, base),
+      transparent,
+    ),
+    hover: (
+      ds-color(text, strong),
+      ds-color(primary, light),
+      ds-color(highlight, subtle),
+    ),
+  ),
+  stl-3: (
+    base: (
+      ds-color(text, base),
+      ds-color(border, base),
+      ds-color(surface, raised),
+    ),
+    hover: (
+      ds-color(text, base),
+      ds-color(border, hover),
+      ds-color(surface, hover),
+    ),
+  ),
+);
+
+@mixin -size($size) {
+  --ds-trigger-font-size: #{map.get($size, font-size)};
+  --ds-trigger-padding: #{map.get($size, padding)};
+}
+
+@mixin -colors($colors) {
+  --ds-trigger-color: #{list.nth($colors, 1)};
+  --ds-trigger-border-color: #{list.nth($colors, 2)};
+  --ds-trigger-background: #{list.nth($colors, 3)};
+}
+
+pc-editor {
+  ds-trigger {
+    @include -size(map.get($-sizes, md));
+    @include -colors(map.get($-styles, stl-3, base));
+    --ds-trigger-radius: #{ds-radius(sm)};
+    --ds-trigger-link-color: #{ds-color(primary, light)};
+    --ds-trigger-link-hover-color: #{ds-color(text, strong)};
+  }
+
+  .ds-button {
+    display: inline-block;
+    padding: var(--ds-trigger-padding);
+    border: 1px solid var(--ds-trigger-border-color);
+    border-radius: var(--ds-trigger-radius);
+    background-color: var(--ds-trigger-background);
+    color: var(--ds-trigger-color);
+    font-family: ds-font-family(button);
+    font-size: var(--ds-trigger-font-size);
+    font-weight: ds-font-weight(button);
+    line-height: 1.25;
+    text-align: center;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color 0.15s ease,
+      background-color 0.15s ease,
+      border-color 0.15s ease;
+
+    @each $name, $size in $-sizes {
+      &.--#{$name} {
+        @include -size($size);
+      }
+    }
+
+    @each $name, $style in $-styles {
+      &.--#{$name} {
+        @include -colors(map.get($style, base));
+
+        &:not([disabled]):hover {
+          @include -colors(map.get($style, hover));
+        }
+      }
+    }
+
+    &:not([disabled]):not([class*='--stl-']):hover {
+      @include -colors(map.get($-styles, stl-3, hover));
+    }
+
+    // A pressed or current state (a view mode, a tool).
+    &.is-active,
+    &[aria-pressed='true'] {
+      @include -colors((ds-color(text, strong), ds-color(primary, base), ds-color(highlight, base)));
+    }
+
+    &[disabled] {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+  }
+
+  .ds-link {
+    color: var(--ds-trigger-link-color);
+    text-decoration: underline;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--ds-trigger-link-hover-color);
+    }
+  }
+}

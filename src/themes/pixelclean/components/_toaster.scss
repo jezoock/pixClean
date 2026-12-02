@@ -1,0 +1,54 @@
+@use '../tokens' as *;
+
+// ds-toaster: the notifications of the editor (bottom corner of the viewport), neutral or in a status color
+// (`mods="success"`, `"warning"`, `"error"`). Custom properties: see the readme of ds-toaster in dot-stash.
+
+pc-editor {
+  ds-toaster {
+    --ds-toaster-background: #{ds-color(toast, background)};
+    --ds-toaster-color: #{ds-color(text, base)};
+    --ds-toaster-font-size: #{ds-token(font-size, 200)};
+    --ds-toaster-padding: #{ds-spacing(3) ds-spacing(4)};
+    --ds-toaster-gap: #{ds-spacing(2)};
+    --ds-toaster-shadow: 0 4px 16px #{ds-color(shadow, strong)};
+    --ds-toaster-min-width: 18rem;
+    --ds-toaster-z-index: 1000;
+  }
+
+  .ds-toaster {
+    &.--success {
+      --ds-toaster-background: #{ds-color(toast, success-background)};
+      --ds-toaster-color: #{ds-color(toast, success-text)};
+    }
+
+    &.--warning,
+    &.--error {
+      --ds-toaster-color: #{ds-color(text, on-primary)};
+    }
+
+    &.--warning {
+      --ds-toaster-background: #{ds-color(status, warning)};
+    }
+
+    &.--error {
+      --ds-toaster-background: #{ds-color(status, error)};
+    }
+
+    &__container {
+      padding: var(--ds-toaster-padding);
+      border-radius: ds-radius(md);
+      background-color: var(--ds-toaster-background);
+      color: var(--ds-toaster-color);
+      font-size: var(--ds-toaster-font-size);
+      box-shadow: var(--ds-toaster-shadow);
+    }
+
+    &__toast + &__toast {
+      margin-top: var(--ds-toaster-gap);
+    }
+
+    &__content {
+      line-height: 1.4;
+    }
+  }
+}
