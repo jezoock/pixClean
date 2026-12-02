@@ -8,8 +8,9 @@ It is meant to run anywhere JavaScript runs: Node, a Web Worker, the main thread
 import { autoDetectGrid, processPixelArt, normalizeOptions, type PixelBuffer } from './engine';
 
 const source: PixelBuffer = { width, height, data }; // data: Uint8ClampedArray, RGBA
-const grid = autoDetectGrid(source); // { pixelSize, offsetX, offsetY }
-const result = processPixelArt(source, { ...grid, maxColors: 12, despeckle: true });
+const grid = autoDetectGrid(source); // { pixelSize, offsetX, offsetY, pixelSizeX, pixelSizeY, confidence }
+const { pixelSize, offsetX, offsetY } = grid.confidence >= 0.5 ? grid : { pixelSize: 1, offsetX: 0, offsetY: 0 };
+const result = processPixelArt(source, { pixelSize, offsetX, offsetY, maxColors: 12, despeckle: true });
 
 result.image; // PixelBuffer, gridWidth x gridHeight, 1 px per logical pixel
 result.indices; // Int16Array, -1 = transparent, otherwise a palette index
@@ -18,16 +19,43 @@ result.palette; // [{ index, rgb, hex, count }], sorted by descending count
 
 ## API
 
-| Export                                         | Purpose                                                                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `processPixelArt(source, options?)`            | Full pipeline: sample, quantise, (despeckle), order palette. Options are normalised internally.   |
-| `autoDetectGrid(source)`                       | Estimates `{ pixelSize, offsetX, offsetY }`. _Known to be unreliable; being reworked in E-2._     |
-| `normalizeOptions(input?)`                     | Fills defaults and clamps every value. Never throws. Idempotent.                                  |
-| `DEFAULT_OPTIONS`, `LIMITS`, `OPTIONS_VERSION` | Defaults (frozen), accepted ranges, current options version (`1`).                                |
-| `rgbToHex`, `hexToRgb`                         | Colour helpers.                                                                                   |
-| Types                                          | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `ProcessResult`, `PaletteEntry`, `Rgb`, ... |
+| Export                                         | Purpose                                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `processPixelArt(source, options?)`            | Full pipeline: sample, quantise, (despeckle), order palette. Options are normalised internally.  |
+| `autoDetectGrid(source, options?)`             | Estimates the grid: `GridDetection` (see [Grid detection](#grid-detection)).                     |
+| `normalizeOptions(input?)`                     | Fills defaults and clamps every value. Never throws. Idempotent.                                 |
+| `DEFAULT_OPTIONS`, `LIMITS`, `OPTIONS_VERSION` | Defaults (frozen), accepted ranges, current options version (`1`).                               |
+| `rgbToHex`, `hexToRgb`                         | Colour helpers.                                                                                  |
+| Types                                          | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `ProcessResult`, `GridDetection`, `Rgb`... |
 
-Internal modules (`sampling`, `quantize`, `despeckle`, `grid-detect`, `color`, `options`, `pipeline`) are not part of the public API; import from `index.ts` only.
+Internal modules (`sampling`, `quantize`, `despeckle`, `grid-detect`, `color`, `options`, `pipeline`) are not part of the public API; import from `index.ts` only. Test fixtures (`test-helpers.ts`) are pure buffers, no canvas: `renderGrid` (any scale, fractional or per axis), `gaussianBlur`, `addNoise`, `diagonalGradient`, `randomLogical` and `demoSprite` (a canvas-free port of the demo sprite).
+
+## Grid detection
+
+`autoDetectGrid(source, { minPixelSize?, maxPixelSize? })` (search range: 2 to 64 by default, and at most a third of the image) returns a `GridDetection`, plain JSON:
+
+| Field                       | Meaning                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `pixelSizeX` / `pixelSizeY` | Source pixels per logical pixel on each axis. Fractional for resized images (e.g. `7.5`), else an integer. |
+| `pixelSize`                 | The common period when both axes agree (the usual case), else the geometric mean of the two.               |
+| `offsetX` / `offsetY`       | Where the grid starts, in `[0, period)`. Integers when the period is.                                      |
+| `confidence`                | 0..1, how well the grid explains the edges of the image.                                                   |
+
+It extends `GridParams`, so it can be spread into the options as before; `processPixelArt` still uses a single `pixelSize` (square cells).
+
+**Confidence.** Pixel art upscaled with or without blur/noise scores about 0.6 to 1; noise, photos and other images that are not pixel art score below 0.3. Below **0.5**, keep `pixelSize: 1`. Images without edges (flat, fully transparent, smooth gradients) or too small to analyse return `{ pixelSize: 1, offsetX: 0, offsetY: 0, pixelSizeX: 1, pixelSizeY: 1, confidence: 0 }`.
+
+**How it works** (details at the top of `grid-detect.ts`):
+
+1. **Edge profiles.** For every column (row) boundary, sum the colour steps between the neighbouring pixels over the whole image, in premultiplied RGBA (the colour of transparent pixels does not matter). Steps below a small dead zone (gradients, mild noise) are ignored, big ones capped (so a sprite's outline on transparency does not outweigh its inside). On pixel art this profile is a comb with a tooth on every grid line.
+2. **Period score.** For every candidate period (fractional, dense enough that the grid drifts by at most ~1 px over the image), fold the profile modulo the period and measure, at the best phase, the share of the edges on the grid lines minus the share that random edges would give. A multiple of the true period only catches part of the edges; a divisor pays a larger random share.
+3. **Harmonic suppression.** The fundamental is the smallest period whose lines all carry edges: from the best score, go **up** to a near-tie multiple when the best period's extra lines are empty (it was a divisor), then **down** to the smallest divisor whose sub-grids all carry edges and that scores at least as well. No linear bias towards small periods.
+4. **Refinement.** Weighted least squares over the edge centroid of every grid line give a sub-pixel period and offset; a period within half a pixel of drift of an integer is snapped to it.
+5. **Confidence.** Share of the edge energy (above the noise floor) lying on the detected grid lines, rescaled so that random edges give 0.
+
+X and Y are detected independently, then merged into a square grid when they agree, when one axis has no signal, when one is a multiple of the other that the coarse axis supports (sprites drawn with 2-cell runs), or when a common period explains both about as well.
+
+**Limits.** At least ~4 cells per axis are needed. A blur wider than about half a cell (e.g. 2 px cells blurred by 1 px) erases the grid; such images get a low confidence rather than a wrong confident answer in most cases. JPEG 8x8 block artefacts are not modelled. About 10 to 35 ms for 512x512 in Node.
 
 ## Input / output contract
 
@@ -59,31 +87,4 @@ Internal modules (`sampling`, `quantize`, `despeckle`, `grid-detect`, `color`, `
 - **Pure**: no I/O, no global state, no mutation of `source` or `options`; every call returns fresh objects.
 - **Deterministic**: same pixels and same options always give the same result, bit for bit (no `Math.random`, no time, no dependence on iteration order of host objects).
 - **No DOM**: nothing from `DOM`/`WebWorker` libs. This is enforced by `src/engine/tsconfig.json` (`lib: ["ES2022"]`, no ambient types), checked from the test suite (`no-dom.spec.ts`) and by `npx tsc -p src/engine`.
-- **Algorithms unchanged** from the pre-refactor engine (grid detection, K-Means++ with Redmean distance, 3-of-4 despeckle). Behaviour fixes are tracked separately: grid detection (E-2), OKLab, palette (E-3 to E-5).
-
-## Export (`src/engine/export/`)
-
-Pure encoders and parsers, no DOM and no dependency (the zlib/DEFLATE compressor, CRC-32 and Adler-32 are implemented in-house: greedy LZ77 with hash chains, one fixed-Huffman block; PNG rows use adaptive filters).
-
-| Export                                                                | Purpose                                                                                                                                                      |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `encodePngIndexed(width, height, indices, palette, { scale? })`       | Indexed PNG (colour type 3), bit depth 1/2/4/8 from palette size. `-1` indices become a transparent entry appended to `PLTE` + `tRNS`. Returns `Uint8Array`. |
-| `encodePngRgba(image, { scale? })`                                    | RGBA PNG from a `PixelBuffer`. `scale` is an integer nearest-neighbour upscale (default 1).                                                                  |
-| `formatGpl` / `formatHex` / `formatJascPal` (`formatPalette(fmt, …)`) | GIMP `.gpl` (optional names), Lospec-style `.hex`, JASC `.pal` (CRLF). `Rgb[]` in, string out.                                                               |
-| `parseGpl` / `parseHex` / `parseJascPal` (`parsePalette(fmt, …)`)     | Tolerant of CRLF, BOM, blank lines and comments. Return `{ colors, names, name? }`; throw on a wrong `.gpl`/`.pal` header.                                   |
-| `crc32`, `adler32`, `zlibCompress`, `deflateRaw`                      | Building blocks, exposed for tests.                                                                                                                          |
-
-```ts
-const r = processPixelArt(source, options);
-const png = encodePngIndexed(
-  r.gridWidth,
-  r.gridHeight,
-  r.indices,
-  r.palette.map(p => p.rgb),
-  { scale: 8 },
-);
-const gpl = formatGpl(
-  r.palette.map(p => p.rgb),
-  { name: 'My palette' },
-);
-```
+- **Algorithms unchanged** from the pre-refactor engine (K-Means++ with Redmean distance, 3-of-4 despeckle), except grid detection, rewritten in E-2. Behaviour fixes are tracked separately: OKLab, palette (E-3 to E-5).
