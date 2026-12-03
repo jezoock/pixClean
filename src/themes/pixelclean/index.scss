@@ -10,11 +10,13 @@
 // The editor itself: its regions.
 @use './components/editor';
 @use './components/viewport';
+@use './components/palette';
 
 // The skins of the dot-stash components the editor renders, copied from the `default` theme of dot-stash and adapted to
 // the dark tokens. The .ds-button skin of ds-trigger first, as in the default theme.
 @use './components/trigger';
 @use './components/field';
+@use './components/badge';
 @use './components/panel';
 @use './components/range';
 @use './components/select';

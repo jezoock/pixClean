@@ -10,6 +10,7 @@
  * @prop --pc-viewport-grid-result-color: Color of the output pixel grid drawn over the result.
  * @prop --pc-viewport-cursor-color: Color of the outline of the pixel under the cursor.
  * @prop --pc-viewport-cursor-contrast-color: Color of the second line of that outline, which keeps it visible on any color.
+ * @prop --pc-viewport-dim-color: Veil over the pixels of the result that are not the highlighted palette entry (`highlightIndex`).
  * @prop --pc-viewport-divider-color: Color of the before/after divider.
  * @prop --pc-viewport-toolbar-background: Background of the toolbar.
  * @prop --pc-viewport-border-color: Color of the lines between the toolbar, the stage and the status line.

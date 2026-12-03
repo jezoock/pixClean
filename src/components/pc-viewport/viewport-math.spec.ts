@@ -9,6 +9,7 @@ import {
   fitView,
   formatZoom,
   gridLines,
+  highlightClearMask,
   pairMetrics,
   panBy,
   pinchView,
@@ -269,5 +270,14 @@ describe('resolveGrid', () => {
     expect(resolveGrid(undefined, { width: 240, height: 100 }, 30)).toEqual({ pixelSize: 8, offsetX: 0, offsetY: 0 });
     expect(resolveGrid({ pixelSize: 0, offsetX: 0, offsetY: 0 }, { width: 240, height: 100 }, 30).pixelSize).toBe(8);
     expect(resolveGrid({ pixelSize: NaN, offsetX: 0, offsetY: 0 }, { width: 10, height: 10 }, 0).pixelSize).toBe(1);
+  });
+});
+
+describe('highlightClearMask', () => {
+  it('clears (alpha 255) the pixels of the highlighted entry and the transparent ones, and keeps the veil elsewhere', () => {
+    const mask = highlightClearMask(Int16Array.from([0, 1, -1, 2, 1]), 1);
+    expect(Array.from(mask.filter((_, i) => i % 4 === 3))).toEqual([0, 255, 255, 0, 255]);
+    expect(Array.from(mask.filter((_, i) => i % 4 !== 3)).every(v => v === 0)).toBe(true);
+    expect(mask).toHaveLength(20);
   });
 });

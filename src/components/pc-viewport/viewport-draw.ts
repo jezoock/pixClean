@@ -14,6 +14,8 @@ export interface DrawLayer {
   grid?: { color: string; step: number; startX: number; startY: number };
   /** An image pixel to outline (the one under the cursor). */
   highlight?: Point | null;
+  /** A same-size image drawn over the image, to dim the pixels outside a highlighted palette entry. */
+  dim?: CanvasImageSource | null;
 }
 
 export interface DrawColors {
@@ -21,6 +23,8 @@ export interface DrawColors {
   checkerB: string;
   highlight: string;
   highlightContrast: string;
+  /** The veil over the pixels that are not the highlighted palette entry. */
+  dim: string;
 }
 
 export interface DrawOptions {
@@ -110,6 +114,7 @@ export function drawPane(options: DrawOptions): void {
     }
 
     context.drawImage(layer.image, firstX, firstY, lastX - firstX, lastY - firstY, destLeft, destTop, destRight - destLeft, destBottom - destTop);
+    if (layer.dim) context.drawImage(layer.dim, firstX, firstY, lastX - firstX, lastY - firstY, destLeft, destTop, destRight - destLeft, destBottom - destTop);
 
     if (layer.grid) drawGrid(context, layer, view, dpr, { from, to, height }, { destLeft, destTop, destRight, destBottom });
     if (layer.highlight) drawHighlight(context, layer, scale, left, top, dpr, colors);

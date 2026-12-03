@@ -352,7 +352,11 @@ describe('<pc-viewport> in the editor', () => {
     const { page, context } = await openEditor();
     await button(page, 'Source').click();
     await page.waitForFunction(() => document.querySelector('pc-viewport').mode === 'source');
-    const snapshot = () => page.evaluate(() => document.querySelector('pc-viewport canvas').toDataURL());
+    // The canvas is redrawn by the render that follows a change: wait for it (the prop changes first).
+    const snapshot = async () => {
+      await settle(page);
+      return page.evaluate(() => document.querySelector('pc-viewport canvas').toDataURL());
+    };
     const plain = await snapshot();
     await page.getByRole('button', { name: 'Grille', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('pc-viewport').showGrid === true);

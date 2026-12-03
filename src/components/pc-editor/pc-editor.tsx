@@ -1,4 +1,4 @@
-import { Component, Element, Event, Host, Prop, State, h } from '@stencil/core';
+import { Component, Element, Event, Host, Prop, State, Watch, h } from '@stencil/core';
 import type { EventEmitter } from '@stencil/core';
 // The dot-stash components the editor renders: a side-effect import of their module makes them components of this
 // library (Stencil compiles them from the dot-stash collection), defined with <pc-editor> by its defineCustomElement()
@@ -8,6 +8,9 @@ import 'dot-stash/components/ds-trigger.js';
 import { SAMPLE_SPRITE_GRID, generateCorruptedSampleSprite } from '../../demo/sample-sprite';
 import { autoDetectGrid, normalizeOptions, processPixelArt } from '../../engine';
 import type { EngineOptions, GridDetection, GridParams, PixelBuffer, ProcessResult } from '../../engine';
+import { createPaletteSettings, hostColorsFromInput, indexOfEntry, paletteSettingsOf, withHostColors } from '../pc-palette/palette-model';
+import type { HostPaletteInput, PaletteSettings } from '../pc-palette/palette-model';
+import type { PickColorDetail } from '../pc-viewport/pc-viewport';
 import { canvasToPixelBuffer, fileToPixelBuffer } from '../pc-viewport/pixel-buffer';
 import { dragHasFiles, firstImageFile, optionsForNewImage } from '../settings/import-state';
 import { applyGridPatch, debounce, detectionToPatch } from '../settings/settings-state';
@@ -37,8 +40,8 @@ const SIDEBAR_PANELS: readonly SidebarPanel[] = [
  * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
  *
  * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
- * the grid of the options. The "grid" and "export" panels hold `<pc-grid-settings>` and `<pc-export-settings>`; the
- * "palette" panel is empty for now (a later task fills it).
+ * the grid of the options. The "grid", "palette" and "export" panels hold `<pc-grid-settings>`, `<pc-palette>` and
+ * `<pc-export-settings>`.
  *
  * The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
  * "Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
@@ -56,6 +59,13 @@ export class PcEditor {
    */
   @Prop() headingLevel: number = 2;
 
+  /**
+   * The palette of the host application, the default palette of the filter: hex strings (`'#ff0000'`), `[r, g, b]`
+   * arrays or `{ id?, rgb }` objects (`id` is the host's identifier of the colour, given back by the engine). The user
+   * can then switch to automatic colours, recolour, lock, delete, merge or add colours, and import a palette file.
+   */
+  @Prop() hostPalette?: HostPaletteInput[];
+
   /** The engine options (the single source of truth of the settings): the panels show them and send changes as events. */
   @State() options: EngineOptions = normalizeOptions();
   @State() detection?: GridDetection;
@@ -64,6 +74,8 @@ export class PcEditor {
   @State() result?: ProcessResult;
   @State() error?: string;
   @State() dragging = false;
+  /** The palette entry the pointer or the focus is on in the palette panel: its pixels are highlighted in the view. */
+  @State() highlightedColorId: string | null = null;
 
   /** The options changed (grid settings, a new image): the detail is the normalized `EngineOptions`. */
   @Event() pcOptionsChange!: EventEmitter<EngineOptions>;
@@ -72,6 +84,18 @@ export class PcEditor {
 
   private fileInput?: HTMLInputElement;
   private exportPanel?: HTMLPcExportSettingsElement;
+  private paletteElement?: HTMLPcPaletteElement;
+
+  componentWillLoad() {
+    // The host palette is the default source of the palette.
+    this.options = normalizeOptions({ ...this.options, palette: createPaletteSettings(this.hostPalette).palette });
+  }
+
+  @Watch('hostPalette')
+  onHostPaletteChange() {
+    this.setOptions(normalizeOptions({ ...this.options, ...withHostColors(paletteSettingsOf(this.options), hostColorsFromInput(this.hostPalette)) }));
+    this.recompute();
+  }
 
   /** Runs the engine on the current source and options; the ids of the previous palette are kept for the palette UI. */
   private recompute(keepIds = true) {
@@ -104,6 +128,11 @@ export class PcEditor {
   private readonly onGridChange = (event: CustomEvent<GridPatch>) => {
     this.setOptions(applyGridPatch(this.options, event.detail));
     this.recomputeLater();
+  };
+
+  private readonly onPaletteChange = (event: CustomEvent<PaletteSettings>) => {
+    this.setOptions(normalizeOptions({ ...this.options, ...event.detail }));
+    this.recompute();
   };
 
   private readonly onAutoDetect = () => {
@@ -174,7 +203,7 @@ export class PcEditor {
     this.recomputeLater.cancel();
   }
 
-  /** The content of a panel: the grid and export panels are filled; the palette one is left to its own task. */
+  /** The content of a panel. */
   private renderPanel(region: SidebarPanel['region']) {
     if (region === 'grid') {
       return (
@@ -190,7 +219,15 @@ export class PcEditor {
     if (region === 'export') {
       return <pc-export-settings result={this.result} ref={element => (this.exportPanel = element)}></pc-export-settings>;
     }
-    return null;
+    return (
+      <pc-palette
+        ref={element => (this.paletteElement = element)}
+        settings={paletteSettingsOf(this.options)}
+        result={this.result}
+        onPcPaletteChange={this.onPaletteChange}
+        onPcPaletteHighlight={event => (this.highlightedColorId = event.detail.id)}
+      ></pc-palette>
+    );
   }
 
   render() {
@@ -236,7 +273,13 @@ export class PcEditor {
           </aside>
 
           <section class="pc-editor__view" data-region="view" aria-label="Vue de l'image">
-            <pc-viewport source={this.source} result={this.result} grid={this.grid}></pc-viewport>
+            <pc-viewport
+              source={this.source}
+              result={this.result}
+              grid={this.grid}
+              highlightIndex={indexOfEntry(this.result, this.highlightedColorId)}
+              onPcPickColor={(event: CustomEvent<PickColorDetail>) => void this.paletteElement?.selectPicked(event.detail)}
+            ></pc-viewport>
             {this.dragging && <div class="pc-editor__drop">Déposez l’image ici</div>}
             {this.error && (
               <p class="pc-editor__error" role="alert">

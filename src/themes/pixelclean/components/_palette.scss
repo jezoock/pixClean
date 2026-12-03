@@ -1,0 +1,202 @@
+@use '../tokens' as *;
+
+// <pc-palette>: the look of the palette panel: the swatches and their states, the inspector of the selected colour, the
+// messages. The structure is in the component stylesheet (src/components/pc-palette/pc-palette.scss), which reads the
+// custom properties set here.
+
+// `:where()` gives the custom properties no specificity: a rule of the host on `pc-palette` wins.
+:where(pc-palette) {
+  --pc-palette-gap: #{ds-spacing(3)};
+  --pc-palette-swatch-size: 2.75rem;
+  --pc-palette-border-color: #{ds-color(border, control)};
+  --pc-palette-radius: #{ds-radius(sm)};
+  --pc-palette-selected-color: #{ds-color(text, strong)};
+  --pc-palette-merge-color: #{ds-color(status, warning)};
+  --pc-palette-usage-color: #{ds-color(primary, base)};
+  --pc-palette-inspector-background: #{ds-color(surface, sunken)};
+  --pc-palette-muted-color: #{ds-color(text, muted)};
+  --pc-palette-error-color: #{ds-color(status, error)};
+}
+
+pc-editor {
+  pc-palette {
+    .pc-palette__title {
+      color: ds-color(text, label);
+      font-size: ds-token(font-size, 100);
+      font-weight: ds-font-weight(title);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .pc-palette__label {
+      color: ds-color(text, label);
+      font-size: ds-token(font-size, 200);
+      font-weight: ds-font-weight(form, label);
+    }
+
+    .pc-palette__value {
+      margin-inline-start: ds-spacing(1);
+      color: ds-color(text, strong);
+      font-family: ds-font-family(text, code);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pc-palette__hint,
+    .pc-palette__empty,
+    .pc-palette__summary-usage,
+    .pc-palette__percent,
+    .pc-palette__retired-text > span {
+      color: var(--pc-palette-muted-color);
+      font-size: ds-token(font-size, 100);
+    }
+
+    .pc-palette__percent {
+      margin-top: ds-spacing(1);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pc-palette__message {
+      padding: ds-spacing(2) ds-spacing(3);
+      border: 1px solid var(--pc-palette-border-color);
+      border-radius: var(--pc-palette-radius);
+      background-color: var(--pc-palette-inspector-background);
+      font-size: ds-token(font-size, 200);
+
+      &.--error {
+        border-color: var(--pc-palette-error-color);
+        color: ds-color(text, strong);
+      }
+
+      &.--merge {
+        border-color: var(--pc-palette-merge-color);
+      }
+    }
+
+    // The swatches.
+    .pc-palette__swatch {
+      border: 1px solid var(--pc-palette-border-color);
+      border-radius: var(--pc-palette-radius);
+      transition: transform 0.12s ease;
+
+      &:hover {
+        transform: translateY(-1px);
+      }
+
+      &.is-selected {
+        outline: 2px solid var(--pc-palette-selected-color);
+        outline-offset: 2px;
+      }
+
+      &.is-merge-source {
+        outline: 2px dashed var(--pc-palette-merge-color);
+        outline-offset: 2px;
+      }
+
+      // `is-light` / `is-dark`: the text that reads on the swatch, which the marks follow.
+      &.is-light {
+        --pc-palette-mark-color: #{ds-color(gray, white)};
+      }
+
+      &.is-dark {
+        --pc-palette-mark-color: #{ds-color(gray, black)};
+      }
+    }
+
+    .pc-palette__usage {
+      background-color: var(--pc-palette-mark-color, #fff);
+      opacity: 0.8;
+    }
+
+    // The marks: a lock (locked), a pencil (recoloured), a plus (added).
+    .pc-palette__mark {
+      color: var(--pc-palette-mark-color, #fff);
+      filter: drop-shadow(0 0 1px ds-color(shadow, strong));
+
+      &.--lock {
+        @include ds-icon(lock, $alt: '');
+      }
+
+      &.--edited {
+        @include ds-icon(pencil, $alt: '');
+      }
+
+      &.--added {
+        @include ds-icon(plus, $alt: '');
+      }
+    }
+
+    .pc-palette__chip {
+      border: 1px solid var(--pc-palette-border-color);
+      border-radius: var(--pc-palette-radius);
+    }
+
+    .pc-palette__inspector {
+      padding: ds-spacing(3);
+      border: 1px solid var(--pc-palette-border-color);
+      border-radius: var(--pc-palette-radius);
+      background-color: var(--pc-palette-inspector-background);
+    }
+
+    .pc-palette__summary-hex {
+      font-family: ds-font-family(text, code);
+      font-size: ds-token(font-size, 300);
+      color: ds-color(text, strong);
+    }
+
+    .pc-palette__hex {
+      font-family: ds-font-family(text, code);
+      text-transform: uppercase;
+    }
+
+    .pc-palette__picker {
+      border: 1px solid var(--pc-palette-border-color);
+      border-radius: var(--pc-palette-radius);
+      background-color: transparent;
+
+      &::-webkit-color-swatch-wrapper {
+        padding: 2px;
+      }
+
+      &::-webkit-color-swatch,
+      &::-moz-color-swatch {
+        border: 0;
+        border-radius: 2px;
+      }
+    }
+
+    // The icons of the buttons.
+    .pc-palette__icon {
+      width: 1em;
+      height: 1em;
+
+      &.--lock {
+        @include ds-icon(lock, $alt: '');
+      }
+
+      &.--reset {
+        @include ds-icon(ccw, $alt: '');
+      }
+
+      &.--merge {
+        @include ds-icon(link, $alt: '');
+      }
+
+      &.--delete {
+        @include ds-icon(trash, $alt: '');
+      }
+
+      &.--add {
+        @include ds-icon(plus, $alt: '');
+      }
+    }
+
+    .ds-button.--danger:not([disabled]):hover {
+      --ds-trigger-border-color: #{ds-color(status, error)};
+      --ds-trigger-color: #{ds-color(status, error)};
+    }
+
+    .pc-palette__retired-item {
+      padding: ds-spacing(1) 0;
+    }
+  }
+}

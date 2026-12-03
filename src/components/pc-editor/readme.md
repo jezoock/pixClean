@@ -15,8 +15,8 @@ structure and the PixelClean theme) are scoped to `pc-editor`, and its design to
 element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
 
 The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-the grid of the options. The "grid" and "export" panels hold `<pc-grid-settings>` and `<pc-export-settings>`; the
-"palette" panel is empty for now (a later task fills it).
+the grid of the options. The "grid", "palette" and "export" panels hold `<pc-grid-settings>`, `<pc-palette>` and
+`<pc-export-settings>`.
 
 The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
 "Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
@@ -24,9 +24,10 @@ disconnected.
 
 ## Properties
 
-| Property       | Attribute       | Description                                                                                                                                              | Type     | Default |
-| -------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
-| `headingLevel` | `heading-level` | Heading level of the titles of the sidebar panels (`aria-level`), to fit the outline of the host page: the editor renders no heading element of its own. | `number` | `2`     |
+| Property       | Attribute       | Description                                                                                                                                                                                                                                                                                                                                      | Type                              | Default     |
+| -------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ----------- |
+| `headingLevel` | `heading-level` | Heading level of the titles of the sidebar panels (`aria-level`), to fit the outline of the host page: the editor renders no heading element of its own.                                                                                                                                                                                         | `number`                          | `2`         |
+| `hostPalette`  | --              | The palette of the host application, the default palette of the filter: hex strings (`'#ff0000'`), `[r, g, b]` arrays or `{ id?, rgb }` objects (`id` is the host's identifier of the colour, given back by the engine). The user can then switch to automatic colours, recolour, lock, delete, merge or add colours, and import a palette file. | `HostPaletteInput[] \| undefined` | `undefined` |
 
 
 ## Events
@@ -58,6 +59,7 @@ disconnected.
 
 - [pc-grid-settings](../pc-grid-settings)
 - [pc-export-settings](../pc-export-settings)
+- [pc-palette](../pc-palette)
 - ds-trigger
 - ds-panel
 - [pc-viewport](../pc-viewport)
@@ -67,6 +69,7 @@ disconnected.
 graph TD;
   pc-editor --> pc-grid-settings
   pc-editor --> pc-export-settings
+  pc-editor --> pc-palette
   pc-editor --> ds-trigger
   pc-editor --> ds-panel
   pc-editor --> pc-viewport
@@ -81,6 +84,13 @@ graph TD;
   pc-export-settings --> ds-toggle
   pc-export-settings --> ds-trigger
   pc-export-settings --> ds-select
+  pc-palette --> ds-select
+  pc-palette --> ds-trigger
+  pc-palette --> ds-toggle
+  pc-palette --> ds-range
+  pc-palette --> ds-tooltip
+  pc-palette --> ds-badge
+  pc-palette --> ds-field
   pc-viewport --> ds-toggle-group
   pc-viewport --> ds-toggle
   pc-viewport --> ds-trigger

@@ -24,13 +24,14 @@ released when it is disconnected.
 
 ## Properties
 
-| Property   | Attribute   | Description                                                                                                                                                                                                                        | Type                                        | Default     |
-| ---------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------- |
-| `grid`     | --          | The cell grid of the result in the plane of the source: source pixels per logical pixel and the phase. It places the result over the source and draws the grid overlay. Without it, the result is stretched over the whole source. | `GridParams \| undefined`                   | `undefined` |
-| `mode`     | `mode`      | How the images are shown: `split` (a divider, source on the left, result on the right), `side` (side by side, synchronized), `result` or `source`.                                                                                 | `"result" \| "side" \| "source" \| "split"` | `'split'`   |
-| `result`   | --          | What the engine made of `source`. Without it, only the source is shown.                                                                                                                                                            | `ProcessResult \| undefined`                | `undefined` |
-| `showGrid` | `show-grid` | Draws the cell grid over the source and the output pixels over the result.                                                                                                                                                         | `boolean`                                   | `false`     |
-| `source`   | --          | The image to clean, as the engine reads it.                                                                                                                                                                                        | `PixelBuffer \| undefined`                  | `undefined` |
+| Property         | Attribute         | Description                                                                                                                                                                                                                        | Type                                        | Default     |
+| ---------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------- |
+| `grid`           | --                | The cell grid of the result in the plane of the source: source pixels per logical pixel and the phase. It places the result over the source and draws the grid overlay. Without it, the result is stretched over the whole source. | `GridParams \| undefined`                   | `undefined` |
+| `highlightIndex` | `highlight-index` | Index in `result.palette` of a colour to highlight: the pixels of the result that use it stay as they are and the others are dimmed (`--pc-viewport-dim-color`). `null` or none: no highlight. Only the result is dimmed.          | `null \| number \| undefined`               | `undefined` |
+| `mode`           | `mode`            | How the images are shown: `split` (a divider, source on the left, result on the right), `side` (side by side, synchronized), `result` or `source`.                                                                                 | `"result" \| "side" \| "source" \| "split"` | `'split'`   |
+| `result`         | --                | What the engine made of `source`. Without it, only the source is shown.                                                                                                                                                            | `ProcessResult \| undefined`                | `undefined` |
+| `showGrid`       | `show-grid`       | Draws the cell grid over the source and the output pixels over the result.                                                                                                                                                         | `boolean`                                   | `false`     |
+| `source`         | --                | The image to clean, as the engine reads it.                                                                                                                                                                                        | `PixelBuffer \| undefined`                  | `undefined` |
 
 
 ## Events
@@ -86,18 +87,19 @@ Type: `Promise<void>`
 
 ## CSS Custom Properties
 
-| Name                                  | Description                                                                     |
-| ------------------------------------- | ------------------------------------------------------------------------------- |
-| `--pc-viewport-background`            | Background of the stage, around the image.                                      |
-| `--pc-viewport-border-color`          | Color of the lines between the toolbar, the stage and the status line.          |
-| `--pc-viewport-checker-a`             | Color of the light squares of the checkerboard behind the image (transparency). |
-| `--pc-viewport-checker-b`             | Color of the dark squares of the checkerboard behind the image.                 |
-| `--pc-viewport-cursor-color`          | Color of the outline of the pixel under the cursor.                             |
-| `--pc-viewport-cursor-contrast-color` | Color of the second line of that outline, which keeps it visible on any color.  |
-| `--pc-viewport-divider-color`         | Color of the before/after divider.                                              |
-| `--pc-viewport-grid-result-color`     | Color of the output pixel grid drawn over the result.                           |
-| `--pc-viewport-grid-source-color`     | Color of the cell grid drawn over the source.                                   |
-| `--pc-viewport-toolbar-background`    | Background of the toolbar.                                                      |
+| Name                                  | Description                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `--pc-viewport-background`            | Background of the stage, around the image.                                                        |
+| `--pc-viewport-border-color`          | Color of the lines between the toolbar, the stage and the status line.                            |
+| `--pc-viewport-checker-a`             | Color of the light squares of the checkerboard behind the image (transparency).                   |
+| `--pc-viewport-checker-b`             | Color of the dark squares of the checkerboard behind the image.                                   |
+| `--pc-viewport-cursor-color`          | Color of the outline of the pixel under the cursor.                                               |
+| `--pc-viewport-cursor-contrast-color` | Color of the second line of that outline, which keeps it visible on any color.                    |
+| `--pc-viewport-dim-color`             | Veil over the pixels of the result that are not the highlighted palette entry (`highlightIndex`). |
+| `--pc-viewport-divider-color`         | Color of the before/after divider.                                                                |
+| `--pc-viewport-grid-result-color`     | Color of the output pixel grid drawn over the result.                                             |
+| `--pc-viewport-grid-source-color`     | Color of the cell grid drawn over the source.                                                     |
+| `--pc-viewport-toolbar-background`    | Background of the toolbar.                                                                        |
 
 
 ## Dependencies

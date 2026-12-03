@@ -1,0 +1,226 @@
+// <pc-palette>: the structure of the palette panel (its sections, the grid of swatches, the inspector of the selected
+// colour). It writes no look: the colors, borders, fonts and spacing are in the theme
+// (src/themes/pixelclean/components/_palette.scss), which sets the custom properties below from its tokens. Light DOM:
+// every rule is scoped to `pc-palette`.
+
+/**
+ * @prop --pc-palette-swatch-size: Smallest width of a swatch of the grid (the grid fits as many as the panel allows).
+ * @prop --pc-palette-gap: Space between the swatches, and between the elements of a section.
+ * @prop --pc-palette-border-color: Border of the swatches, of the colour chips and of the inspector.
+ * @prop --pc-palette-radius: Corner radius of the swatches and of the inspector.
+ * @prop --pc-palette-selected-color: Ring around the selected swatch.
+ * @prop --pc-palette-merge-color: Ring around the colour being merged into another, and the border of its message.
+ * @prop --pc-palette-mark-color: Color of the lock, pencil and plus marks on a swatch (over a light or dark swatch).
+ * @prop --pc-palette-usage-color: Color of the usage bar at the foot of a swatch.
+ * @prop --pc-palette-inspector-background: Background of the inspector of the selected colour.
+ * @prop --pc-palette-muted-color: Color of the secondary texts (hints, usage, percentages).
+ * @prop --pc-palette-error-color: Color of the error messages (an unreadable palette file).
+ */
+
+pc-palette {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pc-palette-gap, 0.75rem);
+  min-width: 0;
+
+  .pc-palette__section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pc-palette-gap, 0.75rem);
+    min-width: 0;
+  }
+
+  .pc-palette__field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .pc-palette__toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .pc-palette__hint,
+  .pc-palette__message,
+  .pc-palette__empty {
+    margin: 0;
+  }
+
+  .pc-palette__heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .pc-palette__spacer {
+    flex: 1 1 0;
+  }
+
+  .pc-palette__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--pc-palette-swatch-size, 2.75rem), 1fr));
+    gap: calc(var(--pc-palette-gap, 0.75rem) * 0.67);
+  }
+
+  .pc-palette__item {
+    display: block;
+    min-width: 0;
+  }
+
+  // The tooltip wraps the swatch in a box that shrinks to its content: the swatch fills the cell of the grid instead.
+  .pc-palette__item > .ds-tooltip {
+    display: block;
+    width: 100%;
+  }
+
+  .pc-palette__swatch {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--pc-palette-swatch);
+    cursor: pointer;
+  }
+
+  .pc-palette__marks {
+    position: absolute;
+    inset: 0.125rem auto auto 0.125rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.0625rem;
+  }
+
+  .pc-palette__mark {
+    display: block;
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  .pc-palette__usage {
+    position: absolute;
+    inset: auto auto 0 0;
+    // The usage relative to the most used colour (the bar is only rendered for a colour that is used: it stays visible).
+    width: calc(var(--pc-palette-weight, 0) * 100%);
+    min-width: 0.125rem;
+    height: 0.25rem;
+  }
+
+  .pc-palette__percent {
+    display: block;
+    text-align: center;
+  }
+
+  .pc-palette__inspector {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pc-palette-gap, 0.75rem);
+    min-width: 0;
+  }
+
+  .pc-palette__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .pc-palette__summary-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 6rem;
+    min-width: 0;
+  }
+
+  .pc-palette__badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .pc-palette__chip {
+    display: block;
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    background-color: var(--pc-palette-swatch);
+
+    &.--small {
+      width: 1.5rem;
+      height: 1.5rem;
+    }
+  }
+
+  .pc-palette__edit {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+  }
+
+  .pc-palette__hex-field {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .pc-palette__picker {
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .pc-palette__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .pc-palette__icon {
+    display: inline-block;
+    vertical-align: -0.125em;
+    margin-inline-end: 0.375em;
+  }
+
+  .pc-palette__message.--merge {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .pc-palette__retired {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .pc-palette__retired-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pc-palette__retired-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .pc-palette__retired-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}

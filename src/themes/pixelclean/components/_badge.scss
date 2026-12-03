@@ -1,0 +1,50 @@
+@use '../tokens' as *;
+
+// ds-badge: a small pill, a count or a state. Dark text on the color of its type (a contrast of 4.5:1 at least on the
+// dark theme), the raised surface for `neutral`. Custom properties: see the readme of ds-badge in dot-stash.
+
+$-badge-types: info, success, warning, error;
+
+pc-editor {
+  ds-badge {
+    --ds-badge-background: #{ds-color(surface, hover)};
+    --ds-badge-color: #{ds-color(text, base)};
+    --ds-badge-font-size: #{ds-token(font-size, 100)};
+    --ds-badge-padding: 0 0.5em;
+    --ds-badge-radius: #{ds-radius(pill)};
+    --ds-badge-dot-size: 0.625em;
+  }
+
+  .ds-badge {
+    // A circle around a figure: as wide as high (the line and the borders).
+    min-width: calc(1.5em + 2px);
+    padding: var(--ds-badge-padding);
+    // Transparent: in forced colors, the browser draws it in the color of the text, the outline of the badge.
+    border: 1px solid transparent;
+    border-radius: var(--ds-badge-radius);
+    background-color: var(--ds-badge-background);
+    color: var(--ds-badge-color);
+    font-size: var(--ds-badge-font-size);
+    font-weight: ds-font-weight(page, strong);
+    line-height: 1.5;
+
+    @each $type in $-badge-types {
+      &.--#{$type} {
+        --ds-badge-background: #{ds-color(status, $type)};
+        --ds-badge-color: #{ds-color(text, on-primary)};
+      }
+    }
+
+    &.--dot {
+      border-width: 0;
+      color: var(--ds-badge-background);
+      background-color: currentColor;
+      forced-color-adjust: none;
+      forced-color-adjust: preserve-parent-color;
+
+      @media (forced-colors: active) {
+        color: inherit;
+      }
+    }
+  }
+}
