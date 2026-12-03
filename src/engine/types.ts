@@ -15,6 +15,11 @@ export interface PixelBuffer {
 
 export type Rgb = [number, number, number];
 
+/** Colour distance used for quantisation and palette matching. */
+export type ColorMetricName = 'redmean' | 'oklab';
+
+export const COLOR_METRIC_NAMES: readonly ColorMetricName[] = ['redmean', 'oklab'];
+
 export type SamplingMode = 'mode' | 'center' | 'median' | 'average';
 
 export const SAMPLING_MODES: readonly SamplingMode[] = ['mode', 'center', 'median', 'average'];
@@ -68,6 +73,39 @@ export interface PaletteEdit {
   added: boolean;
 }
 
+/**
+ * How the background is found.
+ * - `off`: nothing is removed (default).
+ * - `auto`: detected from the border cells (a flat colour or a smooth gradient).
+ * - `color`: the colours in `background.colors`.
+ * - `point`: the colour of the cell under `background.point` (source pixel coordinates).
+ */
+export type BackgroundMode = 'off' | 'auto' | 'color' | 'point';
+
+export const BACKGROUND_MODES: readonly BackgroundMode[] = ['off', 'auto', 'color', 'point'];
+
+/** A position in the source image, in source pixels. */
+export interface BackgroundPoint {
+  x: number;
+  y: number;
+}
+
+/** Background removal: matching cells become transparent before quantisation (they never count toward `maxColors`). */
+export interface BackgroundOptions {
+  mode: BackgroundMode;
+  /** `color` mode: the background colours (at most 8, no duplicates). */
+  colors: Rgb[];
+  /** `point` mode: where the background colour is picked, or null (then nothing is removed). */
+  point: BackgroundPoint | null;
+  /**
+   * Largest difference (0..255) on any RGB channel for a cell to count as background: against the target colour,
+   * or, when following a gradient (`auto` on a gradient, `point`), against the neighbouring background cell.
+   */
+  tolerance: number;
+  /** true: only background connected to the image edges (or to the picked point); false: every matching cell. */
+  connectedOnly: boolean;
+}
+
 export interface PaletteOptions {
   source: PaletteSource;
   /** The host palette, in the host's order (ids unique). Used by the `host` and `seeded` sources. */
@@ -82,7 +120,7 @@ export interface PaletteOptions {
 
 /** Fully-resolved, JSON-serialisable engine options. Produce one with `normalizeOptions()`. */
 export interface EngineOptions {
-  version: 2;
+  version: 3;
   /** Source pixels per logical pixel (>= 1, may be fractional). */
   pixelSize: number;
   /** Grid phase in source pixels (>= 0). */
@@ -94,6 +132,9 @@ export interface EngineOptions {
   /** Alpha (0..255) at or above which a source pixel counts as opaque. */
   alphaThreshold: number;
   despeckle: boolean;
+  background: BackgroundOptions;
+  /** Colour distance (and, for `oklab`, the space in which K-means averages centroids). */
+  metric: ColorMetricName;
   palette: PaletteOptions;
 }
 
@@ -111,9 +152,12 @@ export interface PaletteOptionsInput {
   legacyOverrides?: PaletteOverride[];
 }
 
-/** What callers may pass in: everything optional, untrusted values tolerated, v1 options accepted. */
-export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette'>> & {
+export type BackgroundOptionsInput = Partial<Omit<BackgroundOptions, 'point'>> & { point?: BackgroundPoint | null };
+
+/** What callers may pass in: everything optional, untrusted values tolerated, v1 and v2 options accepted. */
+export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette' | 'background'>> & {
   version?: number;
+  background?: BackgroundOptionsInput;
   palette?: PaletteOptionsInput;
   /** v1 only (`version` 1 or absent): migrated to `palette.legacyOverrides`. */
   paletteOverrides?: PaletteOverride[];
@@ -181,6 +225,19 @@ export interface ProcessContext {
   previousPalette?: readonly PaletteRef[];
 }
 
+/** Which cells background removal made transparent. */
+export interface BackgroundResult {
+  /** One byte per logical pixel, row-major: 1 where the cell was removed as background (all 0 when off). */
+  mask: Uint8Array;
+  /** Number of removed cells (the ones set in `mask`). */
+  count: number;
+  /**
+   * The colours the background was matched against: the detected ones in `auto` (one for a flat background,
+   * up to 8 samples along a gradient), the given or picked ones otherwise. Empty when nothing was found.
+   */
+  colors: Rgb[];
+}
+
 export interface ProcessResult {
   gridWidth: number;
   gridHeight: number;
@@ -190,6 +247,8 @@ export interface ProcessResult {
   image: PixelBuffer;
   /** Sorted by descending count (ties: quantisation order). */
   palette: PaletteEntry[];
+  /** Cells removed by background removal; `indices` is -1 there. */
+  background: BackgroundResult;
   /** Ids of the edits that found no entry in this run (they stay in the options and may apply again later). */
   unmatchedEdits: string[];
 }

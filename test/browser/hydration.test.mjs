@@ -191,15 +191,16 @@ describe('the custom elements (dist/components/), in a Vite host that uses dot-s
     const { page, errors } = await openPage(browser, `${url}/`);
     await page.evaluate(() => {
       const field = document.createElement('ds-field');
+      field.id = 'readable-field';
       field.setAttribute('label', 'Largeur cible');
       field.setAttribute('hint', 'Synchronisée avec la taille du pixel source.');
       field.innerHTML = '<input type="number" value="28" /><span slot="suffix">px</span>';
       document.querySelector('pc-editor [data-region="grid"]').append(field);
     });
-    await page.waitForSelector('pc-editor ds-field.hydrated > label');
+    await page.waitForSelector('#readable-field.hydrated > label');
 
     const colors = await page.evaluate(() => {
-      const field = document.querySelector('pc-editor ds-field');
+      const field = document.getElementById('readable-field');
       const panel = field.closest('ds-panel');
       const style = element => getComputedStyle(element);
       const input = field.querySelector('input');

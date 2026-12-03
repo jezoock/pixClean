@@ -1,4 +1,5 @@
-import { DEFAULT_METRIC } from './color-metric';
+import { detectBackground } from './background';
+import { getMetric } from './color-metric';
 import { applyDespeckle } from './despeckle';
 import { normalizeOptions } from './options';
 import { finalizePalette, resolvePalette } from './palette';
@@ -7,12 +8,12 @@ import type { EngineOptionsInput, PixelBuffer, ProcessContext, ProcessResult } f
 
 /**
  * Run the full clean-up: grid sampling, palette resolution (quantisation or host palette, user edits),
- * optional despeckle, palette ordering by frequency. Pure and deterministic; `source` is not mutated.
+ * optional background removal, optional despeckle, palette ordering by frequency. Pure and deterministic; `source` is not mutated.
  * `context.previousPalette` only carries ids of unedited entries over; it never changes colours.
  */
 export function processPixelArt(source: PixelBuffer, optionsInput?: EngineOptionsInput, context: ProcessContext = {}): ProcessResult {
   const options = normalizeOptions(optionsInput);
-  const metric = DEFAULT_METRIC;
+  const metric = getMetric(options.metric);
   const size = options.pixelSize;
   const gridWidth = Math.max(1, Math.floor((source.width - options.offsetX) / size));
   const gridHeight = Math.max(1, Math.floor((source.height - options.offsetY) / size));
@@ -39,6 +40,14 @@ export function processPixelArt(source: PixelBuffer, optionsInput?: EngineOption
     }
   }
 
+  // Background cells become transparent here, so quantisation never sees them (they do not use up `maxColors`).
+  const background = detectBackground(sampled, gridWidth, gridHeight, options.background, options);
+  if (background.count > 0) {
+    for (let i = 0; i < background.mask.length; i++) {
+      if (background.mask[i] !== 0) sampled.fill(0, i * 4, i * 4 + 4);
+    }
+  }
+
   const { slots, assignments, unmatchedEdits } = resolvePalette(sampled, options, metric);
   const slotIndices = options.despeckle ? applyDespeckle(assignments, gridWidth, gridHeight) : assignments;
   const { palette, indices } = finalizePalette(slots, slotIndices, options, context?.previousPalette, metric);
@@ -60,6 +69,7 @@ export function processPixelArt(source: PixelBuffer, optionsInput?: EngineOption
     indices,
     image: { width: gridWidth, height: gridHeight, data: outData },
     palette,
+    background,
     unmatchedEdits,
   };
 }

@@ -149,7 +149,7 @@ describe('processPixelArt end to end', () => {
   });
 
   it('accepts options that went through JSON and applies defaults for missing ones', () => {
-    const viaJson = JSON.parse(JSON.stringify({ version: 2, ...options, samplingMode: 'median' }));
+    const viaJson = JSON.parse(JSON.stringify({ version: 3, ...options, samplingMode: 'median' }));
     expect(processPixelArt(source, viaJson)).toEqual(processPixelArt(source, { ...options, samplingMode: 'median' }));
     const fallback = processPixelArt(source); // pixelSize 1 default: 1:1 passthrough
     expect(fallback.gridWidth).toBe(source.width);
@@ -173,5 +173,36 @@ describe('processPixelArt end to end', () => {
     const tiny = processPixelArt(makeBuffer(1, 1, [9, 9, 9, 255]), { pixelSize: 8, offsetX: 40 });
     expect(tiny.gridWidth).toBe(1);
     expect(tiny.gridHeight).toBe(1);
+  });
+});
+
+describe('metric option', () => {
+  const HOST: [number, number, number][] = [
+    [0, 0, 255],
+    [0, 128, 0],
+    [128, 128, 128],
+  ];
+  const navy = fromRows(['N'], { N: [0, 0, 60] });
+  const run = (metric?: 'redmean' | 'oklab') => processPixelArt(navy, { metric, palette: { source: 'host', hostColors: HOST } });
+
+  it('maps to the nearest host colour under each metric', () => {
+    expect(run('redmean').palette[0].rgb).toEqual([0, 128, 0]);
+    expect(run('oklab').palette[0].rgb).toEqual([0, 0, 255]);
+  });
+
+  it('defaults to redmean', () => {
+    expect(run().palette[0].rgb).toEqual(run('redmean').palette[0].rgb);
+  });
+
+  it('is deterministic with both metrics on the auto palette', () => {
+    const rand = seededRandom(3);
+    const img = makeBuffer(24, 24, [0, 0, 0, 255]);
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) setPixel(img, x, y, [Math.floor(rand() * 256), Math.floor(rand() * 256), Math.floor(rand() * 256), 255]);
+    for (const metric of ['redmean', 'oklab'] as const) {
+      const a = processPixelArt(img, { metric, maxColors: 6 });
+      const b = processPixelArt(img, { metric, maxColors: 6 });
+      expect(a).toEqual(b);
+      expect(a.palette.length).toBeLessThanOrEqual(6);
+    }
   });
 });

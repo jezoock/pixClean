@@ -31,6 +31,7 @@
       "types": "./dist/components/pc-*.d.ts",
       "import": "./dist/components/pc-*.js"
     },
+    "./worker": "./dist/worker/engine.worker.js",
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },
@@ -40,7 +41,7 @@
   ],
   "scripts": {
     "start": "stencil build --dev --watch --serve",
-    "build": "stencil build --docs",
+    "build": "stencil build --docs && node scripts/build-worker.mjs",
     "prepack": "npm run clean && npm run build",
     "clean": "node -e \"for (const dir of ['dist', 'loader', 'www', '.stencil']) require('fs').rmSync(dir, { recursive: true, force: true })\"",
     "typecheck": "tsc --noEmit",

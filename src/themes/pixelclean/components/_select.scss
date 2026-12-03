@@ -1,6 +1,6 @@
 @use '../tokens' as *;
 
-// ds-select: a sunken box with the label of the selected option and a chevron, like the controls of a ds-field.
+// ds-select: a sunken box with the label and a chevron, like the text fields of the dark editor.
 // Custom properties: see the readme of ds-select in dot-stash.
 
 pc-editor {
@@ -30,7 +30,7 @@ pc-editor {
         top: 50%;
         right: ds-spacing(3);
         transform: translateY(-50%);
-        @include ds-icon(angle-down, $alt: '');
+        @include ds-icon(angle-down);
       }
     }
 

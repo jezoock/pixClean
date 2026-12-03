@@ -115,9 +115,10 @@ describe('<pc-palette> in the editor', () => {
       assert.ok((await region.getByText(label).count()) > 0, label);
     }
     assert.match((await names(page))[0], /^#[0-9A-F]{6}$/);
-    // The other regions are not touched.
-    assert.equal(await page.locator('pc-editor [data-region="grid"] *').count(), 0);
-    assert.equal(await page.locator('pc-editor [data-region="export"] *').count(), 0);
+    // The other regions keep their own components.
+    assert.equal(await page.locator('pc-editor [data-region="grid"] pc-grid-settings').count(), 1);
+    assert.equal(await page.locator('pc-editor [data-region="export"] pc-export-settings').count(), 1);
+    assert.equal(await page.locator('pc-editor [data-region="palette"] pc-grid-settings, pc-editor [data-region="palette"] pc-export-settings').count(), 0);
     assert.deepEqual(errors, []);
     await context.close();
   });
@@ -305,8 +306,11 @@ describe('<pc-palette> in the editor', () => {
     await focusIn(page, '.pc-palette__swatch.is-merge-source');
     assert.match(await message.textContent(), new RegExp(from));
     // Escape cancels (the first one may only close the bubble of the swatch, which is shown for the focus).
-    await page.keyboard.press('Escape');
-    if (await message.count()) await page.keyboard.press('Escape');
+    // A person presses again, after the first press, when the merge is still there.
+    for (let attempt = 0; attempt < 3 && (await message.count()); attempt++) {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(150);
+    }
     await message.waitFor({ state: 'detached' });
     assert.equal(await swatches(page).count(), 16);
     // Again, and this time choose the destination with the keyboard.

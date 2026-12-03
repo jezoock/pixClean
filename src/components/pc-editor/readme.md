@@ -15,8 +15,12 @@ structure and the PixelClean theme) are scoped to `pc-editor`, and its design to
 element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
 
 The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-the detected grid. The palette panel (`data-region="palette"`) holds a `<pc-palette>`; the other panels
-(`data-region="grid"`, `"export"`) are empty for now: later tasks fill them with sub-components.
+the grid of the options. The "grid", "palette" and "export" panels hold `<pc-grid-settings>`, `<pc-palette>` and
+`<pc-export-settings>`.
+
+The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
+"Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
+disconnected.
 
 ## Properties
 
@@ -24,6 +28,13 @@ the detected grid. The palette panel (`data-region="palette"`) holds a `<pc-pale
 | -------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ----------- |
 | `headingLevel` | `heading-level` | Heading level of the titles of the sidebar panels (`aria-level`), to fit the outline of the host page: the editor renders no heading element of its own.                                                                                                                                                                                         | `number`                          | `2`         |
 | `hostPalette`  | --              | The palette of the host application, the default palette of the filter: hex strings (`'#ff0000'`), `[r, g, b]` arrays or `{ id?, rgb }` objects (`id` is the host's identifier of the colour, given back by the engine). The user can then switch to automatic colours, recolour, lock, delete, merge or add colours, and import a palette file. | `HostPaletteInput[] \| undefined` | `undefined` |
+
+
+## Events
+
+| Event             | Description                                                                                     | Type                         |
+| ----------------- | ----------------------------------------------------------------------------------------------- | ---------------------------- |
+| `pcOptionsChange` | The options changed (grid settings, a new image): the detail is the normalized `EngineOptions`. | `CustomEvent<EngineOptions>` |
 
 
 ## CSS Custom Properties
@@ -46,6 +57,8 @@ the detected grid. The palette panel (`data-region="palette"`) holds a `<pc-pale
 
 ### Depends on
 
+- [pc-grid-settings](../pc-grid-settings)
+- [pc-export-settings](../pc-export-settings)
 - [pc-palette](../pc-palette)
 - ds-trigger
 - ds-panel
@@ -54,10 +67,23 @@ the detected grid. The palette panel (`data-region="palette"`) holds a `<pc-pale
 ### Graph
 ```mermaid
 graph TD;
+  pc-editor --> pc-grid-settings
+  pc-editor --> pc-export-settings
   pc-editor --> pc-palette
   pc-editor --> ds-trigger
   pc-editor --> ds-panel
   pc-editor --> pc-viewport
+  pc-grid-settings --> ds-field
+  pc-grid-settings --> ds-tooltip
+  pc-grid-settings --> ds-trigger
+  pc-grid-settings --> ds-select
+  pc-grid-settings --> ds-range
+  pc-grid-settings --> ds-toggle
+  pc-export-settings --> ds-field
+  pc-export-settings --> ds-toggle-group
+  pc-export-settings --> ds-toggle
+  pc-export-settings --> ds-trigger
+  pc-export-settings --> ds-select
   pc-palette --> ds-select
   pc-palette --> ds-trigger
   pc-palette --> ds-toggle

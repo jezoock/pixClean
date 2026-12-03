@@ -2,7 +2,7 @@
 
 Nettoyage de pixel art généré par IA (détection de grille, échantillonnage anti-mixels, réduction de palette), distribué comme **composant web réutilisable** : `<pc-editor>`, une bibliothèque **Stencil 4** construite sur les composants et le moteur SCSS de [**dot-stash**](https://github.com/jezoock/dot-stash). Elle s'intègre comme un plugin dans d'autres applications (application web d'édition pixel art, application Tauri 2).
 
-> État : `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème. La zone de vue affiche l'image dans `<pc-viewport>` (tâche U-2) : sprite de test ou image importée, nettoyée par le moteur sur la grille détectée. La palette (`<pc-palette>`, tâche U-4) remplit le panneau « Palette » ; les panneaux de la grille et de l'export arrivent avec la tâche U-3.
+> État : `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème. La zone de vue affiche l'image dans `<pc-viewport>` (tâche U-2) : sprite de test ou image importée, nettoyée par le moteur sur la grille détectée. Les panneaux « Grille & anti-mixels » et « Export » (tâche U-3) et l'import (bouton, collage, glisser-déposer) sont en place, et la palette (`<pc-palette>`, tâche U-4) remplit le panneau « Palette ».
 
 ## Architecture
 
@@ -19,7 +19,9 @@ src/
   engine/                 le moteur de traitement (TypeScript pur), testé par Vitest
   components.d.ts         typages des composants (généré par Stencil)
   index.html              page de développement (www/)
-  index.ts                entrée du paquet (types)
+  worker/                 le moteur hors du fil principal : EngineClient (client.ts), point d'entrée du worker (engine.worker.ts)
+  index.ts                entrée du paquet (types, EngineClient)
+scripts/build-worker.mjs  empaquette le worker : dist/worker/engine.worker.js
 test/browser/             tests navigateur du build de production (Playwright)
 stencil.config.ts         sorties dist, dist-custom-elements, docs-readme et www
 ```
@@ -107,6 +109,20 @@ import 'pixelclean/components/pc-editor.js'; // <pc-editor> devient un composant
 
 Le détail (propriétés, custom properties, dépendances) est dans [src/components/pc-editor/readme.md](src/components/pc-editor/readme.md), généré à chaque build.
 
+## Les réglages : `<pc-grid-settings>` et `<pc-export-settings>`
+
+`<pc-editor>` détient les options du moteur (`EngineOptions`, via `normalizeOptions`) : les panneaux les reçoivent en propriétés et signalent les changements par des événements. Un changement de grille ne touche jamais `options.palette` (les retouches de palette sont conservées) ; le moteur est relancé après un court délai (anti-rebond de 150 ms), tout de suite après un import ou une détection.
+
+| Composant              | Propriétés                         | Événements                                                                                   |
+| ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
+| `<pc-grid-settings>`   | `options`, `detection`, `disabled` | `pcGridChange` (`GridPatch`, les seules clés modifiées), `pcAutoDetect`                      |
+| `<pc-export-settings>` | `result`, `basename`               | `pcExport` (annulable : `ExportFile`), `pcExportSettingsChange` ; méthode `exportFile(kind)` |
+| `<pc-editor>`          | —                                  | `pcOptionsChange` (`EngineOptions` normalisées)                                              |
+
+L'export (échelle entière 1 à 32, PNG indexé ou RGBA, palette `.gpl`, `.hex` ou `.pal`) utilise les encodeurs de `src/engine/export`. Par défaut, la démo autonome télécharge le fichier (Blob et lien) ; un hôte appelle `preventDefault()` sur `pcExport` pour le récupérer lui-même (`detail.blob`, `detail.data`, `detail.filename`).
+
+L'import passe par le bouton « Importer », le collage (`paste`) et le dépôt de fichiers (`drop`) : les écouteurs sont posés sur l'élément `pc-editor` (jamais sur `window` ni `document`) et retirés à la déconnexion. Une nouvelle image remet à zéro les retouches de palette, qui portaient sur les couleurs de l'ancienne.
+
 ## La vue : `<pc-viewport>`
 
 `<pc-viewport>` affiche la source et le résultat du moteur dans la région de vue de l'éditeur. Les deux images vivent dans **le même plan, celui de la source** : le résultat est posé à l'emplacement de sa grille (`grid` : pixels source par pixel logique et phase), si bien que l'avant et l'après coïncident, et que le zoom et le déplacement sont communs à tous les modes. Les canvas sont dessinés au plus proche voisin, à la densité de pixels de l'écran : les pixels restent nets à tout zoom.
@@ -142,6 +158,44 @@ Il se met en forme avec le thème de `<pc-editor>` (jetons `--pc-viewport-*` dé
 ![Le panneau Palette d'<pc-editor> : source, nombre de couleurs, pastilles, inspecteur, et les pixels de la couleur survolée mis en évidence dans la vue](docs/pc-palette.png)
 
 Il se met en forme avec le thème de `<pc-editor>` (jetons `--pc-palette-*` déclarés par le thème) et se monte dans l'éditeur.
+
+## Moteur hors du fil principal : `EngineClient`
+
+`createEngineClient()` (exporté par `pixelclean`) exécute `autoDetectGrid` et `processPixelArt` dans un Web Worker. L'API est à base de promesses ; les tampons du résultat sont **transférés** (pas copiés).
+
+```ts
+import { createEngineClient, isAbortError } from 'pixelclean';
+
+const engine = createEngineClient();
+try {
+  const grid = await engine.detectGrid(imageData);
+  const result = await engine.process(imageData, { pixelSize: grid.pixelSize, maxColors: 12 }, { previousPalette });
+} catch (error) {
+  if (!isAbortError(error)) throw error; // requête remplacée ou annulée : ignorer
+}
+engine.terminate(); // au démontage
+```
+
+- **Le dernier gagne**, par type de requête : un nouvel appel à `process` (ou `detectGrid`) remplace celui en attente, dont la promesse est rejetée par une `AbortError` (`isAbortError(error)`), et sa réponse tardive est ignorée. `process` et `detectGrid` ne s'annulent pas entre eux.
+- `engine.processDebounced(source, options, context, { delay })` attend `delay` ms (150 par défaut) un appel plus récent avant d'envoyer ; les appels écartés sont rejetés par une `AbortError`.
+- Chaque méthode accepte `{ signal }` (`AbortSignal`) ; `terminate()` rejette les requêtes en attente et libère le worker.
+- La source est **copiée** vers le worker (l'appelant garde son tampon) ; `transferSource: true` la transfère à la place (le tampon de l'appelant est alors détaché).
+- **Repli** : sans `Worker` (tests, SSR, hôte qui l'interdit), ou si le worker ne se charge pas, le calcul se fait dans le fil courant avec la même API et les mêmes résultats (`engine.mode` vaut `'worker'` ou `'in-thread'`). `createEngineClient({ inThread: true })` force ce mode. Le calcul en fil courant reste asynchrone, mais bloque le fil pendant son exécution.
+- L'annulation est **coopérative côté client seulement** : un calcul déjà commencé dans le worker va à son terme (son résultat est jeté), le suivant attend la fin du précédent.
+
+### Fournir son propre worker
+
+Le worker par défaut est `engine.worker.js`, cherché à côté du module du client (`new URL('./worker/engine.worker.js', import.meta.url)`) : le build le copie à côté de `dist/esm/`, `dist/components/` et `dist/pixelclean/`, et le publie aussi sous `pixelclean/worker`. Un hôte qui ne peut pas s'en contenter (bundler qui ne réécrit pas l'URL, Tauri, CSP) donne le sien :
+
+```ts
+import workerUrl from 'pixelclean/worker?url'; // Vite : URL du worker empaqueté
+
+createEngineClient({ workerUrl });
+// ou, avec une fabrique (worker de l'hôte, Blob…) : tout objet qui a postMessage, terminate, onmessage et onerror
+createEngineClient({ createWorker: () => new Worker(new URL('./my-worker.ts', import.meta.url), { type: 'module' }) });
+```
+
+Un worker maison reprend `src/worker/engine.worker.ts` : il reçoit `{ id, type: 'detect' | 'process', source, options, context }` et répond `runRequest(request)` (voir `src/worker/run.ts`). Sous une CSP stricte, autorisez `worker-src` pour l'origine du script.
 
 ## Thème
 
@@ -184,6 +238,6 @@ npm start          # build de développement, page src/index.html sur http://loc
 | `npm run test:browser` | Tests navigateur du build de production (Playwright/Chromium) : lancer `npm run build` avant     |
 | `npm pack`             | Archive `pixelclean-<version>.tgz` (reconstruit le build de production)                          |
 
-`npm run test:browser` vérifie, dans Chromium, que `<pc-editor>` et ses `ds-*` s'hydratent sans erreur ni requête en échec, avec le chargeur paresseux (`www/`) et avec les éléments autonomes regroupés par **Vite** dans un hôte qui définit lui-même certains `ds-*` ; que le thème reste dans l'éditeur (rien sur `html`, `body`, `:root`) et cède aux surcharges de l'hôte ; et qu'un `ds-field` est lisible sur le thème sombre (contrastes WCAG). `test/browser/viewport.test.mjs` pilote `<pc-viewport>` dans le build (modes, zoom sur le curseur, molette et pincement, déplacement, séparateur, grille, pipette, clavier, nettoyage à la déconnexion). `test/browser/palette.test.mjs` pilote `<pc-palette>` (source, palette de l'hôte et fichier importé, nombre de couleurs, modifications, fusion, ajout, mise en évidence dans la vue, pipette, clavier). Chromium s'installe avec `npx playwright install chromium`.
+`npm run test:browser` vérifie, dans Chromium, que `<pc-editor>` et ses `ds-*` s'hydratent sans erreur ni requête en échec, avec le chargeur paresseux (`www/`) et avec les éléments autonomes regroupés par **Vite** dans un hôte qui définit lui-même certains `ds-*` ; que le thème reste dans l'éditeur (rien sur `html`, `body`, `:root`) et cède aux surcharges de l'hôte ; et qu'un `ds-field` est lisible sur le thème sombre (contrastes WCAG). `test/browser/worker.test.mjs` vérifie qu'un vrai worker renvoie un résultat, depuis le build servi tel quel et depuis un hôte Vite (worker par défaut et `pixelclean/worker?url`). `test/browser/viewport.test.mjs` pilote `<pc-viewport>` dans le build (modes, zoom sur le curseur, molette et pincement, déplacement, séparateur, grille, pipette, clavier, nettoyage à la déconnexion). `test/browser/palette.test.mjs` pilote `<pc-palette>` (source, palette de l'hôte et fichier importé, nombre de couleurs, modifications, fusion, ajout, mise en évidence dans la vue, pipette, clavier). Chromium s'installe avec `npx playwright install chromium`.
 
 La CI (`.github/workflows/ci.yml`) lance typecheck, lint, format, tests unitaires, build, vérification des fichiers générés, tests navigateur et `npm pack --dry-run`.

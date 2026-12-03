@@ -95,6 +95,9 @@ export function formatPercent(count: number, total: number): string {
 
 const extract = (o: EngineOptions): PaletteSettings => ({ maxColors: o.maxColors, palette: o.palette });
 
+/** The palette settings of the engine options. */
+export const paletteSettingsOf = (options: EngineOptions): PaletteSettings => extract(options);
+
 /** Settings from the options of the engine (normalised). The host palette, when given, is the source. */
 export function createPaletteSettings(hostPalette?: readonly HostPaletteInput[] | null): PaletteSettings {
   const hostColors = hostColorsFromInput(hostPalette);

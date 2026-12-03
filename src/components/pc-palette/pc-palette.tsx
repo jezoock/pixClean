@@ -214,8 +214,9 @@ export class PcPalette {
     if (!tooltip) return;
     const swatch = (event.currentTarget as Element).getBoundingClientRect();
     const panel = this.host.getBoundingClientRect();
-    // Half the width of the bubble (--ds-tooltip-width, 12rem).
-    const half = 6 * parseFloat(getComputedStyle(this.host).fontSize || '16');
+    // Half the width of the bubble (--ds-tooltip-width, set by the theme on the tooltip).
+    const width = parseFloat(getComputedStyle(tooltip).getPropertyValue('--ds-tooltip-width')) || 12;
+    const half = (width / 2) * parseFloat(getComputedStyle(this.host).fontSize || '16');
     const center = swatch.left + swatch.width / 2;
     const position = center - panel.left < half ? 'top-left' : panel.right - center < half ? 'top-right' : 'top';
     if (tooltip.position !== position) tooltip.position = position as typeof tooltip.position;
