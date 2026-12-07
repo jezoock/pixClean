@@ -118,9 +118,18 @@ export interface PaletteOptions {
   legacyOverrides: PaletteOverride[];
 }
 
+/**
+ * Optional clean-up of the quantised index grid, after despeckle. One flag per rule (all off by default), so later
+ * rules can be added without a new options version.
+ */
+export interface CleanupOptions {
+  /** Pixel-perfect 1-px lines: remove doubled L corners and straighten single-cell bumps (see `cleanup.ts`). */
+  pixelPerfect: boolean;
+}
+
 /** Fully-resolved, JSON-serialisable engine options. Produce one with `normalizeOptions()`. */
 export interface EngineOptions {
-  version: 3;
+  version: 4;
   /** Source pixels per logical pixel (>= 1, may be fractional). */
   pixelSize: number;
   /** Grid phase in source pixels (>= 0). */
@@ -132,6 +141,8 @@ export interface EngineOptions {
   /** Alpha (0..255) at or above which a source pixel counts as opaque. */
   alphaThreshold: number;
   despeckle: boolean;
+  /** Clean-up rules run on the index grid after despeckle. */
+  cleanup: CleanupOptions;
   background: BackgroundOptions;
   /** Colour distance (and, for `oklab`, the space in which K-means averages centroids). */
   metric: ColorMetricName;
@@ -154,9 +165,10 @@ export interface PaletteOptionsInput {
 
 export type BackgroundOptionsInput = Partial<Omit<BackgroundOptions, 'point'>> & { point?: BackgroundPoint | null };
 
-/** What callers may pass in: everything optional, untrusted values tolerated, v1 and v2 options accepted. */
-export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette' | 'background'>> & {
+/** What callers may pass in: everything optional, untrusted values tolerated, v1 to v3 options accepted. */
+export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette' | 'background' | 'cleanup'>> & {
   version?: number;
+  cleanup?: Partial<CleanupOptions>;
   background?: BackgroundOptionsInput;
   palette?: PaletteOptionsInput;
   /** v1 only (`version` 1 or absent): migrated to `palette.legacyOverrides`. */

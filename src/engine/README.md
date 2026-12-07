@@ -21,24 +21,26 @@ result.unmatchedEdits; // ids of edits that found no entry in this run
 result.background; // { mask, count, colors }: cells removed as background (see Background removal)
 ```
 
+Pipeline order: sampling -> background removal -> quantisation (palette) -> despeckle -> cleanup (pixel-perfect lines) -> palette ordering.
+
 ## API
 
-| Export                                                                               | Purpose                                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `processPixelArt(source, options?, context?)`                                        | Full pipeline: sample, resolve the palette, (despeckle), order palette. Options are normalised internally.                                                                                          |
-| `autoDetectGrid(source)`                                                             | Estimates `{ pixelSize, offsetX, offsetY }`. _Known to be unreliable; being reworked in E-2._                                                                                                       |
-| `normalizeOptions(input?)`                                                           | Fills defaults, clamps every value, migrates v1 options. Never throws. Idempotent.                                                                                                                  |
-| `setPaletteColor`, `lockPaletteColor`, `deletePaletteColor`                          | Palette edit helpers: `(options, entry, ...)` -> new normalised options (see [Palette](#palette)).                                                                                                  |
-| `mergePaletteColors`, `addPaletteColor`, `resetPaletteColor`                         | More edit helpers. `addPaletteColor` returns `{ options, id }`.                                                                                                                                     |
-| `anchorLegacyOverrides(options, result)`                                             | Turns v1 rank-based overrides into stable edits.                                                                                                                                                    |
-| `DEFAULT_OPTIONS`, `DEFAULT_PALETTE_OPTIONS`, `DEFAULT_BACKGROUND_OPTIONS`, `LIMITS` | Defaults (frozen) and accepted ranges.                                                                                                                                                              |
-| `OPTIONS_VERSION`                                                                    | Current options version (`3`).                                                                                                                                                                      |
-| `REDMEAN_METRIC`, `OKLAB_METRIC`, `DEFAULT_METRIC`, `getMetric`, `ColorMetric`       | The colour distances (see [Colour distance](#colour-distance)).                                                                                                                                     |
-| `rgbToOklab`, `oklabToRgb`                                                           | sRGB <-> OKLab conversion (8-bit in/out, clamped).                                                                                                                                                  |
-| `rgbToHex`, `hexToRgb`, `SAMPLING_MODES`, `PALETTE_SOURCES`                          | Colour helpers and enumerations.                                                                                                                                                                    |
-| Types                                                                                | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `PaletteOptions`, `BackgroundOptions`, `BackgroundResult`, `PaletteEdit`, `HostColor`, `PaletteEntry`, `ProcessResult`, `ProcessContext`, ... |
+| Export                                                                                                          | Purpose                                                                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `processPixelArt(source, options?, context?)`                                                                   | Full pipeline: sample, resolve the palette, (despeckle), (cleanup), order palette. Options are normalised internally.                                                                                                 |
+| `autoDetectGrid(source)`                                                                                        | Estimates `{ pixelSize, offsetX, offsetY }`. _Known to be unreliable; being reworked in E-2._                                                                                                                         |
+| `normalizeOptions(input?)`                                                                                      | Fills defaults, clamps every value, migrates v1 options. Never throws. Idempotent.                                                                                                                                    |
+| `setPaletteColor`, `lockPaletteColor`, `deletePaletteColor`                                                     | Palette edit helpers: `(options, entry, ...)` -> new normalised options (see [Palette](#palette)).                                                                                                                    |
+| `mergePaletteColors`, `addPaletteColor`, `resetPaletteColor`                                                    | More edit helpers. `addPaletteColor` returns `{ options, id }`.                                                                                                                                                       |
+| `anchorLegacyOverrides(options, result)`                                                                        | Turns v1 rank-based overrides into stable edits.                                                                                                                                                                      |
+| `DEFAULT_OPTIONS`, `DEFAULT_PALETTE_OPTIONS`, `DEFAULT_BACKGROUND_OPTIONS`, `DEFAULT_CLEANUP_OPTIONS`, `LIMITS` | Defaults (frozen) and accepted ranges.                                                                                                                                                                                |
+| `OPTIONS_VERSION`                                                                                               | Current options version (`4`).                                                                                                                                                                                        |
+| `REDMEAN_METRIC`, `OKLAB_METRIC`, `DEFAULT_METRIC`, `getMetric`, `ColorMetric`                                  | The colour distances (see [Colour distance](#colour-distance)).                                                                                                                                                       |
+| `rgbToOklab`, `oklabToRgb`                                                                                      | sRGB <-> OKLab conversion (8-bit in/out, clamped).                                                                                                                                                                    |
+| `rgbToHex`, `hexToRgb`, `SAMPLING_MODES`, `PALETTE_SOURCES`                                                     | Colour helpers and enumerations.                                                                                                                                                                                      |
+| Types                                                                                                           | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `PaletteOptions`, `BackgroundOptions`, `BackgroundResult`, `CleanupOptions`, `PaletteEdit`, `HostColor`, `PaletteEntry`, `ProcessResult`, `ProcessContext`, ... |
 
-Internal modules (`sampling`, `background`, `quantize`, `palette`, `palette-edits`, `color-metric`, `despeckle`, `grid-detect`, `color`, `options`, `pipeline`) are not part of the public API; import from `index.ts` only.
+Internal modules (`sampling`, `background`, `quantize`, `palette`, `palette-edits`, `color-metric`, `despeckle`, `cleanup`, `grid-detect`, `color`, `options`, `pipeline`) are not part of the public API; import from `index.ts` only.
 
 ## Input / output contract
 
@@ -48,17 +50,18 @@ Internal modules (`sampling`, `background`, `quantize`, `palette`, `palette-edit
 
 ## Options
 
-`EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 3`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
+`EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 4`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
 
 | Option                     | Default     | Range / values                                                                          |
 | -------------------------- | ----------- | --------------------------------------------------------------------------------------- |
-| `version`                  | `3`         | always `3`                                                                              |
+| `version`                  | `4`         | always `4`                                                                              |
 | `pixelSize`                | `1`         | 1 to 4096, fractions allowed                                                            |
 | `offsetX`/`offsetY`        | `0`         | 0 to 65536 (source pixels)                                                              |
 | `samplingMode`             | `'mode'`    | `'mode'`, `'center'`, `'median'`, `'average'`                                           |
 | `maxColors`                | `16`        | integer 1 to 256: palette budget, fixed colours (locked, added) count first             |
 | `alphaThreshold`           | `128`       | integer 0 to 255                                                                        |
 | `despeckle`                | `false`     | boolean                                                                                 |
+| `cleanup.pixelPerfect`     | `false`     | boolean: pixel-perfect 1-px lines (see [Pixel-perfect cleanup](#pixel-perfect-cleanup)) |
 | `metric`                   | `'redmean'` | `'redmean'`, `'oklab'`: colour distance, see [Colour distance](#colour-distance)        |
 | `background.mode`          | `'off'`     | `'off'`, `'auto'`, `'color'`, `'point'` (see [Background removal](#background-removal)) |
 | `background.colors`        | `[]`        | `[r, g, b][]`, max 8, no duplicates (`color` mode)                                      |
@@ -74,6 +77,8 @@ Internal modules (`sampling`, `background`, `quantize`, `palette`, `palette-edit
 `processPixelArt` accepts a partial, even untrusted object (e.g. parsed JSON) and calls `normalizeOptions` itself: unknown, mistyped or non-finite values fall back to the default, out-of-range numbers are clamped.
 
 ### Migration
+
+**v3 to v4**: v4 adds the `cleanup` group. v3 options (no `cleanup`) normalise to `pixelPerfect: false`, which behaves exactly like v3. Later rules go in the same group as new flags (off by default), so they need no new version.
 
 **v2 to v3**: v3 adds the `background` group. v2 options (no `background`) normalise to `mode: 'off'`, which behaves exactly like v2.
 
@@ -105,6 +110,31 @@ const result = processPixelArt(source, { pixelSize: 8, maxColors: 12, background
 result.background.count; // cells made transparent
 result.palette; // never contains the background
 ```
+
+## Pixel-perfect cleanup
+
+`cleanup.pixelPerfect: true` runs `cleanup.ts` on the quantised index grid, after despeckle and before the palette is counted and ordered (so `count`s and the image match the cleaned grid). It fixes 1-px lines only, and is deliberately conservative: when in doubt, a cell is left alone.
+
+Definitions, per colour `c` (transparent cells are never a line; out-of-bounds cells match nothing):
+
+- **thin cell**: a cell of colour `c` that belongs to no 2x2 block of `c`. Every cell of a fill or of a line 2 px thick or more is in such a block, so it is never touched.
+
+**L rule** (doubled corners, the classic pixel-perfect rule). A cell `p` of colour `c` is removed when all of these hold:
+
+1. it has exactly two orthogonal neighbours of colour `c`, one horizontal (`H`) and one vertical (`V`): an L of three cells;
+2. the diagonal between `H` and `V` is not `c` (else it is a 2x2 block), nor is the opposite diagonal (it would only be connected through `p`);
+3. `H` and `V` are thin;
+4. it is a stair step, not a right angle: at least one arm (`H` or `V`) is a single cell (the line does not go on straight past it) and the line turns there (that arm has another neighbour of colour `c`). So rectangle corners, steps between two straight runs, a 1-cell serif at the end of a line and a standalone 3-cell L all stay.
+
+`H` and `V` are diagonal neighbours, so the line stays 8-connected.
+
+**Bump rule** (orphan stair steps / jaggies). A cell `p` sticking out of a straight 1-px line by one cell (`.X.` over `X.X`) moves back into it when: its only neighbours of colour `c` are the two line cells next to the gap; the line goes on straight for at least two cells on each side of the gap and those cells are thin; the gap is not `c` and filling it does not thicken the line (the three cells beyond the gap are not `c`). The gap takes colour `c`. A bump 2 cells wide, or on a line of 1-cell arms (a chevron), is a shape and stays.
+
+**Replacement colour**: a removed or moved cell takes the weighted majority of its 8-neighbours that are not `c` (orthogonal 2, diagonal 1; the gap being filled does not vote). Transparent (-1) votes like a colour, so a corner sticking out into the transparent area becomes transparent. Ties go to the first candidate in N, E, S, W, NE, SE, SW, NW order.
+
+**Order and fixed point**: a pass scans the grid in raster order applying the L rule in place (so of two adjacent corners of the same step, only the first is removed), then the bump rule the same way. Passes repeat until one changes nothing (at most `PIXEL_PERFECT_MAX_PASSES` = 16), so the output is a fixed point: cleaning it again changes nothing. The scan order is fixed, so the result is deterministic, though not rotation-symmetric (a staircase may keep its first or its last end cell depending on orientation).
+
+Isolated cells (e.g. an eye highlight) have no neighbour of their colour and are never touched; despeckle is the option for those.
 
 ## Palette
 
