@@ -3,11 +3,11 @@ import { DEFAULT_OPTIONS, LIMITS, OPTIONS_VERSION, normalizeOptions } from './op
 import type { EngineOptionsInput } from './types';
 
 describe('normalizeOptions', () => {
-  it('fills every default and stamps version 3', () => {
+  it('fills every default and stamps version 4', () => {
     const o = normalizeOptions();
     expect(o).toEqual(DEFAULT_OPTIONS);
-    expect(o.version).toBe(3);
-    expect(OPTIONS_VERSION).toBe(3);
+    expect(o.version).toBe(4);
+    expect(OPTIONS_VERSION).toBe(4);
     expect(normalizeOptions({})).toEqual(o);
     expect(normalizeOptions(null)).toEqual(o);
   });
@@ -41,7 +41,7 @@ describe('normalizeOptions', () => {
         legacyOverrides: [{ index: 1, rgb: [1, 2, 3] }],
       },
     };
-    expect(normalizeOptions({ version: 3, ...input })).toEqual({ version: 3, ...input });
+    expect(normalizeOptions({ version: 4, ...input })).toEqual({ version: 4, ...input, output: { mode: 'grid', scale: 1 } });
   });
 
   it('clamps numeric values to their supported range', () => {
@@ -78,9 +78,9 @@ describe('normalizeOptions', () => {
     expect(normalizeOptions(garbage)).toEqual(DEFAULT_OPTIONS);
   });
 
-  it('ignores any incoming version and always emits 3', () => {
-    expect(normalizeOptions({ version: 99 }).version).toBe(3);
-    expect(normalizeOptions({ version: 1 }).version).toBe(3);
+  it('ignores any incoming version and always emits 4', () => {
+    expect(normalizeOptions({ version: 99 }).version).toBe(4);
+    expect(normalizeOptions({ version: 1 }).version).toBe(4);
   });
 
   it('is idempotent', () => {
@@ -116,7 +116,7 @@ describe('v1 -> v2 migration (paletteOverrides)', () => {
   it('moves v1 rank-based overrides to palette.legacyOverrides and drops the v1 field', () => {
     const v1 = { version: 1, maxColors: 8, paletteOverrides: [{ index: 0, rgb: [1, 2, 3] as [number, number, number] }] };
     const o = normalizeOptions(v1);
-    expect(o.version).toBe(3);
+    expect(o.version).toBe(4);
     expect(o.maxColors).toBe(8);
     expect(o.palette.legacyOverrides).toEqual([{ index: 0, rgb: [1, 2, 3] }]);
     expect(o.palette.edits).toEqual([]);
@@ -128,7 +128,7 @@ describe('v1 -> v2 migration (paletteOverrides)', () => {
     const overrides = [{ index: 2, rgb: [9, 9, 9] as [number, number, number] }];
     expect(normalizeOptions({ paletteOverrides: overrides }).palette.legacyOverrides).toEqual(overrides);
     expect(normalizeOptions({ version: 2, paletteOverrides: overrides }).palette.legacyOverrides).toEqual([]);
-    expect(normalizeOptions({ version: 3, paletteOverrides: overrides }).palette.legacyOverrides).toEqual([]);
+    expect(normalizeOptions({ version: 4, paletteOverrides: overrides }).palette.legacyOverrides).toEqual([]);
   });
 
   it('keeps the last override per index (like repeated Map.set) and sorts by index', () => {
@@ -240,7 +240,7 @@ describe('serialisation', () => {
 describe('background options (v2 -> v3 migration)', () => {
   it('adds a default `off` group to v1 and v2 options, keeping the rest', () => {
     const v2 = normalizeOptions({ version: 2, maxColors: 9, palette: { source: 'seeded' } });
-    expect(v2.version).toBe(3);
+    expect(v2.version).toBe(4);
     expect(v2.maxColors).toBe(9);
     expect(v2.palette.source).toBe('seeded');
     expect(v2.background).toEqual({ mode: 'off', colors: [], point: null, tolerance: 16, connectedOnly: true });
@@ -301,7 +301,7 @@ describe('background options (v2 -> v3 migration)', () => {
 describe('metric option', () => {
   it('defaults to redmean (unchanged behaviour)', () => {
     expect(normalizeOptions().metric).toBe('redmean');
-    expect(OPTIONS_VERSION).toBe(3);
+    expect(OPTIONS_VERSION).toBe(4);
   });
 
   it('accepts redmean and oklab, falls back to the default for anything else', () => {
