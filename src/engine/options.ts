@@ -14,11 +14,14 @@ import {
   type PaletteOptions,
   type PaletteOverride,
   type PaletteSource,
+  type OutputMode,
+  type OutputOptions,
+  OUTPUT_MODES,
   type Rgb,
   type SamplingMode,
 } from './types';
 
-export const OPTIONS_VERSION = 3;
+export const OPTIONS_VERSION = 4;
 
 export const DEFAULT_PALETTE_OPTIONS: Readonly<PaletteOptions> = Object.freeze({
   source: 'auto',
@@ -36,6 +39,11 @@ export const DEFAULT_BACKGROUND_OPTIONS: Readonly<BackgroundOptions> = Object.fr
   connectedOnly: true,
 });
 
+export const DEFAULT_OUTPUT_OPTIONS: Readonly<OutputOptions> = Object.freeze({
+  mode: 'grid',
+  scale: 1,
+});
+
 export const DEFAULT_OPTIONS: Readonly<EngineOptions> = Object.freeze({
   version: OPTIONS_VERSION,
   pixelSize: 1,
@@ -48,6 +56,7 @@ export const DEFAULT_OPTIONS: Readonly<EngineOptions> = Object.freeze({
   background: DEFAULT_BACKGROUND_OPTIONS as BackgroundOptions,
   metric: 'redmean',
   palette: DEFAULT_PALETTE_OPTIONS as PaletteOptions,
+  output: DEFAULT_OUTPUT_OPTIONS as OutputOptions,
 });
 
 export const LIMITS = Object.freeze({
@@ -64,6 +73,10 @@ export const LIMITS = Object.freeze({
   edits: 512,
   /** Length of an id (host colour or edit). */
   idLength: 64,
+  /** `scale` output: rendered pixels per cell side. */
+  outputScale: { min: 1, max: 64 },
+  /** `scale` output: the scale is lowered so that neither side of the rendered image exceeds this many pixels. */
+  outputSide: 16384,
 });
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -164,6 +177,16 @@ function normalizeBackgroundPoint(value: unknown): BackgroundPoint | null {
   return { x: Math.floor(clampNumber(x, 0, LIMITS.offset.max, 0)), y: Math.floor(clampNumber(y, 0, LIMITS.offset.max, 0)) };
 }
 
+function normalizeOutput(input: EngineOptionsInput): OutputOptions {
+  const raw: unknown = input.output;
+  const o = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const d = DEFAULT_OUTPUT_OPTIONS;
+  return {
+    mode: OUTPUT_MODES.includes(o.mode as OutputMode) ? (o.mode as OutputMode) : d.mode,
+    scale: clampInt(o.scale, LIMITS.outputScale.min, LIMITS.outputScale.max, d.scale),
+  };
+}
+
 function normalizeBackground(input: EngineOptionsInput): BackgroundOptions {
   const raw: unknown = input.background;
   const b = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
@@ -198,6 +221,7 @@ function normalizePalette(input: EngineOptionsInput): PaletteOptions {
  * survives `JSON.parse(JSON.stringify(x))` unchanged, and `normalizeOptions(normalizeOptions(x))`
  * deep-equals `normalizeOptions(x)`.
  *
+ * v3 -> v4: the `output` group is added (mode `grid`, i.e. the v3 behaviour: one pixel per cell).
  * v2 -> v3: the `background` group is added (mode `off`, i.e. the v2 behaviour).
  * v1 -> v2: `paletteOverrides` (rank-based) becomes `palette.legacyOverrides`, which renders exactly as v1 did;
  * `anchorLegacyOverrides()` turns them into stable edits once a result is available.
@@ -219,5 +243,6 @@ export function normalizeOptions(input: EngineOptionsInput | null | undefined = 
     background: normalizeBackground(src),
     metric: COLOR_METRIC_NAMES.includes(src.metric as ColorMetricName) ? (src.metric as ColorMetricName) : d.metric,
     palette: normalizePalette(src),
+    output: normalizeOutput(src),
   };
 }
