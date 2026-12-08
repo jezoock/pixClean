@@ -6,6 +6,10 @@ The notes of a version are the body of its GitHub release: the release workflow 
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-08
+
+Full rewrite of PixelClean as a reusable library: a pure engine and Stencil web components built on dot-stash, made to run as a filter inside a host pixel-art editor (web or Tauri 2) or as a standalone app.
+
 ### Added
 
 - **Engine** (`pixelclean/engine`, DOM-free): the pixel art pipeline in modules: grid detection (`autoDetectGrid`), anti-mixel sampling, palette quantization, background removal to transparency, OKLab and redmean colour metrics, output size modes, palette formats and a PNG encoder.
@@ -13,8 +17,16 @@ The notes of a version are the body of its GitHub release: the release workflow 
 - **Worker** (`pixelclean/worker`): `createEngineClient()` runs the engine in a Web Worker, with a promise API, last-request-wins cancellation per request type, `processDebounced`, transferred result buffers and an in-thread fallback (`engine.mode`).
 - **Components**: `<pc-editor>` (light DOM, no shadow root) with `<pc-viewport>` (split view, zoom on the cursor, pan, grid overlay, eyedropper), `<pc-grid-settings>`, `<pc-export-settings>` (with import) and `<pc-palette>` (palette inspector).
 - **Theme** (`pixelclean/themes/pixelclean`): the dark PixelClean theme, built on the dot-stash SCSS engine.
+- **Pixel-perfect cleanup** (`cleanup.pixelPerfect`): removes doubled corners and stray steps from 1-px outlines.
+- **Editor**: undo and redo, built-in and user presets, settings persisted in `localStorage` (or a host-provided storage), and controls for background removal, colour metric, output size and pixel-perfect cleanup.
+- **Plugin API** of `<pc-editor>`: `standalone` and `plugin` modes, `image`, `hostPalette` and `options` props, `pcChange`, `pcResult`, `pcApply`, `pcCancel` and `pcError` events, `setImage()`, `getResult()`, `apply()` and `reset()` methods; the engine runs through the worker client. A standalone demo and a demo host page; integration guide in `docs/integration.md` (Tauri notes included).
 - **Distribution**: a Stencil library (lazy loader, one standalone module per component, Stencil collection) with dot-stash as a peer dependency. The package is published as an archive built by `npm pack` and attached to a GitHub release; `npm run check:package` checks its contents.
 
 ### Changed
 
 - The engine is a pure module set, separated from the DOM and canvas adapters.
+- Versioned, JSON-serialisable options with migrations from earlier versions (`normalizeOptions`).
+
+### Removed
+
+- The former single-page Vite application (versions 1.0.x), replaced by the components and the demo pages.
