@@ -147,7 +147,7 @@ En mode autonome, l'import passe par le bouton « Importer », le collage (`past
 
 ### Fond, distance des couleurs et taille de sortie
 
-Le panneau « Grille & anti-mixels » expose aussi : la **distance des couleurs** (`metric` : redmean ou OKLab) et la **suppression du fond** (`background` : mode, tolérance, fond relié aux bords ou toutes les cellules correspondantes, liste de couleurs en hexadécimal, ou point choisi avec la **pipette** : le bouton affiche la vue « Source » jusqu'au clic sur l'image, Échap annule). Le panneau « Export » expose la **taille de l'image rendue** (`output` : une cellule par pixel, agrandi par blocs, taille de la source). La vue reste à la résolution des cellules quelle que soit la taille de sortie.
+Le panneau « Grille & anti-mixels » expose aussi le nettoyage **pixel-perfect** (`cleanup.pixelPerfect`, dans les préréglages) et : la **distance des couleurs** (`metric` : redmean ou OKLab) et la **suppression du fond** (`background` : mode, tolérance, fond relié aux bords ou toutes les cellules correspondantes, liste de couleurs en hexadécimal, ou point choisi avec la **pipette** : le bouton affiche la vue « Source » jusqu'au clic sur l'image, Échap annule). Le panneau « Export » expose la **taille de l'image rendue** (`output` : une cellule par pixel, agrandi par blocs, taille de la source). La vue reste à la résolution des cellules quelle que soit la taille de sortie.
 
 ## Historique, préréglages et persistance
 

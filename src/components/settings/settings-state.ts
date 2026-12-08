@@ -1,5 +1,5 @@
 import { normalizeOptions } from '../../engine';
-import type { BackgroundMode, BackgroundOptions, ColorMetricName, EngineOptions, GridDetection, OutputMode, OutputOptions, Rgb, SamplingMode } from '../../engine';
+import type { BackgroundMode, BackgroundOptions, CleanupOptions, ColorMetricName, EngineOptions, GridDetection, OutputMode, OutputOptions, Rgb, SamplingMode } from '../../engine';
 import { parseHexColor, toHex } from '../pc-palette/palette-model';
 
 /**
@@ -9,6 +9,7 @@ import { parseHexColor, toHex } from '../pc-palette/palette-model';
 export type GridPatch = Partial<Pick<EngineOptions, 'pixelSize' | 'offsetX' | 'offsetY' | 'samplingMode' | 'alphaThreshold' | 'despeckle' | 'metric'>> & {
   background?: Partial<BackgroundOptions>;
   output?: Partial<OutputOptions>;
+  cleanup?: Partial<CleanupOptions>;
 };
 
 const GRID_KEYS = ['pixelSize', 'offsetX', 'offsetY', 'samplingMode', 'alphaThreshold', 'despeckle', 'metric'] as const;
@@ -22,9 +23,10 @@ export function pickGridPatch(patch: object): GridPatch {
     const value = (patch as Record<string, unknown>)[key];
     if (value !== undefined) out[key] = value;
   }
-  const { background, output } = patch as { background?: unknown; output?: unknown };
+  const { background, output, cleanup } = patch as { background?: unknown; output?: unknown; cleanup?: unknown };
   if (isRecord(background)) out.background = background;
   if (isRecord(output)) out.output = output;
+  if (isRecord(cleanup)) out.cleanup = cleanup;
   return out as GridPatch;
 }
 
@@ -33,12 +35,13 @@ export function pickGridPatch(patch: object): GridPatch {
  * options (edits, host colours…) are carried over untouched, so changing the grid never wipes the user's palette edits.
  */
 export function applyGridPatch(options: EngineOptions, patch: object): EngineOptions {
-  const { background, output, ...rest } = pickGridPatch(patch);
+  const { background, output, cleanup, ...rest } = pickGridPatch(patch);
   return normalizeOptions({
     ...options,
     ...rest,
     background: { ...options.background, ...background },
     output: { ...options.output, ...output },
+    cleanup: { ...options.cleanup, ...cleanup },
   });
 }
 

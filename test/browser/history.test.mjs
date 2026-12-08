@@ -220,5 +220,12 @@ describe('history, presets, persistence', () => {
     assert.equal((await page.locator('pc-viewport canvas').count()) > 0, true);
   });
 
+  it('toggles pixel-perfect cleanup, and undoes it', async () => {
+    await page.getByText('Lignes d’un pixel nettes').click();
+    assert.equal((await last()).cleanup.pixelPerfect, true);
+    await page.keyboard.press('Control+z');
+    await eventually(last, options => options.cleanup.pixelPerfect === false, 'the undo is applied');
+  });
+
   it('has no console error', () => assert.deepEqual(errors, []));
 });

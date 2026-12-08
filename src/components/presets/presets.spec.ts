@@ -70,6 +70,19 @@ describe('presetOf / applyPreset', () => {
   });
 });
 
+describe('cleanup in presets', () => {
+  it('saves and applies pixelPerfect, and older presets default to off', () => {
+    const on = normalizeOptions({ cleanup: { pixelPerfect: true } });
+    const p = presetOf(on);
+    expect(p.cleanup.pixelPerfect).toBe(true);
+    expect(applyPreset(normalizeOptions(), p).cleanup.pixelPerfect).toBe(true);
+    expect(matchesPreset(normalizeOptions(), p)).toBe(false);
+    const old: Partial<typeof p> = { ...p };
+    delete old.cleanup;
+    expect(presetOf({ ...old, version: 4 }).cleanup.pixelPerfect).toBe(false);
+  });
+});
+
 describe('user presets', () => {
   it('adds, renames and deletes', () => {
     let list = [] as ReturnType<typeof normalizePresets>;

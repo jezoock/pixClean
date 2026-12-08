@@ -130,3 +130,12 @@ describe('background colour list', () => {
     expect(formatColorList(parseColorList('#FF0000 #0f0') ?? [])).toBe('#FF0000, #00FF00');
   });
 });
+
+describe('cleanup patch', () => {
+  it('sets pixelPerfect and keeps the rest', () => {
+    const next = applyGridPatch(normalizeOptions({ maxColors: 5 }), { cleanup: { pixelPerfect: true } });
+    expect(next.cleanup.pixelPerfect).toBe(true);
+    expect(next.maxColors).toBe(5);
+    expect(applyGridPatch(next, { cleanup: { pixelPerfect: 'x' as never } }).cleanup.pixelPerfect).toBe(false);
+  });
+});
