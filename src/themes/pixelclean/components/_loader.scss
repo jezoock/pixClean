@@ -1,0 +1,53 @@
+@use '../tokens' as *;
+
+// ds-loader: the spinner the editor shows while the engine computes, in the primary color (the `default` skin of dot-stash,
+// adapted to the dark tokens). spin() keeps it turning with less motion, more slowly. Custom properties: see the readme of
+// ds-loader in dot-stash.
+
+$-sizes: (
+  sm: ds-token(font-size, 200),
+  md: ds-token(font-size, 400),
+);
+
+pc-editor {
+  ds-loader {
+    --ds-loader-size: #{ds-token(font-size, 400)};
+    --ds-loader-color: #{ds-color(primary, base)};
+    --ds-loader-track-color: #{ds-color(surface, addon)};
+    --ds-loader-bar-height: 0.25em;
+    --ds-loader-bar-width: 6em;
+    --ds-loader-radius: #{ds-radius(pill)};
+    --ds-loader-gap: #{ds-spacing(2)};
+  }
+
+  .ds-loader {
+    @each $name, $size in $-sizes {
+      &.--#{$name} {
+        --ds-loader-size: #{$size};
+      }
+    }
+
+    &__spinner,
+    &__track {
+      font-size: var(--ds-loader-size);
+    }
+
+    &__spinner::before {
+      color: var(--ds-loader-color);
+      @include ds-icon(spinner, block, $alt: '');
+      @include spin();
+    }
+
+    &__track {
+      height: calc(var(--ds-loader-bar-height) + 2px);
+      border: 1px solid transparent;
+      border-radius: var(--ds-loader-radius);
+      background-color: var(--ds-loader-track-color);
+    }
+
+    &__bar {
+      border-radius: var(--ds-loader-radius);
+      background-color: var(--ds-loader-color);
+    }
+  }
+}
