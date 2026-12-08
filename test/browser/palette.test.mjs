@@ -74,12 +74,21 @@ async function openEditor({ hostPalette, viewport = { width: 1280, height: 900 }
   await page.waitForSelector('pc-palette.hydrated');
   if (hostPalette) await page.evaluate(palette => (document.querySelector('pc-editor').hostPalette = palette), hostPalette);
   await page.getByRole('button', { name: 'Sprite de test' }).click();
+  // The engine runs in a worker: wait for the result.
+  await page.evaluate(() => document.querySelector('pc-editor').getResult());
   await page.waitForSelector('pc-palette .pc-palette__swatch');
   return { page, context, errors };
 }
 
-/** Waits for Stencil to render what the last interaction changed (it renders on the next animation frame). */
-const settle = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+/**
+ * Waits for the engine (it runs in a worker: `getResult()` resolves once the pending work is done), then for Stencil to
+ * render what the last interaction changed (it renders on the next animation frame).
+ */
+const settle = page =>
+  page.evaluate(async () => {
+    await document.querySelector('pc-editor').getResult();
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
 const swatches = page => page.locator('pc-palette .pc-palette__swatch');
 /** The accessible names of the swatches, in order (`#RRGGBB[, state…]`). */
 const names = async page => {
@@ -285,6 +294,7 @@ describe('<pc-palette> in the editor', () => {
     await select(page, 4);
     await trigger(page, 'Supprimer').click();
     await focusIn(page, '.pc-palette__swatch');
+    await settle(page);
     assert.equal(await swatches(page).count(), 15);
     const retired = page.locator('pc-palette .pc-palette__retired-item');
     assert.equal(await retired.count(), 1);
@@ -329,6 +339,7 @@ describe('<pc-palette> in the editor', () => {
     const range = page.locator('pc-palette ds-range input');
     await trigger(page, 'Ajouter une couleur').click();
     await focusIn(page, '.pc-palette__hex');
+    await settle(page);
     assert.equal(await swatches(page).count(), 17);
     // The budget went up by one.
     assert.equal(await range.inputValue(), '17');

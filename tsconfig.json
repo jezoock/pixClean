@@ -19,5 +19,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "test", "stencil.config.ts", "vitest.config.ts"]
+  "include": ["src", "test", "stencil.config.ts", "vitest.config.ts"],
+  // Compiled against the built package (dist/types) by test/browser/plugin.test.mjs, after the build.
+  "exclude": ["test/browser/fixtures/types-host"]
 }

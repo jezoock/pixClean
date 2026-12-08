@@ -25,17 +25,15 @@ pc-editor {
     padding: 0;
   }
 
-  // An image that could not be read, over the bottom of the view.
-  .pc-editor__error {
+  // The engine is computing: a small loader in the top right corner of the view, under the toolbar of the viewport.
+  .pc-editor__loader {
     position: absolute;
-    inset-inline: ds-spacing(3);
-    bottom: ds-spacing(8);
-    margin: 0;
-    padding: ds-spacing(2) ds-spacing(3);
-    border: 1px solid ds-color(status, error);
+    top: 3.5rem; // under the toolbar of the viewport
+    right: ds-spacing(3);
+    padding: ds-spacing(2);
     border-radius: ds-radius(md);
     background-color: ds-color(surface, raised);
-    color: ds-color(text, strong);
+    pointer-events: none;
   }
 
   pc-viewport {

@@ -27,10 +27,18 @@ export const config: Config = {
       type: 'docs-readme',
       footer: '',
     },
-    // The development page (src/index.html), served by `npm start` and used by the browser tests.
+    // The demo pages, served by `npm start` and used by the browser tests: the standalone editor (src/index.html) and a
+    // simulated host that opens it as a plugin (src/host.html, demo/host-app.js), with dot-stash for the host's own ds-modal.
     {
       type: 'www',
       serviceWorker: null,
+      copy: [
+        { src: 'host.html' },
+        { src: '../demo/host-app.js', dest: 'host-app.js' },
+        { src: '../demo/host.css', dest: 'host.css' },
+        { src: '../node_modules/dot-stash/dist/dot-stash', dest: 'dot-stash' },
+        { src: '../node_modules/dot-stash/dist/css/default.css', dest: 'dot-stash/default.css' },
+      ],
     },
   ],
   plugins: [

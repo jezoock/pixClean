@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>PixelClean — dev</title>
+    <title>PixelClean — démo autonome</title>
     <script type="module" src="/build/pixelclean.esm.js"></script>
     <script nomodule src="/build/pixelclean.js"></script>
     <style>
@@ -13,9 +13,20 @@
         height: 100%;
         margin: 0;
       }
+
+      .demo-nav {
+        height: 2rem;
+        padding: 0 1rem;
+        line-height: 2rem;
+      }
+
+      pc-editor {
+        --pc-editor-height: calc(100% - 2rem);
+      }
     </style>
   </head>
   <body>
+    <nav class="demo-nav"><a href="/host.html">Démo d’intégration (mode plugin)</a></nav>
     <pc-editor heading-level="2"></pc-editor>
   </body>
 </html>
