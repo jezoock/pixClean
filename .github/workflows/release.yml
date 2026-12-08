@@ -1,0 +1,73 @@
+name: Release
+
+# Pushing a version tag publishes the package archive (`npm pack`) as a GitHub release, as dot-stash does. The tag must be
+# `v` followed by the version of package.json, and CHANGELOG.md must have a `## [<version>]` section for it: its notes are
+# the body of the release. See "Release" in the README.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Check, pack and publish the release archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check that the tag matches the version of package.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          NAME=$(node -p "require('./package.json').name")
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error title=Tag does not match package.json::Tag $TAG is not v$VERSION, the version in package.json. Bump the version first: npm version <x.y.z> --no-git-tag-version, add its CHANGELOG.md section and merge that to main, then tag v<x.y.z> on that commit."
+            exit 1
+          fi
+          {
+            echo "VERSION=$VERSION"
+            echo "ARCHIVE=$NAME-$VERSION.tgz"
+          } >> "$GITHUB_ENV"
+
+      - name: Extract the release notes from CHANGELOG.md
+        run: |
+          awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"; then
+            echo "::error title=No changelog section::CHANGELOG.md has no '## [$VERSION]' section with notes. Add it (Keep a Changelog format) before tagging."
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Pack the archive and check its contents
+        run: npm run check:package
+
+      - name: Create the GitHub release with the archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" "$ARCHIVE" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --verify-tag

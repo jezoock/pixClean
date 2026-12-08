@@ -25,8 +25,8 @@ export default defineConfig(
     },
   },
   {
-    // Configuration files and the browser tests, run by Node.
-    files: ['*.mjs', '*.mts', '*.ts', 'test/**/*.{js,mjs,ts}'],
+    // Configuration files, the build and release scripts, and the browser tests: run by Node.
+    files: ['*.mjs', '*.mts', '*.ts', 'scripts/**/*.mjs', 'test/**/*.{js,mjs,ts}'],
     languageOptions: {
       globals: globals.node,
     },
