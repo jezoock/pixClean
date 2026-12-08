@@ -1,0 +1,31 @@
+<!doctype html>
+<html dir="ltr" lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PixelClean — démo autonome</title>
+    <script type="module" src="./main.js"></script>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+
+      .demo-nav {
+        height: 2rem;
+        padding: 0 1rem;
+        line-height: 2rem;
+        font-family: system-ui, sans-serif;
+      }
+
+      pc-editor {
+        --pc-editor-height: calc(100% - 2rem);
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="demo-nav"><a href="./host.html">Démo d’intégration (mode plugin)</a></nav>
+    <pc-editor heading-level="2"></pc-editor>
+  </body>
+</html>

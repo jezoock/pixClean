@@ -2,13 +2,15 @@
 
 Nettoyage de pixel art généré par IA (détection de grille, échantillonnage anti-mixels, réduction de palette), distribué comme **composant web réutilisable** : `<pc-editor>`, une bibliothèque **Stencil 4** construite sur les composants et le moteur SCSS de [**dot-stash**](https://github.com/jezoock/dot-stash). Elle s'intègre comme un plugin dans d'autres applications (application web d'édition pixel art, application Tauri 2).
 
-> État : `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème. La zone de vue affiche l'image dans `<pc-viewport>` (tâche U-2) : sprite de test ou image importée, nettoyée par le moteur sur la grille détectée. Les panneaux « Grille & anti-mixels » et « Export » (tâche U-3) et l'import (bouton, collage, glisser-déposer) sont en place, et la palette (`<pc-palette>`, tâche U-4) remplit le panneau « Palette ».
+> État : `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème. La zone de vue affiche l'image dans `<pc-viewport>` (tâche U-2) : sprite de test ou image importée, nettoyée par le moteur sur la grille détectée. Les panneaux « Grille & anti-mixels » et « Export » (tâche U-3) et l'import (bouton, collage, glisser-déposer) sont en place, et la palette (`<pc-palette>`, tâche U-4) remplit le panneau « Palette ». L'éditeur s'intègre comme **filtre** dans un éditeur hôte (`mode="plugin"`, tâche U-6) : l'hôte donne l'image et sa palette, et récupère le résultat (`pcApply`) ; le moteur tourne dans un Web Worker. **Guide d'intégration : [docs/integration.md](docs/integration.md).**
 
 ## Architecture
 
 ```text
 src/
-  components/pc-editor/   <pc-editor> : pc-editor.tsx, sa feuille de structure (pc-editor.scss) et son readme (généré)
+  components/pc-editor/   <pc-editor> : pc-editor.tsx, sa feuille de structure (pc-editor.scss) et son readme (généré) ;
+                          les types de son API publique (editor-api.ts), la lecture des images de l'hôte (image-input.ts)
+                          et ses options de départ (editor-state.ts, testé par Vitest)
   components/pc-viewport/ <pc-viewport> : la vue de l'image (voir plus bas), ses utilitaires purs (viewport-math.ts, testés par Vitest)
   components/pc-palette/  <pc-palette> : l'inspecteur de palette (voir plus bas), sa logique pure (palette-model.ts, testée par Vitest)
   themes/pixelclean/      le thème PixelClean, construit avec le moteur SCSS de dot-stash
@@ -18,11 +20,16 @@ src/
     index.scss            point d'entrée : 2e feuille de style de <pc-editor>
   engine/                 le moteur de traitement (TypeScript pur), testé par Vitest
   components.d.ts         typages des composants (généré par Stencil)
-  index.html              page de développement (www/)
+  index.html              démo autonome (www/index.html)
+  host.html               démo d'intégration : un hôte simulé qui ouvre l'éditeur en mode plugin (www/host.html)
   worker/                 le moteur hors du fil principal : EngineClient (client.ts), point d'entrée du worker (engine.worker.ts)
   index.ts                entrée du paquet (types, EngineClient)
+demo/                     l'application de démo : l'hôte simulé (host-app.js, partagé avec www/host.html) et les deux pages,
+                          construites par Vite depuis les éléments autonomes (npm run demo, npm run demo:build)
+docs/integration.md       guide d'intégration : installation, enregistrement, thème, API, worker, Tauri
 scripts/build-worker.mjs  empaquette le worker : dist/worker/engine.worker.js
 test/browser/             tests navigateur du build de production (Playwright)
+test/types/               tests de types de l'API publique (vérifiés par npm run typecheck)
 stencil.config.ts         sorties dist, dist-custom-elements, docs-readme et www
 ```
 
@@ -34,7 +41,7 @@ stencil.config.ts         sorties dist, dist-custom-elements, docs-readme et www
 | `loader/`, `dist/esm/`, `dist/cjs/` | Chargeur paresseux (`defineCustomElements()`) et le code chargé à la demande                     |
 | `dist/collection/`                  | Collection Stencil, pour une autre bibliothèque Stencil                                          |
 | `dist/types/`                       | Déclarations de types (`HTMLPcEditorElement`, `JSX.PcEditor`…)                                   |
-| `www/`                              | Page de développement (`src/index.html`), servie par `npm start` et utilisée par les tests       |
+| `www/`                              | Démos (`src/index.html`, `src/host.html`), servies par `npm start` et utilisées par les tests    |
 
 `exports` du `package.json` : `pixelclean` (types), `pixelclean/loader`, `pixelclean/components` (utilitaires du runtime : `setNonce`, `setAssetPath`…), `pixelclean/components/pc-<nom>.js`, `pixelclean/engine` (le moteur, sans DOM), `pixelclean/worker` (le worker du moteur) et `pixelclean/themes/pixelclean` (le thème SCSS, à importer dans l'hôte avec dot-stash installé).
 
@@ -52,7 +59,7 @@ L'isolation est assurée autrement : **toutes les règles sont préfixées par `
 
 dot-stash est une **peerDependency** (`^0.3.0`) : l'hôte installe dot-stash une fois, dans la version qu'il choisit, et PixelClean l'utilise (il est aussi en devDependency, pour le build).
 
-Les `ds-*` affichés par l'éditeur sont importés selon la méthode du README de dot-stash pour une **autre bibliothèque Stencil** : un import à effet de bord du module de chaque balise, dans le fichier du composant qui la rend (`import 'dot-stash/components/ds-panel.js';`). Stencil compile alors ces composants depuis la collection dot-stash dans le build de PixelClean (`excludeUnusedDependencies` : seulement ceux que l'éditeur rend : `ds-badge`, `ds-field`, `ds-panel`, `ds-range`, `ds-select`, `ds-toggle`, `ds-toggle-group`, `ds-tooltip` et `ds-trigger`), et le `defineCustomElement()` de `<pc-editor>` (ou le chargeur) les définit avec lui.
+Les `ds-*` affichés par l'éditeur sont importés selon la méthode du README de dot-stash pour une **autre bibliothèque Stencil** : un import à effet de bord du module de chaque balise, dans le fichier du composant qui la rend (`import 'dot-stash/components/ds-panel.js';`). Stencil compile alors ces composants depuis la collection dot-stash dans le build de PixelClean (`excludeUnusedDependencies` : seulement ceux que l'éditeur rend : `ds-badge`, `ds-field`, `ds-loader`, `ds-panel`, `ds-range`, `ds-select`, `ds-toaster`, `ds-toggle`, `ds-toggle-group`, `ds-tooltip` et `ds-trigger`), et le `defineCustomElement()` de `<pc-editor>` (ou le chargeur) les définit avec lui.
 
 Pas de double enregistrement : chaque définition commence par `customElements.get(tag)`. Si l'hôte a déjà défini un `ds-*` (avec `dot-stash/components/<tag>.js`), c'est sa définition qui sert, et PixelClean ne redéfinit que les balises manquantes. Gardez un seul `@stencil/core` dans l'hôte (même plage de versions, dédupliquée) : les éléments de dot-stash et de PixelClean partagent alors son runtime.
 
@@ -100,28 +107,53 @@ Comme pour dot-stash : avec Vite, **en développement seulement** (`vite build` 
 import 'pixelclean/components/pc-editor.js'; // <pc-editor> devient un composant de la bibliothèque
 ```
 
-### Propriétés
+### L'API : propriétés, événements, méthodes
 
-| Attribut        | Propriété      | Défaut      | Rôle                                                                                                                                                                |
-| --------------- | -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `heading-level` | `headingLevel` | `2`         | Niveau des titres des panneaux (`aria-level`), à accorder au plan de la page de l'hôte                                                                              |
-| _(propriété)_   | `hostPalette`  | `undefined` | Palette de l'application hôte, palette par défaut du filtre : tableau de chaînes hex (`'#ff0000'`), de `[r, g, b]` ou d'objets `{ id?, rgb }` (voir « La palette ») |
+Résumé ; le détail, les types et un exemple complet sont dans le [guide d'intégration](docs/integration.md#lapi-de-pc-editor).
+
+| Propriétés                       | Rôle                                                                                                                                          |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `image`                          | L'image à nettoyer : `PixelBuffer`, `ImageData`, `HTMLImageElement`, canvas, `ImageBitmap`, `Blob`/`File` ou URL (normalisée)                 |
+| `hostPalette`                    | La palette de l'hôte, palette par défaut du filtre (`'#ff0000'`, `[r, g, b]`, `{ id?, rgb }`) ; ses `id` reviennent                           |
+| `options`                        | `EngineOptionsInput` de départ, bidirectionnelle avec `pcChange` (les mêmes options rendues ne changent rien)                                 |
+| `mode` (`mode`)                  | `standalone` (Importer, Sprite de test, Exporter PNG) ou `plugin` (Annuler, Appliquer)                                                        |
+| `workerUrl`, `workerFactory`     | Le worker du moteur (URL du script, ou fabrique)                                                                                              |
+| `headingLevel` (`heading-level`) | Niveau des titres des panneaux (`aria-level`), à accorder au plan de la page de l'hôte (`2`)                                                  |
+| `persist`, `storage`             | Mémorise les réglages et les préréglages perso (`localStorage` ou `{ get, set }` de l'hôte) ; voir « Historique, préréglages et persistance » |
+
+| Événements                                   | Méthodes                                                              |
+| -------------------------------------------- | --------------------------------------------------------------------- |
+| `pcChange` (`EngineOptions`)                 | `setImage(image)` : résolue au premier résultat, rejetée si illisible |
+| `pcResult` (résultat et image, anti-rebond)  | `getResult()` : le résultat, une fois le calcul en cours terminé      |
+| `pcApply` (image, indices, palette, options) | `apply()` : comme « Appliquer », renvoie le `detail` de `pcApply`     |
+| `pcCancel`, `pcError` (`{ kind, message }`)  | `reset()` : retour aux `options` et à la `hostPalette` de l'hôte      |
+| `pcExport` (annulable, du panneau Export)    |                                                                       |
 
 Le détail (propriétés, custom properties, dépendances) est dans [src/components/pc-editor/readme.md](src/components/pc-editor/readme.md), généré à chaque build.
 
 ## Les réglages : `<pc-grid-settings>` et `<pc-export-settings>`
 
-`<pc-editor>` détient les options du moteur (`EngineOptions`, via `normalizeOptions`) : les panneaux les reçoivent en propriétés et signalent les changements par des événements. Un changement de grille ne touche jamais `options.palette` (les retouches de palette sont conservées) ; le moteur est relancé après un court délai (anti-rebond de 150 ms), tout de suite après un import ou une détection.
+`<pc-editor>` détient les options du moteur (`EngineOptions`, via `normalizeOptions`) : les panneaux les reçoivent en propriétés et signalent les changements par des événements. Un changement de grille ne touche jamais `options.palette` (les retouches de palette sont conservées) ; le moteur est relancé après un court délai (anti-rebond de 150 ms), tout de suite après un import ou une détection. Le moteur tourne dans un Web Worker (voir « Moteur hors du fil principal ») : le dernier calcul demandé gagne, un `ds-loader` s'affiche pendant le calcul, et une erreur s'affiche dans un toast (`ds-toaster`) et part en `pcError`.
 
-| Composant              | Propriétés                         | Événements                                                                                   |
-| ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
-| `<pc-grid-settings>`   | `options`, `detection`, `disabled` | `pcGridChange` (`GridPatch`, les seules clés modifiées), `pcAutoDetect`                      |
-| `<pc-export-settings>` | `result`, `basename`               | `pcExport` (annulable : `ExportFile`), `pcExportSettingsChange` ; méthode `exportFile(kind)` |
-| `<pc-editor>`          | —                                  | `pcOptionsChange` (`EngineOptions` normalisées)                                              |
+| Composant              | Propriétés                                                           | Événements                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `<pc-grid-settings>`   | `options`, `detection`, `disabled`, `presets`, `presetId`, `picking` | `pcGridChange` (`GridPatch`), `pcAutoDetect`, `pcPresetApply`, `pcPresetSave`, `pcPresetRename`, `pcPresetDelete`, `pcBackgroundPick` |
+| `<pc-export-settings>` | `result`, `output`, `basename`                                       | `pcExport` (annulable : `ExportFile`), `pcExportSettingsChange`, `pcOutputChange` ; méthode `exportFile(kind)`                        |
+| `<pc-editor>`          | voir « L'API »                                                       | `pcChange` (`EngineOptions` normalisées ; `pcOptionsChange`, son ancien nom, est émis avec)                                           |
 
 L'export (échelle entière 1 à 32, PNG indexé ou RGBA, palette `.gpl`, `.hex` ou `.pal`) utilise les encodeurs de `src/engine/export`. Par défaut, la démo autonome télécharge le fichier (Blob et lien) ; un hôte appelle `preventDefault()` sur `pcExport` pour le récupérer lui-même (`detail.blob`, `detail.data`, `detail.filename`).
 
-L'import passe par le bouton « Importer », le collage (`paste`) et le dépôt de fichiers (`drop`) : les écouteurs sont posés sur l'élément `pc-editor` (jamais sur `window` ni `document`) et retirés à la déconnexion. Une nouvelle image remet à zéro les retouches de palette, qui portaient sur les couleurs de l'ancienne.
+En mode autonome, l'import passe par le bouton « Importer », le collage (`paste`) et le dépôt de fichiers (`drop`) (en mode plugin, l'image vient de l'hôte : `image`, `setImage()`) : les écouteurs sont posés sur l'élément `pc-editor` (jamais sur `window` ni `document`) et retirés à la déconnexion. Une nouvelle image remet à zéro les retouches de palette, qui portaient sur les couleurs de l'ancienne.
+
+### Fond, distance des couleurs et taille de sortie
+
+Le panneau « Grille & anti-mixels » expose aussi : la **distance des couleurs** (`metric` : redmean ou OKLab) et la **suppression du fond** (`background` : mode, tolérance, fond relié aux bords ou toutes les cellules correspondantes, liste de couleurs en hexadécimal, ou point choisi avec la **pipette** : le bouton affiche la vue « Source » jusqu'au clic sur l'image, Échap annule). Le panneau « Export » expose la **taille de l'image rendue** (`output` : une cellule par pixel, agrandi par blocs, taille de la source). La vue reste à la résolution des cellules quelle que soit la taille de sortie.
+
+## Historique, préréglages et persistance
+
+- **Annuler / rétablir** : chaque changement des options (réglages, palette) est une étape ; une rafale de changements du même réglage (glissement d'un curseur) n'en fait qu'une. Boutons « Défaire » / « Rétablir » dans l'en-tête, Ctrl/Cmd+Z, Ctrl/Cmd+Maj+Z et Ctrl+Y, écoutés sur l'élément `pc-editor` seulement et ignorés dans un champ de saisie. Une nouvelle image (ou une palette d'hôte qui change) repart d'un historique vide. Logique pure : `src/components/history/history.ts`.
+- **Préréglages** : des préréglages intégrés (« Capture d'écran upscalée », « Sprite IA flou », « Fidèle ») et des préréglages perso (enregistrer, renommer, supprimer), dans le panneau « Grille & anti-mixels ». Un préréglage est un JSON d'`EngineOptions` **sans** ce qui dépend de l'image ou de l'hôte : grille (taille, décalages), retouches de palette, couleurs de l'hôte, point de fond. L'appliquer garde ces éléments. Logique pure : `src/components/presets/presets.ts`.
+- **Persistance** (`persist`) : les derniers réglages (ceux d'un préréglage) et les préréglages perso sont écrits sous `pixelclean:settings` et `pixelclean:presets`, dans une enveloppe `{ version, data }` ; à la lecture, les données passent par `normalizeOptions` (migrations des versions d'options) et une enveloppe d'une version inconnue est ignorée. Tout accès est protégé par `try/catch` : un stockage absent, plein ou corrompu ne casse pas l'éditeur. Logique : `src/components/persistence/persistence.ts`.
 
 ## La vue : `<pc-viewport>`
 
@@ -224,22 +256,23 @@ Node 22 (`.nvmrc`).
 
 ```bash
 npm install
-npm start          # build de développement, page src/index.html sur http://localhost:3333 (rechargement à chaud)
+npm start          # build de développement : démo autonome sur http://localhost:3333, hôte simulé sur /host.html
 ```
 
-| Script                  | Rôle                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------ |
-| `npm start`             | `stencil build --dev --watch --serve` (écrit un build de développement dans `dist/`)             |
-| `npm run build`         | Build de production : `dist/`, `loader/`, `www/`, readme des composants et `src/components.d.ts` |
-| `npm run typecheck`     | `tsc --noEmit` (composants, moteur, tests)                                                       |
-| `npm run lint`          | ESLint                                                                                           |
-| `npm run format:check`  | Prettier (`npm run format` pour corriger)                                                        |
-| `npm test`              | Tests unitaires (Vitest) : moteur et calculs de la vue                                           |
-| `npm run test:browser`  | Tests navigateur du build de production (Playwright/Chromium) : lancer `npm run build` avant     |
-| `npm pack`              | Archive `pixelclean-<version>.tgz` (reconstruit le build de production)                          |
-| `npm run check:package` | Crée l'archive sans la reconstruire et vérifie son contenu (`dist/` doit être construit)         |
+| Script                 | Rôle                                                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `npm start`            | `stencil build --dev --watch --serve` (écrit un build de développement dans `dist/`)                 |
+| `npm run build`        | Build de production : `dist/`, `loader/`, `www/`, readme des composants et `src/components.d.ts`     |
+| `npm run typecheck`    | `tsc --noEmit` (composants, moteur, tests)                                                           |
+| `npm run lint`         | ESLint                                                                                               |
+| `npm run format:check` | Prettier (`npm run format` pour corriger)                                                            |
+| `npm test`             | Tests unitaires (Vitest) : moteur et calculs de la vue                                               |
+| `npm run test:browser` | Tests navigateur du build de production (Playwright/Chromium) : lancer `npm run build` avant         |
+| `npm pack`             | Archive `pixelclean-<version>.tgz` (reconstruit le build de production)                              |
+| `npm run demo`         | Démo (autonome et hôte simulé) servie par Vite depuis les éléments autonomes : `npm run build` avant |
+| `npm run demo:build`   | La même démo construite par Vite dans `demo-dist/`, à servir telle quelle                            |
 
-`npm run test:browser` vérifie, dans Chromium, que `<pc-editor>` et ses `ds-*` s'hydratent sans erreur ni requête en échec, avec le chargeur paresseux (`www/`) et avec les éléments autonomes regroupés par **Vite** dans un hôte qui définit lui-même certains `ds-*` ; que le thème reste dans l'éditeur (rien sur `html`, `body`, `:root`) et cède aux surcharges de l'hôte ; et qu'un `ds-field` est lisible sur le thème sombre (contrastes WCAG). `test/browser/worker.test.mjs` vérifie qu'un vrai worker renvoie un résultat, depuis le build servi tel quel et depuis un hôte Vite (worker par défaut et `pixelclean/worker?url`). `test/browser/viewport.test.mjs` pilote `<pc-viewport>` dans le build (modes, zoom sur le curseur, molette et pincement, déplacement, séparateur, grille, pipette, clavier, nettoyage à la déconnexion). `test/browser/palette.test.mjs` pilote `<pc-palette>` (source, palette de l'hôte et fichier importé, nombre de couleurs, modifications, fusion, ajout, mise en évidence dans la vue, pipette, clavier). Chromium s'installe avec `npx playwright install chromium`.
+`test/browser/plugin.test.mjs` vérifie l'API de `<pc-editor>` en plugin : chaque type d'image, `options` bidirectionnelle, le dernier calcul qui gagne et `pcResult` avec anti-rebond, Appliquer/Annuler et les méthodes, les erreurs (toast, `pcError`), le `ds-loader` et le repli sans worker, la démo de l'hôte (dans `www/host.html` et dans la démo construite par Vite), et compile un hôte TypeScript contre les types du build. `npm run test:browser` vérifie aussi, dans Chromium, que `<pc-editor>` et ses `ds-*` s'hydratent sans erreur ni requête en échec, avec le chargeur paresseux (`www/`) et avec les éléments autonomes regroupés par **Vite** dans un hôte qui définit lui-même certains `ds-*` ; que le thème reste dans l'éditeur (rien sur `html`, `body`, `:root`) et cède aux surcharges de l'hôte ; et qu'un `ds-field` est lisible sur le thème sombre (contrastes WCAG). `test/browser/worker.test.mjs` vérifie qu'un vrai worker renvoie un résultat, depuis le build servi tel quel et depuis un hôte Vite (worker par défaut et `pixelclean/worker?url`). `test/browser/viewport.test.mjs` pilote `<pc-viewport>` dans le build (modes, zoom sur le curseur, molette et pincement, déplacement, séparateur, grille, pipette, clavier, nettoyage à la déconnexion). `test/browser/palette.test.mjs` pilote `<pc-palette>` (source, palette de l'hôte et fichier importé, nombre de couleurs, modifications, fusion, ajout, mise en évidence dans la vue, pipette, clavier). Chromium s'installe avec `npx playwright install chromium`.
 
 La CI (`.github/workflows/ci.yml`) lance typecheck, lint, format, tests unitaires, build, vérification des fichiers générés, tests navigateur et `npm run check:package` (points d'entrée de `exports` présents, aucun test, fixture ni source hors du thème dans l'archive).
 

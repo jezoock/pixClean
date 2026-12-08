@@ -1,0 +1,82 @@
+/* The styles of the simulated host page: its own look, not the editor's (which brings its theme). */
+body {
+  margin: 0;
+  background: #f4f4f6;
+  color: #1a1c2c;
+  font-family: system-ui, sans-serif;
+}
+
+.host__header,
+.host__main {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.host__header h1 {
+  margin: 0 0 0.5rem;
+}
+
+.host__main {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1rem;
+}
+
+.host__card {
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
+}
+
+.host__card h2 {
+  margin-top: 0;
+}
+
+.host__image {
+  display: grid;
+  place-items: center;
+  min-height: 12rem;
+  border-radius: 0.25rem;
+  background: repeating-conic-gradient(#e4e4ea 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+}
+
+.host__image canvas {
+  width: 12rem;
+  image-rendering: pixelated;
+}
+
+.host__swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+}
+
+.host__swatches li {
+  padding: 0.25rem 0.5rem 0.25rem 1.5rem;
+  border: 1px solid #ccd;
+  border-radius: 1rem;
+  background: linear-gradient(90deg, var(--swatch) 0 1.1rem, #fff 0);
+}
+
+.host__log {
+  max-height: 10rem;
+  overflow: auto;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+}
+
+/* The dialog of the filter: wide, and the editor fills its height. */
+ds-modal {
+  --ds-modal-max-width: min(80rem, 96vw);
+  --ds-modal-padding: 0;
+}
+
+.host__dialog pc-editor {
+  --pc-editor-height: min(85vh, 48rem);
+}

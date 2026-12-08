@@ -29,6 +29,31 @@ pc-editor {
     gap: ds-spacing(2);
   }
 
+  .pc-settings__group,
+  .pc-settings__presets,
+  .pc-settings__naming {
+    display: flex;
+    flex-direction: column;
+    gap: ds-spacing(2);
+  }
+
+  .pc-settings__group {
+    padding-top: ds-spacing(3);
+    border-top: 1px solid ds-color(border, control);
+  }
+
+  .pc-settings__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: ds-spacing(2);
+  }
+
+  .pc-settings__error {
+    margin: 0;
+    color: ds-color(status, error);
+    font-size: ds-token(font-size, 100);
+  }
+
   .pc-settings__row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

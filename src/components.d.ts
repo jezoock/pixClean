@@ -5,33 +5,55 @@
  * It contains typing information for all components that exist in this project.
  */
 import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
+import { PcApplyDetail, PcEditorMode, PcErrorDetail, PcImageInput, PcResultDetail, PcWorkerFactory } from "./components/pc-editor/editor-api";
 import { HostPaletteInput, PaletteHighlightDetail, PaletteSettings, PickedColor } from "./components/pc-palette/palette-model";
-import { EngineOptions, GridDetection, GridParams, PixelBuffer, ProcessResult } from "./engine";
+import { EngineOptions, EngineOptionsInput, GridDetection, GridParams, OutputOptions, PixelBuffer, ProcessResult } from "./engine";
+import { PcStorage } from "./components/persistence/persistence";
 import { ExportFile, ExportKind } from "./components/settings/export-state";
 import { ExportSettingsDetail } from "./components/pc-export-settings/pc-export-settings";
+import { Preset } from "./components/presets/presets";
 import { GridPatch } from "./components/settings/settings-state";
+import { PresetRenameDetail } from "./components/pc-grid-settings/pc-grid-settings";
 import { PickColorDetail, ViewChangeDetail, ViewMode } from "./components/pc-viewport/pc-viewport";
+export { PcApplyDetail, PcEditorMode, PcErrorDetail, PcImageInput, PcResultDetail, PcWorkerFactory } from "./components/pc-editor/editor-api";
 export { HostPaletteInput, PaletteHighlightDetail, PaletteSettings, PickedColor } from "./components/pc-palette/palette-model";
-export { EngineOptions, GridDetection, GridParams, PixelBuffer, ProcessResult } from "./engine";
+export { EngineOptions, EngineOptionsInput, GridDetection, GridParams, OutputOptions, PixelBuffer, ProcessResult } from "./engine";
+export { PcStorage } from "./components/persistence/persistence";
 export { ExportFile, ExportKind } from "./components/settings/export-state";
 export { ExportSettingsDetail } from "./components/pc-export-settings/pc-export-settings";
+export { Preset } from "./components/presets/presets";
 export { GridPatch } from "./components/settings/settings-state";
+export { PresetRenameDetail } from "./components/pc-grid-settings/pc-grid-settings";
 export { PickColorDetail, ViewChangeDetail, ViewMode } from "./components/pc-viewport/pc-viewport";
 export namespace Components {
     /**
      * The PixelClean editor: a header with the brand and the actions, a sidebar of settings panels and the view of the image.
+     * It works standalone (the demo app: import, test sprite, PNG download) and as a filter plugin of a host editor
+     * (`mode="plugin"`): the host gives an image (`image`, `setImage()`) and its palette (`hostPalette`), the user tweaks
+     * the settings, and the host takes the result back (`pcApply`, or `apply()`), or the user cancels (`pcCancel`).
      * It renders in the light DOM, as the dot-stash components it uses: their skins are stylesheet rules on their classes,
      * their slots are emulated in the light DOM, and some find their elements with `document` queries. Its stylesheets (its
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
-     * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-     * the grid of the options. The "grid", "palette" and "export" panels hold `<pc-grid-settings>`, `<pc-palette>` and
-     * `<pc-export-settings>`.
-     * The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
-     * "Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
+     * The view region shows the image in a `<pc-viewport>`, cleaned by the engine with the grid of the options. The "grid",
+     * "palette" and "export" panels hold `<pc-grid-settings>`, `<pc-palette>` and `<pc-export-settings>`.
+     * The engine runs off the main thread, in a Web Worker (`createEngineClient`): the latest request wins, a `ds-loader`
+     * shows while it computes, and an error is shown in a `ds-toaster` and sent as `pcError`. Without a usable worker, the
+     * engine runs in the main thread, with the same results.
+     * The editor owns the `EngineOptions`: the panels get them as props and report changes as events, and the host follows
+     * them with `pcChange` (and may set them with `options`). In standalone mode, an image also comes in by the "Importer"
+     * button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
      * disconnected.
      */
     interface PcEditor {
+        /**
+          * Applies the result, as the "Appliquer" button: waits for the pending work, emits `pcApply` and returns its detail (`undefined` without an image: nothing is emitted).
+         */
+        "apply": () => Promise<PcApplyDetail | undefined>;
+        /**
+          * The current result, once the pending work is done: the `pcResult` detail, or `undefined` without an image.
+         */
+        "getResult": () => Promise<PcResultDetail | undefined>;
         /**
           * Heading level of the titles of the sidebar panels (`aria-level`), to fit the outline of the host page: the editor renders no heading element of its own.
           * @default 2
@@ -41,6 +63,44 @@ export namespace Components {
           * The palette of the host application, the default palette of the filter: hex strings (`'#ff0000'`), `[r, g, b]` arrays or `{ id?, rgb }` objects (`id` is the host's identifier of the colour, given back by the engine). The user can then switch to automatic colours, recolour, lock, delete, merge or add colours, and import a palette file.
          */
         "hostPalette"?: HostPaletteInput[];
+        /**
+          * The image to clean: a `PixelBuffer` or `ImageData`, an `HTMLImageElement`, `HTMLCanvasElement` or `ImageBitmap`, a `Blob`/`File`, or a URL (see `PcImageInput`). It is copied or decoded, and its grid detected unless `options` gives one. Same as `setImage()`.
+         */
+        "image"?: PcImageInput;
+        /**
+          * `standalone` (default): the demo app, with the "Importer", "Sprite de test" and "Exporter PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and "Appliquer" (`pcApply`).
+          * @default 'standalone'
+         */
+        "mode": PcEditorMode;
+        /**
+          * Engine options to start from (`EngineOptionsInput`: any subset, normalized), e.g. the `options` of an earlier `pcApply`. Two-way: the editor sends its options with `pcChange`; giving them back here changes nothing. A `pixelSize` here is applied to the next image instead of the grid detection.
+         */
+        "options"?: EngineOptionsInput;
+        /**
+          * Remembers the last settings and the user presets in the storage, and restores them at load (unless the host gives `options`). The settings are those of the presets: nothing that belongs to an image (grid, palette edits, background point). Off by default (the dev page turns it on): a host decides what its component writes.
+          * @default false
+         */
+        "persist": boolean;
+        /**
+          * Back to the starting settings: the `options` and `hostPalette` of the host (the palette edits are dropped), and the grid of `options` or a new detection. Emits `pcChange`.
+         */
+        "reset": () => Promise<void>;
+        /**
+          * Shows an image (see `PcImageInput`): reads it, detects its grid (unless `options` gives one) and cleans it. Resolves once the first result is computed; rejects when the image can not be read (after `pcError`).
+         */
+        "setImage": (image: PcImageInput) => Promise<void>;
+        /**
+          * Where `persist` writes: an object with `get(key)` and `set(key, value)` (synchronous or returning a promise), for a host that has its own storage (a Tauri store, a database…). Without it, `localStorage` (when it is available).
+         */
+        "storage"?: PcStorage;
+        /**
+          * Builds the engine worker (wins over `workerUrl`): a worker of the host's bundle, a worker from a Blob…
+         */
+        "workerFactory"?: PcWorkerFactory;
+        /**
+          * URL of the engine worker script (module), e.g. `pixelclean/worker?url` with Vite, or an asset URL in Tauri.
+         */
+        "workerUrl"?: string;
     }
     /**
      * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
@@ -58,14 +118,19 @@ export namespace Components {
          */
         "exportFile": (kind: ExportKind) => Promise<void>;
         /**
+          * The output size options of the engine (`options.output`): the size of the rendered image. Without them, the group is not shown.
+         */
+        "output"?: OutputOptions;
+        /**
           * The engine result to export (the palette as edited). Without it, the export buttons are disabled.
          */
         "result"?: ProcessResult;
     }
     /**
-     * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
-     * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
-     * owns the state (`EngineOptions`) and sends it back down.
+     * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
+     * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
+     * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
+     * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
      */
     interface PcGridSettings {
         /**
@@ -81,6 +146,21 @@ export namespace Components {
           * The options the panel shows (normalized `EngineOptions`).
          */
         "options": EngineOptions;
+        /**
+          * The eyedropper of the view is waiting for the user to click the background colour.
+          * @default false
+         */
+        "picking": boolean;
+        /**
+          * The id of the preset whose settings the options have now, or null (shown as "Personnalisé").
+          * @default null
+         */
+        "presetId": string | null;
+        /**
+          * The presets of the menu: the built-in ones first, then the user's (`id`, `name`).
+          * @default BUILTIN_PRESETS
+         */
+        "presets": readonly Preset[];
     }
     /**
      * The palette of the result as a panel: where the palette comes from (the image, or a palette of the host or of a file),
@@ -192,19 +272,30 @@ export interface PcViewportCustomEvent<T> extends CustomEvent<T> {
 }
 declare global {
     interface HTMLPcEditorElementEventMap {
+        "pcChange": EngineOptions;
         "pcOptionsChange": EngineOptions;
+        "pcResult": PcResultDetail;
+        "pcApply": PcApplyDetail;
+        "pcCancel": void;
+        "pcError": PcErrorDetail;
     }
     /**
      * The PixelClean editor: a header with the brand and the actions, a sidebar of settings panels and the view of the image.
+     * It works standalone (the demo app: import, test sprite, PNG download) and as a filter plugin of a host editor
+     * (`mode="plugin"`): the host gives an image (`image`, `setImage()`) and its palette (`hostPalette`), the user tweaks
+     * the settings, and the host takes the result back (`pcApply`, or `apply()`), or the user cancels (`pcCancel`).
      * It renders in the light DOM, as the dot-stash components it uses: their skins are stylesheet rules on their classes,
      * their slots are emulated in the light DOM, and some find their elements with `document` queries. Its stylesheets (its
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
-     * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-     * the grid of the options. The "grid", "palette" and "export" panels hold `<pc-grid-settings>`, `<pc-palette>` and
-     * `<pc-export-settings>`.
-     * The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
-     * "Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
+     * The view region shows the image in a `<pc-viewport>`, cleaned by the engine with the grid of the options. The "grid",
+     * "palette" and "export" panels hold `<pc-grid-settings>`, `<pc-palette>` and `<pc-export-settings>`.
+     * The engine runs off the main thread, in a Web Worker (`createEngineClient`): the latest request wins, a `ds-loader`
+     * shows while it computes, and an error is shown in a `ds-toaster` and sent as `pcError`. Without a usable worker, the
+     * engine runs in the main thread, with the same results.
+     * The editor owns the `EngineOptions`: the panels get them as props and report changes as events, and the host follows
+     * them with `pcChange` (and may set them with `options`). In standalone mode, an image also comes in by the "Importer"
+     * button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
      * disconnected.
      */
     interface HTMLPcEditorElement extends Components.PcEditor, HTMLStencilElement {
@@ -223,6 +314,7 @@ declare global {
     };
     interface HTMLPcExportSettingsElementEventMap {
         "pcExport": ExportFile;
+        "pcOutputChange": Partial<OutputOptions>;
         "pcExportSettingsChange": ExportSettingsDetail;
     }
     /**
@@ -247,11 +339,17 @@ declare global {
     interface HTMLPcGridSettingsElementEventMap {
         "pcGridChange": GridPatch;
         "pcAutoDetect": void;
+        "pcPresetApply": string;
+        "pcPresetSave": string;
+        "pcPresetRename": PresetRenameDetail;
+        "pcPresetDelete": string;
+        "pcBackgroundPick": boolean;
     }
     /**
-     * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
-     * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
-     * owns the state (`EngineOptions`) and sends it back down.
+     * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
+     * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
+     * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
+     * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
      */
     interface HTMLPcGridSettingsElement extends Components.PcGridSettings, HTMLStencilElement {
         addEventListener<K extends keyof HTMLPcGridSettingsElementEventMap>(type: K, listener: (this: HTMLPcGridSettingsElement, ev: PcGridSettingsCustomEvent<HTMLPcGridSettingsElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
@@ -342,15 +440,21 @@ declare global {
 declare namespace LocalJSX {
     /**
      * The PixelClean editor: a header with the brand and the actions, a sidebar of settings panels and the view of the image.
+     * It works standalone (the demo app: import, test sprite, PNG download) and as a filter plugin of a host editor
+     * (`mode="plugin"`): the host gives an image (`image`, `setImage()`) and its palette (`hostPalette`), the user tweaks
+     * the settings, and the host takes the result back (`pcApply`, or `apply()`), or the user cancels (`pcCancel`).
      * It renders in the light DOM, as the dot-stash components it uses: their skins are stylesheet rules on their classes,
      * their slots are emulated in the light DOM, and some find their elements with `document` queries. Its stylesheets (its
      * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
      * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
-     * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-     * the grid of the options. The "grid", "palette" and "export" panels hold `<pc-grid-settings>`, `<pc-palette>` and
-     * `<pc-export-settings>`.
-     * The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
-     * "Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
+     * The view region shows the image in a `<pc-viewport>`, cleaned by the engine with the grid of the options. The "grid",
+     * "palette" and "export" panels hold `<pc-grid-settings>`, `<pc-palette>` and `<pc-export-settings>`.
+     * The engine runs off the main thread, in a Web Worker (`createEngineClient`): the latest request wins, a `ds-loader`
+     * shows while it computes, and an error is shown in a `ds-toaster` and sent as `pcError`. Without a usable worker, the
+     * engine runs in the main thread, with the same results.
+     * The editor owns the `EngineOptions`: the panels get them as props and report changes as events, and the host follows
+     * them with `pcChange` (and may set them with `options`). In standalone mode, an image also comes in by the "Importer"
+     * button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
      * disconnected.
      */
     interface PcEditor {
@@ -364,9 +468,59 @@ declare namespace LocalJSX {
          */
         "hostPalette"?: HostPaletteInput[];
         /**
-          * The options changed (grid settings, a new image): the detail is the normalized `EngineOptions`.
+          * The image to clean: a `PixelBuffer` or `ImageData`, an `HTMLImageElement`, `HTMLCanvasElement` or `ImageBitmap`, a `Blob`/`File`, or a URL (see `PcImageInput`). It is copied or decoded, and its grid detected unless `options` gives one. Same as `setImage()`.
+         */
+        "image"?: PcImageInput;
+        /**
+          * `standalone` (default): the demo app, with the "Importer", "Sprite de test" and "Exporter PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and "Appliquer" (`pcApply`).
+          * @default 'standalone'
+         */
+        "mode"?: PcEditorMode;
+        /**
+          * "Appliquer" (or `apply()`): the final image, its indices and palette, and the options.
+         */
+        "onPcApply"?: (event: PcEditorCustomEvent<PcApplyDetail>) => void;
+        /**
+          * "Annuler": the user gives up; the host closes the editor.
+         */
+        "onPcCancel"?: (event: PcEditorCustomEvent<void>) => void;
+        /**
+          * The options changed (settings, palette, a new image, `reset()`): the detail is the normalized `EngineOptions`.
+         */
+        "onPcChange"?: (event: PcEditorCustomEvent<EngineOptions>) => void;
+        /**
+          * An image could not be read, or the engine failed. The message is also shown in a toast.
+         */
+        "onPcError"?: (event: PcEditorCustomEvent<PcErrorDetail>) => void;
+        /**
+          * Same as `pcChange` (its former name, kept for compatibility).
          */
         "onPcOptionsChange"?: (event: PcEditorCustomEvent<EngineOptions>) => void;
+        /**
+          * A new result of the engine, debounced (the last of a burst): the `ProcessResult`, its image and its options.
+         */
+        "onPcResult"?: (event: PcEditorCustomEvent<PcResultDetail>) => void;
+        /**
+          * Engine options to start from (`EngineOptionsInput`: any subset, normalized), e.g. the `options` of an earlier `pcApply`. Two-way: the editor sends its options with `pcChange`; giving them back here changes nothing. A `pixelSize` here is applied to the next image instead of the grid detection.
+         */
+        "options"?: EngineOptionsInput;
+        /**
+          * Remembers the last settings and the user presets in the storage, and restores them at load (unless the host gives `options`). The settings are those of the presets: nothing that belongs to an image (grid, palette edits, background point). Off by default (the dev page turns it on): a host decides what its component writes.
+          * @default false
+         */
+        "persist"?: boolean;
+        /**
+          * Where `persist` writes: an object with `get(key)` and `set(key, value)` (synchronous or returning a promise), for a host that has its own storage (a Tauri store, a database…). Without it, `localStorage` (when it is available).
+         */
+        "storage"?: PcStorage;
+        /**
+          * Builds the engine worker (wins over `workerUrl`): a worker of the host's bundle, a worker from a Blob…
+         */
+        "workerFactory"?: PcWorkerFactory;
+        /**
+          * URL of the engine worker script (module), e.g. `pixelclean/worker?url` with Vite, or an asset URL in Tauri.
+         */
+        "workerUrl"?: string;
     }
     /**
      * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
@@ -388,14 +542,23 @@ declare namespace LocalJSX {
          */
         "onPcExportSettingsChange"?: (event: PcExportSettingsCustomEvent<ExportSettingsDetail>) => void;
         /**
+          * A change of the output size of the engine (the editor owns it, as part of the engine options): only the changed keys.
+         */
+        "onPcOutputChange"?: (event: PcExportSettingsCustomEvent<Partial<OutputOptions>>) => void;
+        /**
+          * The output size options of the engine (`options.output`): the size of the rendered image. Without them, the group is not shown.
+         */
+        "output"?: OutputOptions;
+        /**
           * The engine result to export (the palette as edited). Without it, the export buttons are disabled.
          */
         "result"?: ProcessResult;
     }
     /**
-     * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
-     * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
-     * owns the state (`EngineOptions`) and sends it back down.
+     * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
+     * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
+     * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
+     * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
      */
     interface PcGridSettings {
         /**
@@ -412,13 +575,48 @@ declare namespace LocalJSX {
          */
         "onPcAutoDetect"?: (event: PcGridSettingsCustomEvent<void>) => void;
         /**
-          * A change of the grid and anti-mixel options: only the changed keys (`GridPatch`).
+          * The user starts (`true`) or cancels (`false`) picking the background point in the view.
+         */
+        "onPcBackgroundPick"?: (event: PcGridSettingsCustomEvent<boolean>) => void;
+        /**
+          * A change of the grid, anti-mixel and background options: only the changed keys (`GridPatch`).
          */
         "onPcGridChange"?: (event: PcGridSettingsCustomEvent<GridPatch>) => void;
+        /**
+          * The user chose a preset: the detail is its id.
+         */
+        "onPcPresetApply"?: (event: PcGridSettingsCustomEvent<string>) => void;
+        /**
+          * The user deleted a user preset: the detail is its id.
+         */
+        "onPcPresetDelete"?: (event: PcGridSettingsCustomEvent<string>) => void;
+        /**
+          * The user renamed a user preset.
+         */
+        "onPcPresetRename"?: (event: PcGridSettingsCustomEvent<PresetRenameDetail>) => void;
+        /**
+          * The user saves the current settings as a new preset: the detail is the name.
+         */
+        "onPcPresetSave"?: (event: PcGridSettingsCustomEvent<string>) => void;
         /**
           * The options the panel shows (normalized `EngineOptions`).
          */
         "options": EngineOptions;
+        /**
+          * The eyedropper of the view is waiting for the user to click the background colour.
+          * @default false
+         */
+        "picking"?: boolean;
+        /**
+          * The id of the preset whose settings the options have now, or null (shown as "Personnalisé").
+          * @default null
+         */
+        "presetId"?: string | null;
+        /**
+          * The presets of the menu: the built-in ones first, then the user's (`id`, `name`).
+          * @default BUILTIN_PRESETS
+         */
+        "presets"?: readonly Preset[];
     }
     /**
      * The palette of the result as a panel: where the palette comes from (the image, or a palette of the host or of a file),
@@ -506,12 +704,18 @@ declare namespace LocalJSX {
 
     interface PcEditorAttributes {
         "headingLevel": number;
+        "mode": PcEditorMode;
+        "image": PcImageInput;
+        "persist": boolean;
+        "workerUrl": string;
     }
     interface PcExportSettingsAttributes {
         "basename": string;
     }
     interface PcGridSettingsAttributes {
         "disabled": boolean;
+        "presetId": string | null;
+        "picking": boolean;
     }
     interface PcViewportAttributes {
         "mode": ViewMode;
@@ -533,15 +737,21 @@ declare module "@stencil/core" {
         interface IntrinsicElements {
             /**
              * The PixelClean editor: a header with the brand and the actions, a sidebar of settings panels and the view of the image.
+             * It works standalone (the demo app: import, test sprite, PNG download) and as a filter plugin of a host editor
+             * (`mode="plugin"`): the host gives an image (`image`, `setImage()`) and its palette (`hostPalette`), the user tweaks
+             * the settings, and the host takes the result back (`pcApply`, or `apply()`), or the user cancels (`pcCancel`).
              * It renders in the light DOM, as the dot-stash components it uses: their skins are stylesheet rules on their classes,
              * their slots are emulated in the light DOM, and some find their elements with `document` queries. Its stylesheets (its
              * structure and the PixelClean theme) are scoped to `pc-editor`, and its design tokens are custom properties of the
              * element: nothing reaches the host page, and the host overrides any token on `pc-editor`.
-             * The view region shows the image in a `<pc-viewport>`: the test sprite or an imported image, cleaned by the engine with
-             * the grid of the options. The "grid", "palette" and "export" panels hold `<pc-grid-settings>`, `<pc-palette>` and
-             * `<pc-export-settings>`.
-             * The editor owns the `EngineOptions`: the panels get them as props and report changes as events. An image comes in by the
-             * "Importer" button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
+             * The view region shows the image in a `<pc-viewport>`, cleaned by the engine with the grid of the options. The "grid",
+             * "palette" and "export" panels hold `<pc-grid-settings>`, `<pc-palette>` and `<pc-export-settings>`.
+             * The engine runs off the main thread, in a Web Worker (`createEngineClient`): the latest request wins, a `ds-loader`
+             * shows while it computes, and an error is shown in a `ds-toaster` and sent as `pcError`. Without a usable worker, the
+             * engine runs in the main thread, with the same results.
+             * The editor owns the `EngineOptions`: the panels get them as props and report changes as events, and the host follows
+             * them with `pcChange` (and may set them with `options`). In standalone mode, an image also comes in by the "Importer"
+             * button, by a paste or by a drop on the editor; the listeners are on the element itself and removed when it is
              * disconnected.
              */
             "pc-editor": LocalJSX.IntrinsicElements["pc-editor"] & JSXBase.HTMLAttributes<HTMLPcEditorElement>;
@@ -552,9 +762,10 @@ declare module "@stencil/core" {
              */
             "pc-export-settings": LocalJSX.IntrinsicElements["pc-export-settings"] & JSXBase.HTMLAttributes<HTMLPcExportSettingsElement>;
             /**
-             * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
-             * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
-             * owns the state (`EngineOptions`) and sends it back down.
+             * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
+             * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
+             * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
+             * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
              */
             "pc-grid-settings": LocalJSX.IntrinsicElements["pc-grid-settings"] & JSXBase.HTMLAttributes<HTMLPcGridSettingsElement>;
             /**

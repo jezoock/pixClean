@@ -67,7 +67,7 @@ describe('settings panels', () => {
     await size.press('Tab');
     await page.locator('pc-grid-settings input[type=range]').fill('50');
     await page.locator('pc-grid-settings .pc-settings__choice').click();
-    await page.locator('pc-grid-settings ds-select select').selectOption('median');
+    await page.getByLabel('Échantillonnage').selectOption('median');
     assert.deepEqual(await page.evaluate(() => ({ ...window.changes.at(-1), palette: undefined })), {
       ...(await last()),
       pixelSize: 4,
@@ -82,7 +82,7 @@ describe('settings panels', () => {
     await page.locator('pc-export-settings input[type=number]').fill('3');
     await page.keyboard.press('Tab');
     await page.getByRole('button', { name: 'Exporter le PNG' }).click();
-    await page.locator('pc-export-settings ds-select select').selectOption('pal');
+    await page.getByLabel('Format de palette').selectOption('pal');
     await page.getByRole('button', { name: 'Exporter la palette' }).click();
     const files = await page.evaluate(() => window.exports);
     assert.deepEqual(

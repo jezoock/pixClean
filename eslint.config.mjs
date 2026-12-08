@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint';
 export default defineConfig(
   {
     // Build outputs, and the typings Stencil generates.
-    ignores: ['dist/', 'loader/', 'www/', '.stencil/', 'node_modules/', 'coverage/', 'test-results/', 'src/components.d.ts'],
+    ignores: ['dist/', 'loader/', 'www/', 'demo-dist/', '.stencil/', 'node_modules/', 'coverage/', 'test-results/', 'src/components.d.ts'],
   },
   eslint.configs.recommended,
   tseslint.configs.recommended,
@@ -27,6 +27,19 @@ export default defineConfig(
   {
     // Configuration files, the build and release scripts, and the browser tests: run by Node.
     files: ['*.mjs', '*.mts', '*.ts', 'scripts/**/*.mjs', 'test/**/*.{js,mjs,ts}'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
+  {
+    // The demo pages (demo/), run in the browser; demo/vite.config.mjs runs in Node.
+    files: ['demo/**/*.js'],
+    languageOptions: {
+      globals: globals.browser,
+    },
+  },
+  {
+    files: ['demo/**/*.mjs'],
     languageOptions: {
       globals: globals.node,
     },
