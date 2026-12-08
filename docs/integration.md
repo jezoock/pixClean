@@ -18,14 +18,14 @@ PixelClean et dot-stash ne sont pas publiés sur npm : installez les archives `.
 ```bash
 npm install https://github.com/jezoock/dot-stash/releases/download/v0.3.0/dot-stash-0.3.0.tgz
 npm install @stencil/core@^4.45.2
-npm install https://github.com/jezoock/pixClean/releases/download/v0.1.0/pixelclean-0.1.0.tgz
+npm install https://github.com/jezoock/pixClean/releases/download/v2.0.0/pixelclean-2.0.0.tgz
 ```
 
 Tant que le dépôt est privé, téléchargez l’archive puis installez le fichier :
 
 ```bash
-gh release download v0.1.0 -R jezoock/pixClean -p '*.tgz'
-npm install ./pixelclean-0.1.0.tgz
+gh release download v2.0.0 -R jezoock/pixClean -p '*.tgz'
+npm install ./pixelclean-2.0.0.tgz
 ```
 
 L’archive se construit avec `npm pack` (qui lance `npm run build`) et se joint à la release du tag `v<version>`.

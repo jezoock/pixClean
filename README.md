@@ -70,10 +70,10 @@ PixelClean et dot-stash ne sont pas publiés sur npm : on installe les archives 
 ```bash
 npm install https://github.com/jezoock/dot-stash/releases/download/v0.3.0/dot-stash-0.3.0.tgz
 npm install @stencil/core@^4.45.2
-npm install https://github.com/jezoock/pixClean/releases/download/v0.1.0/pixelclean-0.1.0.tgz
+npm install https://github.com/jezoock/pixClean/releases/download/v2.0.0/pixelclean-2.0.0.tgz
 ```
 
-L'archive se construit avec `npm pack` (qui lance `npm run build`), puis se joint à la release GitHub du tag `v<version>`. Tant que le dépôt est privé, téléchargez-la d'abord (`gh release download v0.1.0 -R jezoock/pixClean -p '*.tgz'`) et installez le fichier.
+L'archive se construit avec `npm pack` (qui lance `npm run build`), puis se joint à la release GitHub du tag `v<version>`. Tant que le dépôt est privé, téléchargez-la d'abord (`gh release download v2.0.0 -R jezoock/pixClean -p '*.tgz'`) et installez le fichier.
 
 ### Avec un bundler (Vite, application Tauri 2…) — recommandé
 
@@ -280,8 +280,8 @@ La CI (`.github/workflows/ci.yml`) lance typecheck, lint, format, tests unitaire
 
 Une version se publie comme dot-stash : `npm pack` produit `pixelclean-<version>.tgz`, et le workflow `.github/workflows/release.yml` l'attache à une release GitHub. Il se déclenche sur un tag `v<version>` et ne publie rien si le tag ne correspond pas à la version de `package.json`, ou si `CHANGELOG.md` n'a pas de section `## [<version>]` (ses notes deviennent le corps de la release).
 
-1. Dans `CHANGELOG.md`, renommez `## [Unreleased]` en `## [0.2.0] - AAAA-MM-JJ` et ajoutez une section `## [Unreleased]` vide au-dessus.
-2. Mettez la version à jour dans `package.json` et `package-lock.json`, sans créer de tag : `npm version 0.2.0 --no-git-tag-version`.
+1. Dans `CHANGELOG.md`, renommez `## [Unreleased]` en `## [2.1.0] - AAAA-MM-JJ` et ajoutez une section `## [Unreleased]` vide au-dessus.
+2. Mettez la version à jour dans `package.json` et `package-lock.json`, sans créer de tag : `npm version 2.1.0 --no-git-tag-version`.
 3. Vérifiez l'archive : `npm run build`, puis `npm run check:package`.
 4. Commitez sur une branche, ouvrez une PR et faites-la merger dans `main`.
 5. Taguez le commit de `main` qui porte la version, puis poussez le tag : le workflow construit l'archive et crée la release.
@@ -290,26 +290,26 @@ Les commandes suivantes fonctionnent dans PowerShell (Windows) comme dans un she
 
 ```powershell
 # Étapes 1 à 3 : sur une branche dédiée
-git switch -c release/v0.2.0
-npm version 0.2.0 --no-git-tag-version
+git switch -c release/v2.1.0
+npm version 2.1.0 --no-git-tag-version
 npm run build
 npm run check:package
 git add package.json package-lock.json CHANGELOG.md
-git commit -m "chore(release): v0.2.0"
-git push -u origin release/v0.2.0
+git commit -m "chore(release): v2.1.0"
+git push -u origin release/v2.1.0
 
 # Étape 4 : après le merge de la PR dans main
 git switch main
 git pull
 
 # Étape 5 : tag et publication
-git tag v0.2.0
-git push origin v0.2.0
+git tag v2.1.0
+git push origin v2.1.0
 ```
 
 Si le workflow échoue après le push du tag, supprimez le tag, corrigez, puis repoussez-le :
 
 ```powershell
-git push origin --delete v0.2.0
-git tag --delete v0.2.0
+git push origin --delete v2.1.0
+git tag --delete v2.1.0
 ```
