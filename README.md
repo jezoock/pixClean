@@ -36,7 +36,7 @@ stencil.config.ts         sorties dist, dist-custom-elements, docs-readme et www
 | `dist/types/`                       | Déclarations de types (`HTMLPcEditorElement`, `JSX.PcEditor`…)                                   |
 | `www/`                              | Page de développement (`src/index.html`), servie par `npm start` et utilisée par les tests       |
 
-`exports` du `package.json` : `pixelclean` (types), `pixelclean/loader`, `pixelclean/components` (utilitaires du runtime : `setNonce`, `setAssetPath`…) et `pixelclean/components/pc-<nom>.js`.
+`exports` du `package.json` : `pixelclean` (types), `pixelclean/loader`, `pixelclean/components` (utilitaires du runtime : `setNonce`, `setAssetPath`…), `pixelclean/components/pc-<nom>.js`, `pixelclean/engine` (le moteur, sans DOM), `pixelclean/worker` (le worker du moteur) et `pixelclean/themes/pixelclean` (le thème SCSS, à importer dans l'hôte avec dot-stash installé).
 
 ### Light DOM
 
@@ -227,17 +227,56 @@ npm install
 npm start          # build de développement, page src/index.html sur http://localhost:3333 (rechargement à chaud)
 ```
 
-| Script                 | Rôle                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------ |
-| `npm start`            | `stencil build --dev --watch --serve` (écrit un build de développement dans `dist/`)             |
-| `npm run build`        | Build de production : `dist/`, `loader/`, `www/`, readme des composants et `src/components.d.ts` |
-| `npm run typecheck`    | `tsc --noEmit` (composants, moteur, tests)                                                       |
-| `npm run lint`         | ESLint                                                                                           |
-| `npm run format:check` | Prettier (`npm run format` pour corriger)                                                        |
-| `npm test`             | Tests unitaires (Vitest) : moteur et calculs de la vue                                           |
-| `npm run test:browser` | Tests navigateur du build de production (Playwright/Chromium) : lancer `npm run build` avant     |
-| `npm pack`             | Archive `pixelclean-<version>.tgz` (reconstruit le build de production)                          |
+| Script                  | Rôle                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `npm start`             | `stencil build --dev --watch --serve` (écrit un build de développement dans `dist/`)             |
+| `npm run build`         | Build de production : `dist/`, `loader/`, `www/`, readme des composants et `src/components.d.ts` |
+| `npm run typecheck`     | `tsc --noEmit` (composants, moteur, tests)                                                       |
+| `npm run lint`          | ESLint                                                                                           |
+| `npm run format:check`  | Prettier (`npm run format` pour corriger)                                                        |
+| `npm test`              | Tests unitaires (Vitest) : moteur et calculs de la vue                                           |
+| `npm run test:browser`  | Tests navigateur du build de production (Playwright/Chromium) : lancer `npm run build` avant     |
+| `npm pack`              | Archive `pixelclean-<version>.tgz` (reconstruit le build de production)                          |
+| `npm run check:package` | Crée l'archive sans la reconstruire et vérifie son contenu (`dist/` doit être construit)         |
 
 `npm run test:browser` vérifie, dans Chromium, que `<pc-editor>` et ses `ds-*` s'hydratent sans erreur ni requête en échec, avec le chargeur paresseux (`www/`) et avec les éléments autonomes regroupés par **Vite** dans un hôte qui définit lui-même certains `ds-*` ; que le thème reste dans l'éditeur (rien sur `html`, `body`, `:root`) et cède aux surcharges de l'hôte ; et qu'un `ds-field` est lisible sur le thème sombre (contrastes WCAG). `test/browser/worker.test.mjs` vérifie qu'un vrai worker renvoie un résultat, depuis le build servi tel quel et depuis un hôte Vite (worker par défaut et `pixelclean/worker?url`). `test/browser/viewport.test.mjs` pilote `<pc-viewport>` dans le build (modes, zoom sur le curseur, molette et pincement, déplacement, séparateur, grille, pipette, clavier, nettoyage à la déconnexion). `test/browser/palette.test.mjs` pilote `<pc-palette>` (source, palette de l'hôte et fichier importé, nombre de couleurs, modifications, fusion, ajout, mise en évidence dans la vue, pipette, clavier). Chromium s'installe avec `npx playwright install chromium`.
 
-La CI (`.github/workflows/ci.yml`) lance typecheck, lint, format, tests unitaires, build, vérification des fichiers générés, tests navigateur et `npm pack --dry-run`.
+La CI (`.github/workflows/ci.yml`) lance typecheck, lint, format, tests unitaires, build, vérification des fichiers générés, tests navigateur et `npm run check:package` (points d'entrée de `exports` présents, aucun test, fixture ni source hors du thème dans l'archive).
+
+## Release
+
+Une version se publie comme dot-stash : `npm pack` produit `pixelclean-<version>.tgz`, et le workflow `.github/workflows/release.yml` l'attache à une release GitHub. Il se déclenche sur un tag `v<version>` et ne publie rien si le tag ne correspond pas à la version de `package.json`, ou si `CHANGELOG.md` n'a pas de section `## [<version>]` (ses notes deviennent le corps de la release).
+
+1. Dans `CHANGELOG.md`, renommez `## [Unreleased]` en `## [0.2.0] - AAAA-MM-JJ` et ajoutez une section `## [Unreleased]` vide au-dessus.
+2. Mettez la version à jour dans `package.json` et `package-lock.json`, sans créer de tag : `npm version 0.2.0 --no-git-tag-version`.
+3. Vérifiez l'archive : `npm run build`, puis `npm run check:package`.
+4. Commitez sur une branche, ouvrez une PR et faites-la merger dans `main`.
+5. Taguez le commit de `main` qui porte la version, puis poussez le tag : le workflow construit l'archive et crée la release.
+
+Les commandes suivantes fonctionnent dans PowerShell (Windows) comme dans un shell POSIX. Windows PowerShell 5.1 n'accepte pas `&&` : une commande par ligne.
+
+```powershell
+# Étapes 1 à 3 : sur une branche dédiée
+git switch -c release/v0.2.0
+npm version 0.2.0 --no-git-tag-version
+npm run build
+npm run check:package
+git add package.json package-lock.json CHANGELOG.md
+git commit -m "chore(release): v0.2.0"
+git push -u origin release/v0.2.0
+
+# Étape 4 : après le merge de la PR dans main
+git switch main
+git pull
+
+# Étape 5 : tag et publication
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+Si le workflow échoue après le push du tag, supprimez le tag, corrigez, puis repoussez-le :
+
+```powershell
+git push origin --delete v0.2.0
+git tag --delete v0.2.0
+```

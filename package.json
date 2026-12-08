@@ -31,19 +31,28 @@
       "types": "./dist/components/pc-*.d.ts",
       "import": "./dist/components/pc-*.js"
     },
+    "./engine": {
+      "types": "./dist/types/engine/index.d.ts",
+      "import": "./dist/engine/index.js"
+    },
     "./worker": "./dist/worker/engine.worker.js",
+    "./themes/pixelclean": "./src/themes/pixelclean/index.scss",
+    "./themes/*": "./src/themes/*",
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },
   "files": [
     "dist/",
-    "loader/"
+    "loader/",
+    "src/themes/",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "start": "stencil build --dev --watch --serve",
-    "build": "stencil build --docs && node scripts/build-worker.mjs",
+    "build": "stencil build --docs && node scripts/build-worker.mjs && node scripts/build-engine.mjs",
     "prepack": "npm run clean && npm run build",
     "clean": "node -e \"for (const dir of ['dist', 'loader', 'www', '.stencil']) require('fs').rmSync(dir, { recursive: true, force: true })\"",
+    "check:package": "node scripts/check-package.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -56,11 +65,6 @@
   "peerDependencies": {
     "@stencil/core": "^4.45.2",
     "dot-stash": "^0.3.0"
-  },
-  "peerDependenciesMeta": {
-    "@stencil/core": {
-      "optional": true
-    }
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
