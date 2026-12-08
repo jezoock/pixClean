@@ -65,7 +65,7 @@ describe('history, presets, persistence', () => {
   });
 
   it('undoes and redoes with the buttons and the keyboard, one step per slider drag', async () => {
-    const undo = page.getByRole('button', { name: /^Annuler \(/ });
+    const undo = page.getByRole('button', { name: /^Défaire \(/ });
     const redo = page.getByRole('button', { name: /^Rétablir \(/ });
     assert.equal(await undo.getAttribute('aria-disabled'), 'true');
     const slider = page.locator('pc-grid-settings input[type=range]').first();

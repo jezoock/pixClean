@@ -84,6 +84,8 @@ async function openEditor({ viewport = { width: 1280, height: 800 }, deviceScale
     viewport.addEventListener('pcViewChange', event => window.__events.push({ type: 'view', detail: event.detail }));
   });
   await page.getByRole('button', { name: 'Sprite de test' }).click();
+  // The engine runs in a worker: wait for the result.
+  await page.evaluate(() => document.querySelector('pc-editor').getResult());
   await page.waitForSelector('pc-viewport .pc-viewport__canvas');
   await page.waitForFunction(() => document.querySelector('pc-viewport .pc-viewport__pane')?.clientWidth > 0);
   return { page, context, errors };

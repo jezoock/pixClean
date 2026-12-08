@@ -4,3 +4,9 @@ export type * from './components';
 
 // The engine off the main thread: see "Worker" in the README.
 export * from './worker';
+
+// The types of the public API of <pc-editor> (also exported by './components' above) and of the engine data it exchanges
+// with the host: see docs/integration.md.
+export type { PcApplyDetail, PcEditorMode, PcErrorDetail, PcErrorKind, PcImageInput, PcResultDetail, PcWorkerFactory } from './components/pc-editor/editor-api';
+export type { HostPaletteInput } from './components/pc-palette/palette-model';
+export type { EngineOptions, EngineOptionsInput, GridParams, PaletteEntry, PixelBuffer, ProcessResult, Rgb } from './engine';

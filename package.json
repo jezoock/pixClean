@@ -43,7 +43,7 @@
     "start": "stencil build --dev --watch --serve",
     "build": "stencil build --docs && node scripts/build-worker.mjs",
     "prepack": "npm run clean && npm run build",
-    "clean": "node -e \"for (const dir of ['dist', 'loader', 'www', '.stencil']) require('fs').rmSync(dir, { recursive: true, force: true })\"",
+    "clean": "node -e \"for (const dir of ['dist', 'loader', 'www', 'demo-dist', '.stencil']) require('fs').rmSync(dir, { recursive: true, force: true })\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -51,7 +51,9 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:browser": "node --test \"test/browser/**/*.test.mjs\""
+    "test:browser": "node --test \"test/browser/**/*.test.mjs\"",
+    "demo": "vite --config demo/vite.config.mjs",
+    "demo:build": "vite build --config demo/vite.config.mjs"
   },
   "peerDependencies": {
     "@stencil/core": "^4.45.2",
