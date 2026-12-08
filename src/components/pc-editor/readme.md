@@ -28,6 +28,8 @@ disconnected.
 | -------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ----------- |
 | `headingLevel` | `heading-level` | Heading level of the titles of the sidebar panels (`aria-level`), to fit the outline of the host page: the editor renders no heading element of its own.                                                                                                                                                                                         | `number`                          | `2`         |
 | `hostPalette`  | --              | The palette of the host application, the default palette of the filter: hex strings (`'#ff0000'`), `[r, g, b]` arrays or `{ id?, rgb }` objects (`id` is the host's identifier of the colour, given back by the engine). The user can then switch to automatic colours, recolour, lock, delete, merge or add colours, and import a palette file. | `HostPaletteInput[] \| undefined` | `undefined` |
+| `persist`      | `persist`       | Remembers the last settings and the user presets in the storage, and restores them at load. The settings are those of the presets: nothing that belongs to an image (grid, palette edits, background point). Off by default (the dev page turns it on): a host decides what its component writes.                                                | `boolean`                         | `false`     |
+| `storage`      | --              | Where `persist` writes: an object with `get(key)` and `set(key, value)` (synchronous or returning a promise), for a host that has its own storage (a Tauri store, a database…). Without it, `localStorage` (when it is available).                                                                                                               | `PcStorage \| undefined`          | `undefined` |
 
 
 ## Events
@@ -73,17 +75,17 @@ graph TD;
   pc-editor --> ds-trigger
   pc-editor --> ds-panel
   pc-editor --> pc-viewport
-  pc-grid-settings --> ds-field
-  pc-grid-settings --> ds-tooltip
-  pc-grid-settings --> ds-trigger
   pc-grid-settings --> ds-select
+  pc-grid-settings --> ds-field
+  pc-grid-settings --> ds-trigger
   pc-grid-settings --> ds-range
   pc-grid-settings --> ds-toggle
+  pc-grid-settings --> ds-tooltip
+  pc-export-settings --> ds-select
   pc-export-settings --> ds-field
   pc-export-settings --> ds-toggle-group
   pc-export-settings --> ds-toggle
   pc-export-settings --> ds-trigger
-  pc-export-settings --> ds-select
   pc-palette --> ds-select
   pc-palette --> ds-trigger
   pc-palette --> ds-toggle

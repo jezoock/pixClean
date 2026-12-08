@@ -1,4 +1,4 @@
-import { Component, Event, Host, Prop, h } from '@stencil/core';
+import { Component, Element, Event, Host, Prop, State, h } from '@stencil/core';
 import type { EventEmitter } from '@stencil/core';
 // The dot-stash components this panel renders (see pc-editor.tsx for why they are imported here).
 import 'dot-stash/components/ds-field.js';
@@ -7,9 +7,11 @@ import 'dot-stash/components/ds-select.js';
 import 'dot-stash/components/ds-toggle.js';
 import 'dot-stash/components/ds-tooltip.js';
 import 'dot-stash/components/ds-trigger.js';
-import { SAMPLING_MODES } from '../../engine';
-import type { EngineOptions, GridDetection, SamplingMode } from '../../engine';
-import { SAMPLING_LABELS, summarizeDetection } from '../settings/settings-state';
+import { BACKGROUND_MODES, COLOR_METRIC_NAMES, SAMPLING_MODES } from '../../engine';
+import type { BackgroundMode, ColorMetricName, EngineOptions, GridDetection, SamplingMode } from '../../engine';
+import { BUILTIN_PRESETS, PRESET_ERROR_LABELS, addPreset, isBuiltinId, renamePreset } from '../presets/presets';
+import type { Preset } from '../presets/presets';
+import { BACKGROUND_LABELS, METRIC_LABELS, SAMPLING_LABELS, formatColorList, parseColorList, summarizeDetection } from '../settings/settings-state';
 import type { GridPatch } from '../settings/settings-state';
 
 /** Reads a finite number from a native input, or undefined while it holds none (empty, partial). */
@@ -18,16 +20,30 @@ const numberOf = (input: HTMLInputElement): number | undefined => {
   return Number.isFinite(value) ? value : undefined;
 };
 
+/** What `pcPresetRename` carries. */
+export interface PresetRenameDetail {
+  id: string;
+  name: string;
+}
+
+interface SelectEntry {
+  value: string;
+  label: string;
+}
+
 /**
- * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
- * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
- * owns the state (`EngineOptions`) and sends it back down.
+ * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
+ * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
+ * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
+ * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
  */
 @Component({
   tag: 'pc-grid-settings',
   shadow: false,
 })
 export class PcGridSettings {
+  @Element() host!: HTMLElement;
+
   /** The options the panel shows (normalized `EngineOptions`). */
   @Prop() options!: EngineOptions;
 
@@ -37,15 +53,93 @@ export class PcGridSettings {
   /** Disables the controls (no image to clean yet). */
   @Prop() disabled: boolean = false;
 
-  /** A change of the grid and anti-mixel options: only the changed keys (`GridPatch`). */
+  /** The presets of the menu: the built-in ones first, then the user's (`id`, `name`). */
+  @Prop() presets: readonly Preset[] = BUILTIN_PRESETS;
+
+  /** The id of the preset whose settings the options have now, or null (shown as "Personnalisé"). */
+  @Prop() presetId: string | null = null;
+
+  /** The eyedropper of the view is waiting for the user to click the background colour. */
+  @Prop() picking: boolean = false;
+
+  /** A change of the grid, anti-mixel and background options: only the changed keys (`GridPatch`). */
   @Event() pcGridChange!: EventEmitter<GridPatch>;
 
   /** The user asked for an auto-detection of the grid. */
   @Event() pcAutoDetect!: EventEmitter<void>;
 
+  /** The user chose a preset: the detail is its id. */
+  @Event() pcPresetApply!: EventEmitter<string>;
+
+  /** The user saves the current settings as a new preset: the detail is the name. */
+  @Event() pcPresetSave!: EventEmitter<string>;
+
+  /** The user renamed a user preset. */
+  @Event() pcPresetRename!: EventEmitter<PresetRenameDetail>;
+
+  /** The user deleted a user preset: the detail is its id. */
+  @Event() pcPresetDelete!: EventEmitter<string>;
+
+  /** The user starts (`true`) or cancels (`false`) picking the background point in the view. */
+  @Event() pcBackgroundPick!: EventEmitter<boolean>;
+
+  /** Naming a preset: a new one (`save`) or the selected one (`rename`). */
+  @State() naming: 'save' | 'rename' | null = null;
+  @State() nameError = '';
+  @State() confirmDelete = false;
+
+  private nameInput?: HTMLInputElement;
+  /** The select the user just changed: it is rebuilt with its new value (see `select`), so it gets the focus back. */
+  private refocus: string | null = null;
+  /** The name field was just opened: the next render fills it and focuses it. */
+  private focusName: 'save' | 'rename' | null = null;
+
+  componentDidRender() {
+    if (this.refocus) {
+      this.host.querySelector<HTMLSelectElement>(`[data-select="${this.refocus}"] select`)?.focus();
+      this.refocus = null;
+    }
+    if (this.focusName && this.nameInput) {
+      this.nameInput.value = this.focusName === 'rename' ? (this.userPreset?.name ?? '') : '';
+      this.nameInput.focus();
+      this.nameInput.select();
+      this.focusName = null;
+    }
+  }
+
   private readonly change = (patch: GridPatch): void => {
     this.pcGridChange.emit(patch);
   };
+
+  /**
+   * A ds-select whose box follows `value`. The box of a ds-select only shows what the user chose, so a value changed from
+   * outside (an undo, a preset) would leave it stale: the select is rebuilt (`key`) when its value or its list changes.
+   */
+  private select(name: string, label: string, value: string, entries: readonly SelectEntry[], onChange: (value: string) => void, disabled = false) {
+    const signature = entries.map(entry => `${entry.value}:${entry.label}`).join('|');
+    return (
+      <ds-select
+        key={`${name}/${value}/${signature}`}
+        data-select={name}
+        label={label}
+        mods="sm"
+        default-value={value}
+        disabled={disabled}
+        onValueChange={(event: CustomEvent<{ selectedOption?: HTMLOptionElement }>) => {
+          const next = event.detail.selectedOption?.value;
+          if (next === undefined || next === value) return;
+          this.refocus = name;
+          onChange(next);
+        }}
+      >
+        {entries.map(entry => (
+          <option key={entry.value} value={entry.value} selected={entry.value === value}>
+            {entry.label}
+          </option>
+        ))}
+      </ds-select>
+    );
+  }
 
   private numberField(label: string, key: 'pixelSize' | 'offsetX' | 'offsetY', min: number, suffix?: string) {
     return (
@@ -70,11 +164,205 @@ export class PcGridSettings {
     );
   }
 
+  private get userPreset(): Preset | undefined {
+    const preset = this.presets.find(p => p.id === this.presetId);
+    return preset && !isBuiltinId(preset.id) ? preset : undefined;
+  }
+
+  private startNaming(mode: 'save' | 'rename') {
+    this.naming = mode;
+    this.nameError = '';
+    this.confirmDelete = false;
+    this.focusName = mode;
+  }
+
+  private stopNaming() {
+    this.naming = null;
+    this.nameError = '';
+  }
+
+  private submitName() {
+    const name = this.nameInput?.value ?? '';
+    const user = this.presets.filter(p => !isBuiltinId(p.id));
+    // The same checks as the editor's, so that the message shows here and the panel stays open on a refusal.
+    const verdict = this.naming === 'rename' && this.userPreset ? renamePreset(user, this.userPreset.id, name) : addPreset(user, name, this.options);
+    if (!verdict.ok) {
+      this.nameError = PRESET_ERROR_LABELS[verdict.error];
+      return;
+    }
+    if (this.naming === 'rename' && this.userPreset) this.pcPresetRename.emit({ id: this.userPreset.id, name });
+    else this.pcPresetSave.emit(name);
+    this.stopNaming();
+  }
+
+  private renderPresets() {
+    const { presets, presetId } = this;
+    const entries: SelectEntry[] = [{ value: '', label: 'Personnalisé' }, ...presets.map(p => ({ value: p.id, label: isBuiltinId(p.id) ? p.name : `${p.name} (perso)` }))];
+    const user = this.userPreset;
+    return (
+      <div class="pc-settings__presets">
+        <div class="pc-settings__field">
+          <span class="pc-settings__label">Préréglage</span>
+          {this.select('preset', 'Préréglage', presetId ?? '', entries, value => {
+            this.confirmDelete = false;
+            if (value) this.pcPresetApply.emit(value);
+          })}
+        </div>
+        <div class="pc-settings__actions">
+          <ds-trigger type="button" mods="stl-3,sm" onClick={() => this.startNaming('save')}>
+            Enregistrer sous…
+          </ds-trigger>
+          {user && (
+            <ds-trigger type="button" mods="stl-3,sm" onClick={() => this.startNaming('rename')}>
+              Renommer
+            </ds-trigger>
+          )}
+          {user && (
+            <ds-trigger
+              type="button"
+              mods="stl-3,sm"
+              onClick={() => {
+                if (this.confirmDelete) {
+                  this.confirmDelete = false;
+                  this.pcPresetDelete.emit(user.id);
+                } else this.confirmDelete = true;
+              }}
+            >
+              {this.confirmDelete ? 'Confirmer la suppression' : 'Supprimer'}
+            </ds-trigger>
+          )}
+        </div>
+        {this.naming && (
+          <div class="pc-settings__naming">
+            <ds-field
+              label={this.naming === 'rename' ? 'Nouveau nom' : 'Nom du préréglage'}
+              hint="Les réglages d’image (grille, palette modifiée, point de fond) ne sont pas enregistrés."
+            >
+              <input
+                type="text"
+                maxLength={40}
+                autocomplete="off"
+                ref={element => (this.nameInput = element)}
+                onKeyDown={(event: KeyboardEvent) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    this.submitName();
+                  } else if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    this.stopNaming();
+                  }
+                }}
+              />
+            </ds-field>
+            {this.nameError && (
+              <p class="pc-settings__error" role="alert">
+                {this.nameError}
+              </p>
+            )}
+            <div class="pc-settings__actions">
+              <ds-trigger type="button" mods="stl-1,sm" onClick={() => this.submitName()}>
+                Enregistrer
+              </ds-trigger>
+              <ds-trigger type="button" mods="stl-3,sm" onClick={() => this.stopNaming()}>
+                Annuler
+              </ds-trigger>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  private renderBackground() {
+    const { background } = this.options;
+    const mode = background.mode;
+    const point = background.point;
+    return (
+      <div class="pc-settings__group">
+        <span class="pc-settings__label">Fond</span>
+        {this.select(
+          'background-mode',
+          'Suppression du fond',
+          mode,
+          BACKGROUND_MODES.map(value => ({ value, label: BACKGROUND_LABELS[value] })),
+          value => this.change({ background: { mode: value as BackgroundMode } }),
+          this.disabled,
+        )}
+
+        {mode === 'color' && (
+          <ds-field label="Couleurs du fond" hint="Jusqu’à 8 couleurs hexadécimales, séparées par une virgule.">
+            <input
+              type="text"
+              autocomplete="off"
+              spellcheck={false}
+              placeholder="#00ff00, #ffffff"
+              value={formatColorList(background.colors)}
+              disabled={this.disabled}
+              onChange={(event: Event) => {
+                const input = event.currentTarget as HTMLInputElement;
+                const colors = parseColorList(input.value);
+                // An invalid text goes back to the colours in the options.
+                if (colors) this.change({ background: { colors } });
+                else input.value = formatColorList(background.colors);
+              }}
+            />
+          </ds-field>
+        )}
+
+        {mode === 'point' && (
+          <div class="pc-settings__detect">
+            <ds-trigger type="button" mods={this.picking ? 'stl-1,sm' : 'stl-2,sm'} disabled={this.disabled} onClick={() => this.pcBackgroundPick.emit(!this.picking)}>
+              {this.picking ? 'Annuler la pipette' : 'Pipette sur l’image'}
+            </ds-trigger>
+            <p class="pc-settings__detection" role="status" data-testid="background-point">
+              {this.picking ? 'Cliquez sur la couleur du fond dans l’image source.' : point ? `Point : ${point.x}, ${point.y}` : 'Aucun point choisi : rien n’est retiré.'}
+            </p>
+          </div>
+        )}
+
+        {mode !== 'off' && (
+          <div class="pc-settings__range">
+            <div class="pc-settings__range-head">
+              <span class="pc-settings__label">Tolérance du fond</span>
+              <output class="pc-settings__value">{background.tolerance}</output>
+            </div>
+            <ds-range>
+              <input
+                type="range"
+                min="0"
+                max="255"
+                step="1"
+                aria-label="Tolérance du fond"
+                value={String(background.tolerance)}
+                disabled={this.disabled}
+                onInput={(event: Event) => this.change({ background: { tolerance: Number((event.currentTarget as HTMLInputElement).value) } })}
+              />
+            </ds-range>
+          </div>
+        )}
+
+        {mode !== 'off' && (
+          <label class="pc-settings__choice">
+            <ds-toggle
+              type="switch"
+              checked={background.connectedOnly}
+              disabled={this.disabled}
+              onToggle={(event: Event) => this.change({ background: { connectedOnly: (event as CustomEvent<{ checked: boolean }>).detail.checked } })}
+            ></ds-toggle>
+            <span>Seulement le fond relié aux bords</span>
+          </label>
+        )}
+      </div>
+    );
+  }
+
   render() {
     const { options, detection } = this;
     const summary = detection && summarizeDetection(detection);
     return (
       <Host class="pc-settings">
+        {this.renderPresets()}
+
         <div class="pc-settings__detect">
           <ds-tooltip has-arrow>
             <ds-trigger type="button" mods="stl-2,sm" disabled={this.disabled} onClick={() => this.pcAutoDetect.emit()}>
@@ -99,22 +387,26 @@ export class PcGridSettings {
 
         <div class="pc-settings__field">
           <span class="pc-settings__label">Échantillonnage</span>
-          <ds-select
-            label="Échantillonnage"
-            mods="sm"
-            default-value={options.samplingMode}
-            onValueChange={(event: CustomEvent<{ selectedOption?: HTMLOptionElement }>) => {
-              const value = event.detail.selectedOption?.value as SamplingMode | undefined;
-              if (value && SAMPLING_MODES.includes(value)) this.change({ samplingMode: value });
-            }}
-            disabled={this.disabled}
-          >
-            {SAMPLING_MODES.map(mode => (
-              <option key={mode} value={mode} selected={mode === options.samplingMode}>
-                {SAMPLING_LABELS[mode]}
-              </option>
-            ))}
-          </ds-select>
+          {this.select(
+            'sampling',
+            'Échantillonnage',
+            options.samplingMode,
+            SAMPLING_MODES.map(value => ({ value, label: SAMPLING_LABELS[value] })),
+            value => this.change({ samplingMode: value as SamplingMode }),
+            this.disabled,
+          )}
+        </div>
+
+        <div class="pc-settings__field">
+          <span class="pc-settings__label">Distance des couleurs</span>
+          {this.select(
+            'metric',
+            'Distance des couleurs',
+            options.metric,
+            COLOR_METRIC_NAMES.map(value => ({ value, label: METRIC_LABELS[value] })),
+            value => this.change({ metric: value as ColorMetricName }),
+            this.disabled,
+          )}
         </div>
 
         <div class="pc-settings__range">
@@ -147,6 +439,8 @@ export class PcGridSettings {
           ></ds-toggle>
           <span>Éliminer les pixels isolés</span>
         </label>
+
+        {this.renderBackground()}
       </Host>
     );
   }

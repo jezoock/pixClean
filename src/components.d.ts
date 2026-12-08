@@ -6,16 +6,22 @@
  */
 import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
 import { HostPaletteInput, PaletteHighlightDetail, PaletteSettings, PickedColor } from "./components/pc-palette/palette-model";
-import { EngineOptions, GridDetection, GridParams, PixelBuffer, ProcessResult } from "./engine";
+import { PcStorage } from "./components/persistence/persistence";
+import { EngineOptions, GridDetection, GridParams, OutputOptions, PixelBuffer, ProcessResult } from "./engine";
 import { ExportFile, ExportKind } from "./components/settings/export-state";
 import { ExportSettingsDetail } from "./components/pc-export-settings/pc-export-settings";
+import { Preset } from "./components/presets/presets";
 import { GridPatch } from "./components/settings/settings-state";
+import { PresetRenameDetail } from "./components/pc-grid-settings/pc-grid-settings";
 import { PickColorDetail, ViewChangeDetail, ViewMode } from "./components/pc-viewport/pc-viewport";
 export { HostPaletteInput, PaletteHighlightDetail, PaletteSettings, PickedColor } from "./components/pc-palette/palette-model";
-export { EngineOptions, GridDetection, GridParams, PixelBuffer, ProcessResult } from "./engine";
+export { PcStorage } from "./components/persistence/persistence";
+export { EngineOptions, GridDetection, GridParams, OutputOptions, PixelBuffer, ProcessResult } from "./engine";
 export { ExportFile, ExportKind } from "./components/settings/export-state";
 export { ExportSettingsDetail } from "./components/pc-export-settings/pc-export-settings";
+export { Preset } from "./components/presets/presets";
 export { GridPatch } from "./components/settings/settings-state";
+export { PresetRenameDetail } from "./components/pc-grid-settings/pc-grid-settings";
 export { PickColorDetail, ViewChangeDetail, ViewMode } from "./components/pc-viewport/pc-viewport";
 export namespace Components {
     /**
@@ -41,6 +47,15 @@ export namespace Components {
           * The palette of the host application, the default palette of the filter: hex strings (`'#ff0000'`), `[r, g, b]` arrays or `{ id?, rgb }` objects (`id` is the host's identifier of the colour, given back by the engine). The user can then switch to automatic colours, recolour, lock, delete, merge or add colours, and import a palette file.
          */
         "hostPalette"?: HostPaletteInput[];
+        /**
+          * Remembers the last settings and the user presets in the storage, and restores them at load. The settings are those of the presets: nothing that belongs to an image (grid, palette edits, background point). Off by default (the dev page turns it on): a host decides what its component writes.
+          * @default false
+         */
+        "persist": boolean;
+        /**
+          * Where `persist` writes: an object with `get(key)` and `set(key, value)` (synchronous or returning a promise), for a host that has its own storage (a Tauri store, a database…). Without it, `localStorage` (when it is available).
+         */
+        "storage"?: PcStorage;
     }
     /**
      * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
@@ -58,14 +73,19 @@ export namespace Components {
          */
         "exportFile": (kind: ExportKind) => Promise<void>;
         /**
+          * The output size options of the engine (`options.output`): the size of the rendered image. Without them, the group is not shown.
+         */
+        "output"?: OutputOptions;
+        /**
           * The engine result to export (the palette as edited). Without it, the export buttons are disabled.
          */
         "result"?: ProcessResult;
     }
     /**
-     * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
-     * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
-     * owns the state (`EngineOptions`) and sends it back down.
+     * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
+     * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
+     * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
+     * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
      */
     interface PcGridSettings {
         /**
@@ -81,6 +101,21 @@ export namespace Components {
           * The options the panel shows (normalized `EngineOptions`).
          */
         "options": EngineOptions;
+        /**
+          * The eyedropper of the view is waiting for the user to click the background colour.
+          * @default false
+         */
+        "picking": boolean;
+        /**
+          * The id of the preset whose settings the options have now, or null (shown as "Personnalisé").
+          * @default null
+         */
+        "presetId": string | null;
+        /**
+          * The presets of the menu: the built-in ones first, then the user's (`id`, `name`).
+          * @default BUILTIN_PRESETS
+         */
+        "presets": readonly Preset[];
     }
     /**
      * The palette of the result as a panel: where the palette comes from (the image, or a palette of the host or of a file),
@@ -223,6 +258,7 @@ declare global {
     };
     interface HTMLPcExportSettingsElementEventMap {
         "pcExport": ExportFile;
+        "pcOutputChange": Partial<OutputOptions>;
         "pcExportSettingsChange": ExportSettingsDetail;
     }
     /**
@@ -247,11 +283,17 @@ declare global {
     interface HTMLPcGridSettingsElementEventMap {
         "pcGridChange": GridPatch;
         "pcAutoDetect": void;
+        "pcPresetApply": string;
+        "pcPresetSave": string;
+        "pcPresetRename": PresetRenameDetail;
+        "pcPresetDelete": string;
+        "pcBackgroundPick": boolean;
     }
     /**
-     * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
-     * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
-     * owns the state (`EngineOptions`) and sends it back down.
+     * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
+     * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
+     * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
+     * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
      */
     interface HTMLPcGridSettingsElement extends Components.PcGridSettings, HTMLStencilElement {
         addEventListener<K extends keyof HTMLPcGridSettingsElementEventMap>(type: K, listener: (this: HTMLPcGridSettingsElement, ev: PcGridSettingsCustomEvent<HTMLPcGridSettingsElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
@@ -367,6 +409,15 @@ declare namespace LocalJSX {
           * The options changed (grid settings, a new image): the detail is the normalized `EngineOptions`.
          */
         "onPcOptionsChange"?: (event: PcEditorCustomEvent<EngineOptions>) => void;
+        /**
+          * Remembers the last settings and the user presets in the storage, and restores them at load. The settings are those of the presets: nothing that belongs to an image (grid, palette edits, background point). Off by default (the dev page turns it on): a host decides what its component writes.
+          * @default false
+         */
+        "persist"?: boolean;
+        /**
+          * Where `persist` writes: an object with `get(key)` and `set(key, value)` (synchronous or returning a promise), for a host that has its own storage (a Tauri store, a database…). Without it, `localStorage` (when it is available).
+         */
+        "storage"?: PcStorage;
     }
     /**
      * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
@@ -388,14 +439,23 @@ declare namespace LocalJSX {
          */
         "onPcExportSettingsChange"?: (event: PcExportSettingsCustomEvent<ExportSettingsDetail>) => void;
         /**
+          * A change of the output size of the engine (the editor owns it, as part of the engine options): only the changed keys.
+         */
+        "onPcOutputChange"?: (event: PcExportSettingsCustomEvent<Partial<OutputOptions>>) => void;
+        /**
+          * The output size options of the engine (`options.output`): the size of the rendered image. Without them, the group is not shown.
+         */
+        "output"?: OutputOptions;
+        /**
           * The engine result to export (the palette as edited). Without it, the export buttons are disabled.
          */
         "result"?: ProcessResult;
     }
     /**
-     * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
-     * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
-     * owns the state (`EngineOptions`) and sends it back down.
+     * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
+     * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
+     * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
+     * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
      */
     interface PcGridSettings {
         /**
@@ -412,13 +472,48 @@ declare namespace LocalJSX {
          */
         "onPcAutoDetect"?: (event: PcGridSettingsCustomEvent<void>) => void;
         /**
-          * A change of the grid and anti-mixel options: only the changed keys (`GridPatch`).
+          * The user starts (`true`) or cancels (`false`) picking the background point in the view.
+         */
+        "onPcBackgroundPick"?: (event: PcGridSettingsCustomEvent<boolean>) => void;
+        /**
+          * A change of the grid, anti-mixel and background options: only the changed keys (`GridPatch`).
          */
         "onPcGridChange"?: (event: PcGridSettingsCustomEvent<GridPatch>) => void;
+        /**
+          * The user chose a preset: the detail is its id.
+         */
+        "onPcPresetApply"?: (event: PcGridSettingsCustomEvent<string>) => void;
+        /**
+          * The user deleted a user preset: the detail is its id.
+         */
+        "onPcPresetDelete"?: (event: PcGridSettingsCustomEvent<string>) => void;
+        /**
+          * The user renamed a user preset.
+         */
+        "onPcPresetRename"?: (event: PcGridSettingsCustomEvent<PresetRenameDetail>) => void;
+        /**
+          * The user saves the current settings as a new preset: the detail is the name.
+         */
+        "onPcPresetSave"?: (event: PcGridSettingsCustomEvent<string>) => void;
         /**
           * The options the panel shows (normalized `EngineOptions`).
          */
         "options": EngineOptions;
+        /**
+          * The eyedropper of the view is waiting for the user to click the background colour.
+          * @default false
+         */
+        "picking"?: boolean;
+        /**
+          * The id of the preset whose settings the options have now, or null (shown as "Personnalisé").
+          * @default null
+         */
+        "presetId"?: string | null;
+        /**
+          * The presets of the menu: the built-in ones first, then the user's (`id`, `name`).
+          * @default BUILTIN_PRESETS
+         */
+        "presets"?: readonly Preset[];
     }
     /**
      * The palette of the result as a panel: where the palette comes from (the image, or a palette of the host or of a file),
@@ -506,12 +601,15 @@ declare namespace LocalJSX {
 
     interface PcEditorAttributes {
         "headingLevel": number;
+        "persist": boolean;
     }
     interface PcExportSettingsAttributes {
         "basename": string;
     }
     interface PcGridSettingsAttributes {
         "disabled": boolean;
+        "presetId": string | null;
+        "picking": boolean;
     }
     interface PcViewportAttributes {
         "mode": ViewMode;
@@ -552,9 +650,10 @@ declare module "@stencil/core" {
              */
             "pc-export-settings": LocalJSX.IntrinsicElements["pc-export-settings"] & JSXBase.HTMLAttributes<HTMLPcExportSettingsElement>;
             /**
-             * The "Grille & anti-mixels" panel: auto-detection of the grid (with its result and confidence), pixel size, offset,
-             * sampling mode, alpha threshold and despeckle. It only renders `options` and reports the changes as events: the editor
-             * owns the state (`EngineOptions`) and sends it back down.
+             * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
+             * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
+             * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
+             * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
              */
             "pc-grid-settings": LocalJSX.IntrinsicElements["pc-grid-settings"] & JSXBase.HTMLAttributes<HTMLPcGridSettingsElement>;
             /**

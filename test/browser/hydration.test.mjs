@@ -118,7 +118,7 @@ describe('the lazy loader (www/, production build)', () => {
     );
     assert.deepEqual(
       editor.triggers.map(({ text, button }) => ({ text, button })),
-      ['Importer', 'Sprite de test', 'Exporter PNG'].map(text => ({ text, button: true })),
+      ['Importer', 'Annuler', 'Rétablir', 'Sprite de test', 'Exporter PNG'].map(text => ({ text, button: true })),
     );
     assert.ok(editor.view, 'the view region is rendered');
     assert.deepEqual(editor.ids, [], 'the editor renders no id of its own');

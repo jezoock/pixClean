@@ -13,10 +13,11 @@ host cancels the event (`preventDefault()`) to take the file itself.
 
 ## Properties
 
-| Property   | Attribute  | Description                                                                                       | Type                         | Default        |
-| ---------- | ---------- | ------------------------------------------------------------------------------------------------- | ---------------------------- | -------------- |
-| `basename` | `basename` | Base name of the exported files, without extension.                                               | `string`                     | `'pixelclean'` |
-| `result`   | --         | The engine result to export (the palette as edited). Without it, the export buttons are disabled. | `ProcessResult \| undefined` | `undefined`    |
+| Property   | Attribute  | Description                                                                                                                     | Type                         | Default        |
+| ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | -------------- |
+| `basename` | `basename` | Base name of the exported files, without extension.                                                                             | `string`                     | `'pixelclean'` |
+| `output`   | --         | The output size options of the engine (`options.output`): the size of the rendered image. Without them, the group is not shown. | `OutputOptions \| undefined` | `undefined`    |
+| `result`   | --         | The engine result to export (the palette as edited). Without it, the export buttons are disabled.                               | `ProcessResult \| undefined` | `undefined`    |
 
 
 ## Events
@@ -25,6 +26,7 @@ host cancels the event (`preventDefault()`) to take the file itself.
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | `pcExport`               | An export is ready: the detail is the file (`kind`, `filename`, `mime`, `data`, `blob`). Cancelable: when the host calls `preventDefault()`, the component does not download it. | `CustomEvent<ExportFile>`           |
 | `pcExportSettingsChange` | A change of the export settings.                                                                                                                                                 | `CustomEvent<ExportSettingsDetail>` |
+| `pcOutputChange`         | A change of the output size of the engine (the editor owns it, as part of the engine options): only the changed keys.                                                            | `CustomEvent<OutputOptions>`        |
 
 
 ## Methods
@@ -54,20 +56,20 @@ Type: `Promise<void>`
 
 ### Depends on
 
+- ds-select
 - ds-field
 - ds-toggle-group
 - ds-toggle
 - ds-trigger
-- ds-select
 
 ### Graph
 ```mermaid
 graph TD;
+  pc-export-settings --> ds-select
   pc-export-settings --> ds-field
   pc-export-settings --> ds-toggle-group
   pc-export-settings --> ds-toggle
   pc-export-settings --> ds-trigger
-  pc-export-settings --> ds-select
   pc-editor --> pc-export-settings
   style pc-export-settings fill:#f9f,stroke:#333,stroke-width:4px
 ```
