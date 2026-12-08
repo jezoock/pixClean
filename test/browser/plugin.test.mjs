@@ -75,7 +75,7 @@ async function hostFlow(url) {
   await page.click('[data-host=open]');
   await page.waitForSelector('ds-modal pc-editor.hydrated');
   assert.equal(await page.evaluate(() => document.querySelector('[data-host=modal]').shown), true);
-  assert.deepEqual(await actions(page), ['Annuler', 'Appliquer']);
+  assert.deepEqual(await actions(page), ['Défaire', 'Rétablir', 'Annuler', 'Appliquer']);
   assert.equal(await page.locator('pc-editor .pc-editor__file').count(), 0, 'no import in plugin mode');
   // The result comes from a worker.
   await page.waitForFunction(() => window.hostDemo.results > 0);
@@ -132,7 +132,7 @@ describe('the demo app', () => {
     const { page, context, errors } = await open(`${url}/index.html`);
     await page.waitForSelector('pc-editor.hydrated');
     assert.equal(await page.evaluate(() => document.querySelector('pc-editor').mode), 'standalone');
-    assert.deepEqual(await actions(page), ['Importer', 'Sprite de test', 'Exporter PNG']);
+    assert.deepEqual(await actions(page), ['Défaire', 'Rétablir', 'Importer', 'Sprite de test', 'Exporter PNG']);
     await page.getByRole('button', { name: 'Sprite de test' }).click();
     const result = await page.evaluate(() => document.querySelector('pc-editor').getResult());
     assert.ok(result.result.gridWidth > 0);
@@ -304,7 +304,7 @@ describe('the API of <pc-editor>', () => {
       editor.hostPalette = ['#14145a', { id: 'red', rgb: [220, 40, 40] }];
       editor.image = window.checker(4, 4);
     });
-    assert.deepEqual(await actions(page), ['Annuler', 'Appliquer']);
+    assert.deepEqual(await actions(page), ['Défaire', 'Rétablir', 'Annuler', 'Appliquer']);
     assert.equal(await page.getAttribute('pc-editor', 'mode'), 'plugin');
     await page.evaluate(() => document.querySelector('pc-editor').getResult());
     await page.getByRole('button', { name: 'Appliquer' }).click();
@@ -357,7 +357,7 @@ describe('the API of <pc-editor>', () => {
 
     // Back to standalone: the import actions again.
     await page.evaluate(() => (document.querySelector('pc-editor').mode = 'standalone'));
-    assert.deepEqual(await actions(page), ['Importer', 'Sprite de test', 'Exporter PNG']);
+    assert.deepEqual(await actions(page), ['Défaire', 'Rétablir', 'Importer', 'Sprite de test', 'Exporter PNG']);
     assert.deepEqual(errors, []);
     await context.close();
   });

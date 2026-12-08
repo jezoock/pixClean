@@ -1,4 +1,4 @@
-import type { PixelBuffer } from '../../engine';
+import type { PixelBuffer, ProcessResult } from '../../engine';
 
 /** The DOM side of the engine buffers: canvases and files in, canvases out. The engine itself never touches the DOM. */
 
@@ -39,4 +39,22 @@ export async function fileToPixelBuffer(file: Blob): Promise<PixelBuffer> {
   } finally {
     bitmap.close();
   }
+}
+
+/**
+ * The result at grid resolution (one pixel per cell), whatever the output size of the options: the view and the picker work
+ * on cells. In `grid` mode that is `result.image` itself; otherwise it is rebuilt from the indices and the palette.
+ */
+export function gridImageOf(result: Pick<ProcessResult, 'gridWidth' | 'gridHeight' | 'indices' | 'palette' | 'image'>): PixelBuffer {
+  const { gridWidth: width, gridHeight: height, image } = result;
+  if (image.width === width && image.height === height) return image;
+  const colors = new Map<number, [number, number, number]>();
+  for (const entry of result.palette) colors.set(entry.index, entry.rgb);
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    const rgb = colors.get(result.indices[i]);
+    if (!rgb) continue;
+    data.set([rgb[0], rgb[1], rgb[2], 255], i * 4);
+  }
+  return { width, height, data };
 }

@@ -38,6 +38,8 @@ disconnected.
 | `image`         | `image`         | The image to clean: a `PixelBuffer` or `ImageData`, an `HTMLImageElement`, `HTMLCanvasElement` or `ImageBitmap`, a `Blob`/`File`, or a URL (see `PcImageInput`). It is copied or decoded, and its grid detected unless `options` gives one. Same as `setImage()`.                                                                                | `Blob \| HTMLCanvasElement \| HTMLImageElement \| ImageBitmap \| ImageData \| OffscreenCanvas \| PixelBuffer \| URL \| string \| undefined`                                                                                                                                                                                         | `undefined`    |
 | `mode`          | `mode`          | `standalone` (default): the demo app, with the "Importer", "Sprite de test" and "Exporter PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and "Appliquer" (`pcApply`).                                                                                 | `"plugin" \| "standalone"`                                                                                                                                                                                                                                                                                                          | `'standalone'` |
 | `options`       | --              | Engine options to start from (`EngineOptionsInput`: any subset, normalized), e.g. the `options` of an earlier `pcApply`. Two-way: the editor sends its options with `pcChange`; giving them back here changes nothing. A `pixelSize` here is applied to the next image instead of the grid detection.                                            | `Partial<Omit<EngineOptions, "version" \| "palette" \| "background" \| "output">> & { version?: number \| undefined; background?: BackgroundOptionsInput \| undefined; palette?: PaletteOptionsInput \| undefined; output?: Partial<OutputOptions> \| undefined; paletteOverrides?: PaletteOverride[] \| undefined; } \| undefined` | `undefined`    |
+| `persist`       | `persist`       | Remembers the last settings and the user presets in the storage, and restores them at load (unless the host gives `options`). The settings are those of the presets: nothing that belongs to an image (grid, palette edits, background point). Off by default (the dev page turns it on): a host decides what its component writes.              | `boolean`                                                                                                                                                                                                                                                                                                                           | `false`        |
+| `storage`       | --              | Where `persist` writes: an object with `get(key)` and `set(key, value)` (synchronous or returning a promise), for a host that has its own storage (a Tauri store, a database…). Without it, `localStorage` (when it is available).                                                                                                               | `PcStorage \| undefined`                                                                                                                                                                                                                                                                                                            | `undefined`    |
 | `workerFactory` | --              | Builds the engine worker (wins over `workerUrl`): a worker of the host's bundle, a worker from a Blob…                                                                                                                                                                                                                                           | `(() => WorkerLike \| Worker) \| undefined`                                                                                                                                                                                                                                                                                         | `undefined`    |
 | `workerUrl`     | `worker-url`    | URL of the engine worker script (module), e.g. `pixelclean/worker?url` with Vite, or an asset URL in Tauri.                                                                                                                                                                                                                                      | `string \| undefined`                                                                                                                                                                                                                                                                                                               | `undefined`    |
 
@@ -146,17 +148,17 @@ graph TD;
   pc-editor --> pc-viewport
   pc-editor --> ds-loader
   pc-editor --> ds-toaster
-  pc-grid-settings --> ds-field
-  pc-grid-settings --> ds-tooltip
-  pc-grid-settings --> ds-trigger
   pc-grid-settings --> ds-select
+  pc-grid-settings --> ds-field
+  pc-grid-settings --> ds-trigger
   pc-grid-settings --> ds-range
   pc-grid-settings --> ds-toggle
+  pc-grid-settings --> ds-tooltip
+  pc-export-settings --> ds-select
   pc-export-settings --> ds-field
   pc-export-settings --> ds-toggle-group
   pc-export-settings --> ds-toggle
   pc-export-settings --> ds-trigger
-  pc-export-settings --> ds-select
   pc-palette --> ds-select
   pc-palette --> ds-trigger
   pc-palette --> ds-toggle

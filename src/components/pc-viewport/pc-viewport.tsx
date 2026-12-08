@@ -5,7 +5,7 @@ import 'dot-stash/components/ds-toggle.js';
 import 'dot-stash/components/ds-toggle-group.js';
 import 'dot-stash/components/ds-trigger.js';
 import type { GridParams, PixelBuffer, ProcessResult, Rgb } from '../../engine';
-import { pixelBufferToCanvas } from './pixel-buffer';
+import { gridImageOf, pixelBufferToCanvas } from './pixel-buffer';
 import { drawPane } from './viewport-draw';
 import type { DrawColors, DrawLayer } from './viewport-draw';
 import {
@@ -295,7 +295,7 @@ export class PcViewport {
   }
 
   private rebuildResult() {
-    this.resultCanvas = this.result ? pixelBufferToCanvas(this.result.image) : undefined;
+    this.resultCanvas = this.result ? pixelBufferToCanvas(gridImageOf(this.result)) : undefined;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -525,8 +525,9 @@ export class PcViewport {
     if (!result) return null;
     const index = hover.y * result.gridWidth + hover.x;
     const i = index * 4;
-    const alpha = result.image.data[i + 3];
-    const detail: PickColorDetail = { x: hover.x, y: hover.y, rgb: [result.image.data[i], result.image.data[i + 1], result.image.data[i + 2]], alpha, target: 'result' };
+    const image = gridImageOf(result);
+    const alpha = image.data[i + 3];
+    const detail: PickColorDetail = { x: hover.x, y: hover.y, rgb: [image.data[i], image.data[i + 1], image.data[i + 2]], alpha, target: 'result' };
     const paletteIndex = result.indices[index];
     if (paletteIndex >= 0 && alpha > 0) detail.paletteIndex = paletteIndex;
     return detail;

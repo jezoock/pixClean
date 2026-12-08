@@ -111,14 +111,15 @@ import 'pixelclean/components/pc-editor.js'; // <pc-editor> devient un composant
 
 Résumé ; le détail, les types et un exemple complet sont dans le [guide d'intégration](docs/integration.md#lapi-de-pc-editor).
 
-| Propriétés                       | Rôle                                                                                                                          |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `image`                          | L'image à nettoyer : `PixelBuffer`, `ImageData`, `HTMLImageElement`, canvas, `ImageBitmap`, `Blob`/`File` ou URL (normalisée) |
-| `hostPalette`                    | La palette de l'hôte, palette par défaut du filtre (`'#ff0000'`, `[r, g, b]`, `{ id?, rgb }`) ; ses `id` reviennent           |
-| `options`                        | `EngineOptionsInput` de départ, bidirectionnelle avec `pcChange` (les mêmes options rendues ne changent rien)                 |
-| `mode` (`mode`)                  | `standalone` (Importer, Sprite de test, Exporter PNG) ou `plugin` (Annuler, Appliquer)                                        |
-| `workerUrl`, `workerFactory`     | Le worker du moteur (URL du script, ou fabrique)                                                                              |
-| `headingLevel` (`heading-level`) | Niveau des titres des panneaux (`aria-level`), à accorder au plan de la page de l'hôte (`2`)                                  |
+| Propriétés                       | Rôle                                                                                                                                          |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `image`                          | L'image à nettoyer : `PixelBuffer`, `ImageData`, `HTMLImageElement`, canvas, `ImageBitmap`, `Blob`/`File` ou URL (normalisée)                 |
+| `hostPalette`                    | La palette de l'hôte, palette par défaut du filtre (`'#ff0000'`, `[r, g, b]`, `{ id?, rgb }`) ; ses `id` reviennent                           |
+| `options`                        | `EngineOptionsInput` de départ, bidirectionnelle avec `pcChange` (les mêmes options rendues ne changent rien)                                 |
+| `mode` (`mode`)                  | `standalone` (Importer, Sprite de test, Exporter PNG) ou `plugin` (Annuler, Appliquer)                                                        |
+| `workerUrl`, `workerFactory`     | Le worker du moteur (URL du script, ou fabrique)                                                                                              |
+| `headingLevel` (`heading-level`) | Niveau des titres des panneaux (`aria-level`), à accorder au plan de la page de l'hôte (`2`)                                                  |
+| `persist`, `storage`             | Mémorise les réglages et les préréglages perso (`localStorage` ou `{ get, set }` de l'hôte) ; voir « Historique, préréglages et persistance » |
 
 | Événements                                   | Méthodes                                                              |
 | -------------------------------------------- | --------------------------------------------------------------------- |
@@ -134,15 +135,25 @@ Le détail (propriétés, custom properties, dépendances) est dans [src/compone
 
 `<pc-editor>` détient les options du moteur (`EngineOptions`, via `normalizeOptions`) : les panneaux les reçoivent en propriétés et signalent les changements par des événements. Un changement de grille ne touche jamais `options.palette` (les retouches de palette sont conservées) ; le moteur est relancé après un court délai (anti-rebond de 150 ms), tout de suite après un import ou une détection. Le moteur tourne dans un Web Worker (voir « Moteur hors du fil principal ») : le dernier calcul demandé gagne, un `ds-loader` s'affiche pendant le calcul, et une erreur s'affiche dans un toast (`ds-toaster`) et part en `pcError`.
 
-| Composant              | Propriétés                         | Événements                                                                                   |
-| ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
-| `<pc-grid-settings>`   | `options`, `detection`, `disabled` | `pcGridChange` (`GridPatch`, les seules clés modifiées), `pcAutoDetect`                      |
-| `<pc-export-settings>` | `result`, `basename`               | `pcExport` (annulable : `ExportFile`), `pcExportSettingsChange` ; méthode `exportFile(kind)` |
-| `<pc-editor>`          | voir « L'API »                     | `pcChange` (`EngineOptions` normalisées ; `pcOptionsChange`, son ancien nom, est émis avec)  |
+| Composant              | Propriétés                                                           | Événements                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `<pc-grid-settings>`   | `options`, `detection`, `disabled`, `presets`, `presetId`, `picking` | `pcGridChange` (`GridPatch`), `pcAutoDetect`, `pcPresetApply`, `pcPresetSave`, `pcPresetRename`, `pcPresetDelete`, `pcBackgroundPick` |
+| `<pc-export-settings>` | `result`, `output`, `basename`                                       | `pcExport` (annulable : `ExportFile`), `pcExportSettingsChange`, `pcOutputChange` ; méthode `exportFile(kind)`                        |
+| `<pc-editor>`          | voir « L'API »                                                       | `pcChange` (`EngineOptions` normalisées ; `pcOptionsChange`, son ancien nom, est émis avec)                                           |
 
 L'export (échelle entière 1 à 32, PNG indexé ou RGBA, palette `.gpl`, `.hex` ou `.pal`) utilise les encodeurs de `src/engine/export`. Par défaut, la démo autonome télécharge le fichier (Blob et lien) ; un hôte appelle `preventDefault()` sur `pcExport` pour le récupérer lui-même (`detail.blob`, `detail.data`, `detail.filename`).
 
 En mode autonome, l'import passe par le bouton « Importer », le collage (`paste`) et le dépôt de fichiers (`drop`) (en mode plugin, l'image vient de l'hôte : `image`, `setImage()`) : les écouteurs sont posés sur l'élément `pc-editor` (jamais sur `window` ni `document`) et retirés à la déconnexion. Une nouvelle image remet à zéro les retouches de palette, qui portaient sur les couleurs de l'ancienne.
+
+### Fond, distance des couleurs et taille de sortie
+
+Le panneau « Grille & anti-mixels » expose aussi : la **distance des couleurs** (`metric` : redmean ou OKLab) et la **suppression du fond** (`background` : mode, tolérance, fond relié aux bords ou toutes les cellules correspondantes, liste de couleurs en hexadécimal, ou point choisi avec la **pipette** : le bouton affiche la vue « Source » jusqu'au clic sur l'image, Échap annule). Le panneau « Export » expose la **taille de l'image rendue** (`output` : une cellule par pixel, agrandi par blocs, taille de la source). La vue reste à la résolution des cellules quelle que soit la taille de sortie.
+
+## Historique, préréglages et persistance
+
+- **Annuler / rétablir** : chaque changement des options (réglages, palette) est une étape ; une rafale de changements du même réglage (glissement d'un curseur) n'en fait qu'une. Boutons « Défaire » / « Rétablir » dans l'en-tête, Ctrl/Cmd+Z, Ctrl/Cmd+Maj+Z et Ctrl+Y, écoutés sur l'élément `pc-editor` seulement et ignorés dans un champ de saisie. Une nouvelle image (ou une palette d'hôte qui change) repart d'un historique vide. Logique pure : `src/components/history/history.ts`.
+- **Préréglages** : des préréglages intégrés (« Capture d'écran upscalée », « Sprite IA flou », « Fidèle ») et des préréglages perso (enregistrer, renommer, supprimer), dans le panneau « Grille & anti-mixels ». Un préréglage est un JSON d'`EngineOptions` **sans** ce qui dépend de l'image ou de l'hôte : grille (taille, décalages), retouches de palette, couleurs de l'hôte, point de fond. L'appliquer garde ces éléments. Logique pure : `src/components/presets/presets.ts`.
+- **Persistance** (`persist`) : les derniers réglages (ceux d'un préréglage) et les préréglages perso sont écrits sous `pixelclean:settings` et `pixelclean:presets`, dans une enveloppe `{ version, data }` ; à la lecture, les données passent par `normalizeOptions` (migrations des versions d'options) et une enveloppe d'une version inconnue est ignorée. Tout accès est protégé par `try/catch` : un stockage absent, plein ou corrompu ne casse pas l'éditeur. Logique : `src/components/persistence/persistence.ts`.
 
 ## La vue : `<pc-viewport>`
 
