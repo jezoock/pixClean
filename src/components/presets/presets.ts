@@ -18,6 +18,7 @@ export interface PresetOptions {
   background: { mode: BackgroundMode; colors: Rgb[]; tolerance: number; connectedOnly: boolean };
   palette: { source: PaletteSource; limitHostColors: boolean };
   output: { mode: OutputMode; scale: number };
+  cleanup: { pixelPerfect: boolean };
 }
 
 export interface Preset {
@@ -42,6 +43,7 @@ export function presetOf(options: EngineOptions | object): PresetOptions {
     background: { mode: o.background.mode, colors: o.background.colors.map(c => [...c] as Rgb), tolerance: o.background.tolerance, connectedOnly: o.background.connectedOnly },
     palette: { source: o.palette.source, limitHostColors: o.palette.limitHostColors },
     output: { mode: o.output.mode, scale: o.output.scale },
+    cleanup: { pixelPerfect: o.cleanup.pixelPerfect },
   };
 }
 
@@ -58,6 +60,7 @@ export function applyPreset(current: EngineOptions, preset: PresetOptions): Engi
     background: { ...p.background, point: current.background.point },
     palette: { ...current.palette, source: p.palette.source, limitHostColors: p.palette.limitHostColors },
     output: p.output,
+    cleanup: { ...current.cleanup, ...p.cleanup },
   });
 }
 

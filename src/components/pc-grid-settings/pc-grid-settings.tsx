@@ -440,6 +440,16 @@ export class PcGridSettings {
           <span>Éliminer les pixels isolés</span>
         </label>
 
+        <label class="pc-settings__choice">
+          <ds-toggle
+            type="switch"
+            checked={options.cleanup.pixelPerfect}
+            disabled={this.disabled}
+            onToggle={(event: Event) => this.change({ cleanup: { pixelPerfect: (event as CustomEvent<{ checked: boolean }>).detail.checked } })}
+          ></ds-toggle>
+          <span>Lignes d’un pixel nettes (pixel-perfect)</span>
+        </label>
+
         {this.renderBackground()}
       </Host>
     );

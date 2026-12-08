@@ -66,7 +66,7 @@ describe('settings panels', () => {
     await size.fill('4');
     await size.press('Tab');
     await page.locator('pc-grid-settings input[type=range]').fill('50');
-    await page.locator('pc-grid-settings .pc-settings__choice').click();
+    await page.getByText('Éliminer les pixels isolés').click();
     await page.getByLabel('Échantillonnage').selectOption('median');
     assert.deepEqual(await page.evaluate(() => ({ ...window.changes.at(-1), palette: undefined })), {
       ...(await last()),
