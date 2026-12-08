@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_OPTIONS, addPaletteColor, normalizeOptions } from '../../engine';
 import type { GridDetection } from '../../engine';
-import { applyGridPatch, debounce, detectionToPatch, pickGridPatch, summarizeDetection } from './settings-state';
+import { applyGridPatch, debounce, detectionToPatch, formatColorList, parseColorList, pickGridPatch, summarizeDetection } from './settings-state';
 import { dragHasFiles, firstImageFile, optionsForNewImage } from './import-state';
 
 const detection: GridDetection = { pixelSize: 8, pixelSizeX: 8, pixelSizeY: 8, offsetX: 3, offsetY: 2, confidence: 0.923 };
@@ -96,5 +96,37 @@ describe('import helpers', () => {
     expect(next.palette.edits).toEqual([]);
     expect(next).toMatchObject({ pixelSize: 8, maxColors: 5 });
     expect(next.palette).toMatchObject({ source: 'seeded', hostColors: edited.palette.hostColors });
+  });
+});
+
+describe('background, metric and output patches', () => {
+  it('merges the given background and output keys and keeps the others', () => {
+    const base = applyGridPatch(normalizeOptions(), { background: { mode: 'point', point: { x: 4, y: 5 }, tolerance: 30 } });
+    const next = applyGridPatch(base, { background: { connectedOnly: false }, output: { mode: 'scale', scale: 4 }, metric: 'oklab' });
+    expect(next.background).toMatchObject({ mode: 'point', point: { x: 4, y: 5 }, tolerance: 30, connectedOnly: false });
+    expect(next.output).toEqual({ mode: 'scale', scale: 4 });
+    expect(next.metric).toBe('oklab');
+  });
+
+  it('clamps and ignores unusable values', () => {
+    const next = applyGridPatch(normalizeOptions(), { background: { mode: 'nope' as never, tolerance: 999 }, output: { scale: 1000 }, metric: 'x' as never });
+    expect(next.background.mode).toBe('off');
+    expect(next.background.tolerance).toBe(255);
+    expect(next.output.scale).toBe(64);
+    expect(next.metric).toBe('redmean');
+    expect(pickGridPatch({ background: 'x', output: [1] })).toEqual({});
+  });
+});
+
+describe('background colour list', () => {
+  it('parses hex colours separated by spaces, commas or semicolons', () => {
+    expect(parseColorList('#ff0000, 00ff00;#00f')).toEqual([
+      [255, 0, 0],
+      [0, 255, 0],
+      [0, 0, 255],
+    ]);
+    expect(parseColorList('')).toEqual([]);
+    expect(parseColorList('#ff0000 nope')).toBeNull();
+    expect(formatColorList(parseColorList('#FF0000 #0f0') ?? [])).toBe('#FF0000, #00FF00');
   });
 });

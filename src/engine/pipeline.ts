@@ -4,6 +4,7 @@ import { getMetric } from './color-metric';
 import { applyDespeckle } from './despeckle';
 import { normalizeOptions } from './options';
 import { finalizePalette, resolvePalette } from './palette';
+import { planOutput, renderOutput } from './render';
 import { sampleCell } from './sampling';
 import type { EngineOptionsInput, PixelBuffer, ProcessContext, ProcessResult } from './types';
 
@@ -54,22 +55,16 @@ export function processPixelArt(source: PixelBuffer, optionsInput?: EngineOption
   const slotIndices = applyCleanup(despeckled, gridWidth, gridHeight, options.cleanup);
   const { palette, indices } = finalizePalette(slots, slotIndices, options, context?.previousPalette, metric);
 
-  const outData = new Uint8ClampedArray(gridWidth * gridHeight * 4);
-  for (let i = 0; i < indices.length; i++) {
-    if (indices[i] < 0) continue;
-    const [r, g, b] = palette[indices[i]].rgb;
-    const p = i * 4;
-    outData[p] = r;
-    outData[p + 1] = g;
-    outData[p + 2] = b;
-    outData[p + 3] = 255;
-  }
+  const grid = { width: gridWidth, height: gridHeight };
+  const output = planOutput(options.output, grid, { width: source.width, height: source.height }, { pixelSize: size, offsetX: options.offsetX, offsetY: options.offsetY });
+  const image = renderOutput(indices, palette, grid, output);
 
   return {
     gridWidth,
     gridHeight,
     indices,
-    image: { width: gridWidth, height: gridHeight, data: outData },
+    image,
+    output,
     palette,
     background,
     unmatchedEdits,

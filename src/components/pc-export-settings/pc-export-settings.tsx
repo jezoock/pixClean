@@ -6,7 +6,9 @@ import 'dot-stash/components/ds-select.js';
 import 'dot-stash/components/ds-toggle.js';
 import 'dot-stash/components/ds-toggle-group.js';
 import 'dot-stash/components/ds-trigger.js';
-import type { PaletteFormat, ProcessResult } from '../../engine';
+import { LIMITS, OUTPUT_MODES } from '../../engine';
+import type { OutputMode, OutputOptions, PaletteFormat, ProcessResult } from '../../engine';
+import { OUTPUT_LABELS } from '../settings/settings-state';
 import { DEFAULT_EXPORT_SETTINGS, PALETTE_FORMATS, buildExportFile, downloadFile, normalizeScale } from '../settings/export-state';
 import type { ExportFile, ExportKind, PngMode } from '../settings/export-state';
 
@@ -36,6 +38,9 @@ export class PcExportSettings {
   /** The engine result to export (the palette as edited). Without it, the export buttons are disabled. */
   @Prop() result?: ProcessResult;
 
+  /** The output size options of the engine (`options.output`): the size of the rendered image. Without them, the group is not shown. */
+  @Prop() output?: OutputOptions;
+
   /** Base name of the exported files, without extension. */
   @Prop() basename: string = 'pixelclean';
 
@@ -48,6 +53,9 @@ export class PcExportSettings {
    * calls `preventDefault()`, the component does not download it.
    */
   @Event({ cancelable: true }) pcExport!: EventEmitter<ExportFile>;
+
+  /** A change of the output size of the engine (the editor owns it, as part of the engine options): only the changed keys. */
+  @Event() pcOutputChange!: EventEmitter<Partial<OutputOptions>>;
 
   /** A change of the export settings. */
   @Event() pcExportSettingsChange!: EventEmitter<ExportSettingsDetail>;
@@ -70,8 +78,51 @@ export class PcExportSettings {
 
   render() {
     const none = !this.result;
+    const { output } = this;
     return (
       <Host class="pc-settings">
+        {output && (
+          <div class="pc-settings__group">
+            <div class="pc-settings__field">
+              <span class="pc-settings__label">Taille de l’image rendue</span>
+              <ds-select
+                key={`output/${output.mode}`}
+                label="Taille de l’image rendue"
+                mods="sm"
+                default-value={output.mode}
+                onValueChange={(event: CustomEvent<{ selectedOption?: HTMLOptionElement }>) => {
+                  const value = event.detail.selectedOption?.value as OutputMode | undefined;
+                  if (value && OUTPUT_MODES.includes(value) && value !== output.mode) this.pcOutputChange.emit({ mode: value });
+                }}
+              >
+                {OUTPUT_MODES.map(mode => (
+                  <option key={mode} value={mode} selected={mode === output.mode}>
+                    {OUTPUT_LABELS[mode]}
+                  </option>
+                ))}
+              </ds-select>
+            </div>
+            {output.mode === 'scale' && (
+              <ds-field label="Taille d’une cellule" hint="Pixels rendus par côté de cellule (1 à 64).">
+                <input
+                  type="number"
+                  min={LIMITS.outputScale.min}
+                  max={LIMITS.outputScale.max}
+                  step="1"
+                  inputMode="numeric"
+                  value={String(output.scale)}
+                  onChange={(event: Event) => {
+                    const input = event.currentTarget as HTMLInputElement;
+                    if (Number.isFinite(input.valueAsNumber)) this.pcOutputChange.emit({ scale: input.valueAsNumber });
+                    else input.value = String(output.scale);
+                  }}
+                />
+                <span slot="suffix">px</span>
+              </ds-field>
+            )}
+          </div>
+        )}
+
         <ds-field label="Échelle" hint="Agrandissement du PNG, au plus proche voisin.">
           <input
             type="number"

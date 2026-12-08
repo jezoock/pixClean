@@ -19,4 +19,4 @@ await build({
   },
 });
 
-for (const dir of ['dist/esm', 'dist/components', 'dist/pixelclean']) cpSync('dist/worker', `${dir}/worker`, { recursive: true });
+for (const dir of ['dist/esm', 'dist/components', 'dist/pixelclean', 'www/build']) cpSync('dist/worker', `${dir}/worker`, { recursive: true });

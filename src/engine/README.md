@@ -14,8 +14,9 @@ const grid = autoDetectGrid(source); // { pixelSize, offsetX, offsetY, pixelSize
 const { pixelSize, offsetX, offsetY } = grid.confidence >= 0.5 ? grid : { pixelSize: 1, offsetX: 0, offsetY: 0 };
 const result = processPixelArt(source, { pixelSize, offsetX, offsetY, maxColors: 12, despeckle: true });
 
-result.image; // PixelBuffer, gridWidth x gridHeight, 1 px per logical pixel
-result.indices; // Int16Array, -1 = transparent, otherwise a palette index
+result.image; // PixelBuffer at output resolution (result.output.width x height): 1 px per cell by default
+result.output; // { mode, width, height, scale, offsetX, offsetY }: size and cell mapping of result.image (see Output size)
+result.indices; // Int16Array at grid resolution, -1 = transparent, otherwise a palette index
 result.palette; // [{ index, id, rgb, hex, count, baseRgb, source, locked, edited }], sorted by descending count
 result.unmatchedEdits; // ids of edits that found no entry in this run
 result.background; // { mask, count, colors }: cells removed as background (see Background removal)
@@ -25,66 +26,92 @@ Pipeline order: sampling -> background removal -> quantisation (palette) -> desp
 
 ## API
 
-| Export                                                                                                          | Purpose                                                                                                                                                                                                               |
-| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `processPixelArt(source, options?, context?)`                                                                   | Full pipeline: sample, resolve the palette, (despeckle), (cleanup), order palette. Options are normalised internally.                                                                                                 |
-| `autoDetectGrid(source)`                                                                                        | Estimates `{ pixelSize, offsetX, offsetY }`. _Known to be unreliable; being reworked in E-2._                                                                                                                         |
-| `normalizeOptions(input?)`                                                                                      | Fills defaults, clamps every value, migrates v1 options. Never throws. Idempotent.                                                                                                                                    |
-| `setPaletteColor`, `lockPaletteColor`, `deletePaletteColor`                                                     | Palette edit helpers: `(options, entry, ...)` -> new normalised options (see [Palette](#palette)).                                                                                                                    |
-| `mergePaletteColors`, `addPaletteColor`, `resetPaletteColor`                                                    | More edit helpers. `addPaletteColor` returns `{ options, id }`.                                                                                                                                                       |
-| `anchorLegacyOverrides(options, result)`                                                                        | Turns v1 rank-based overrides into stable edits.                                                                                                                                                                      |
-| `DEFAULT_OPTIONS`, `DEFAULT_PALETTE_OPTIONS`, `DEFAULT_BACKGROUND_OPTIONS`, `DEFAULT_CLEANUP_OPTIONS`, `LIMITS` | Defaults (frozen) and accepted ranges.                                                                                                                                                                                |
-| `OPTIONS_VERSION`                                                                                               | Current options version (`4`).                                                                                                                                                                                        |
-| `REDMEAN_METRIC`, `OKLAB_METRIC`, `DEFAULT_METRIC`, `getMetric`, `ColorMetric`                                  | The colour distances (see [Colour distance](#colour-distance)).                                                                                                                                                       |
-| `rgbToOklab`, `oklabToRgb`                                                                                      | sRGB <-> OKLab conversion (8-bit in/out, clamped).                                                                                                                                                                    |
-| `rgbToHex`, `hexToRgb`, `SAMPLING_MODES`, `PALETTE_SOURCES`                                                     | Colour helpers and enumerations.                                                                                                                                                                                      |
-| Types                                                                                                           | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `PaletteOptions`, `BackgroundOptions`, `BackgroundResult`, `CleanupOptions`, `PaletteEdit`, `HostColor`, `PaletteEntry`, `ProcessResult`, `ProcessContext`, ... |
+| Export                                                                                                                                    | Purpose                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `processPixelArt(source, options?, context?)`                                                                                             | Full pipeline: sample, resolve the palette, (despeckle), (cleanup), order palette. Options are normalised internally.                                                                                                 |
+| `autoDetectGrid(source)`                                                                                                                  | Estimates `{ pixelSize, offsetX, offsetY }`. _Known to be unreliable; being reworked in E-2._                                                                                                                         |
+| `normalizeOptions(input?)`                                                                                                                | Fills defaults, clamps every value, migrates v1 options. Never throws. Idempotent.                                                                                                                                    |
+| `setPaletteColor`, `lockPaletteColor`, `deletePaletteColor`                                                                               | Palette edit helpers: `(options, entry, ...)` -> new normalised options (see [Palette](#palette)).                                                                                                                    |
+| `mergePaletteColors`, `addPaletteColor`, `resetPaletteColor`                                                                              | More edit helpers. `addPaletteColor` returns `{ options, id }`.                                                                                                                                                       |
+| `anchorLegacyOverrides(options, result)`                                                                                                  | Turns v1 rank-based overrides into stable edits.                                                                                                                                                                      |
+| `DEFAULT_OPTIONS`, `DEFAULT_PALETTE_OPTIONS`, `DEFAULT_BACKGROUND_OPTIONS`, `DEFAULT_OUTPUT_OPTIONS`, `DEFAULT_CLEANUP_OPTIONS`, `LIMITS` | Defaults (frozen) and accepted ranges.                                                                                                                                                                                |
+| `OPTIONS_VERSION`                                                                                                                         | Current options version (`5`).                                                                                                                                                                                        |
+| `OUTPUT_MODES`                                                                                                                            | `'grid'`, `'scale'`, `'source'`: the size of `result.image` (see [Output size](#output-size)).                                                                                                                        |
+| `REDMEAN_METRIC`, `OKLAB_METRIC`, `DEFAULT_METRIC`, `getMetric`, `ColorMetric`                                                            | The colour distances (see [Colour distance](#colour-distance)).                                                                                                                                                       |
+| `rgbToOklab`, `oklabToRgb`                                                                                                                | sRGB <-> OKLab conversion (8-bit in/out, clamped).                                                                                                                                                                    |
+| `rgbToHex`, `hexToRgb`, `SAMPLING_MODES`, `PALETTE_SOURCES`                                                                               | Colour helpers and enumerations.                                                                                                                                                                                      |
+| Types                                                                                                                                     | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `PaletteOptions`, `BackgroundOptions`, `BackgroundResult`, `CleanupOptions`, `PaletteEdit`, `HostColor`, `PaletteEntry`, `ProcessResult`, `ProcessContext`, ... |
 
-Internal modules (`sampling`, `background`, `quantize`, `palette`, `palette-edits`, `color-metric`, `despeckle`, `cleanup`, `grid-detect`, `color`, `options`, `pipeline`) are not part of the public API; import from `index.ts` only.
+Internal modules (`sampling`, `background`, `quantize`, `palette`, `palette-edits`, `color-metric`, `despeckle`, `cleanup`, `grid-detect`, `color`, `options`, `render`, `pipeline`) are not part of the public API; import from `index.ts` only.
 
 ## Input / output contract
 
 - **Input image**: `PixelBuffer = { width, height, data: Uint8ClampedArray }`, RGBA, 8 bits per channel, row-major, **not premultiplied**, `data.length === width * height * 4`. A DOM `ImageData` satisfies this structurally; you can pass it as is.
-- **Output image**: a new `PixelBuffer` at logical resolution (`gridWidth x gridHeight`). Opaque pixels have alpha 255, transparent ones are `0,0,0,0`.
+- **Output image**: a new `PixelBuffer` at output resolution (`result.output.width x result.output.height`): `gridWidth x gridHeight` in the default `grid` mode, see [Output size](#output-size). Opaque pixels have alpha 255, transparent ones are `0,0,0,0`. `indices` and `palette` are always at grid resolution.
 - **Not validated**: the engine trusts the shape of the buffer (no check of `data.length`). Garbage in, garbage out.
 
 ## Options
 
-`EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 4`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
+`EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 5`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
 
-| Option                     | Default     | Range / values                                                                          |
-| -------------------------- | ----------- | --------------------------------------------------------------------------------------- |
-| `version`                  | `4`         | always `4`                                                                              |
-| `pixelSize`                | `1`         | 1 to 4096, fractions allowed                                                            |
-| `offsetX`/`offsetY`        | `0`         | 0 to 65536 (source pixels)                                                              |
-| `samplingMode`             | `'mode'`    | `'mode'`, `'center'`, `'median'`, `'average'`                                           |
-| `maxColors`                | `16`        | integer 1 to 256: palette budget, fixed colours (locked, added) count first             |
-| `alphaThreshold`           | `128`       | integer 0 to 255                                                                        |
-| `despeckle`                | `false`     | boolean                                                                                 |
-| `cleanup.pixelPerfect`     | `false`     | boolean: pixel-perfect 1-px lines (see [Pixel-perfect cleanup](#pixel-perfect-cleanup)) |
-| `metric`                   | `'redmean'` | `'redmean'`, `'oklab'`: colour distance, see [Colour distance](#colour-distance)        |
-| `background.mode`          | `'off'`     | `'off'`, `'auto'`, `'color'`, `'point'` (see [Background removal](#background-removal)) |
-| `background.colors`        | `[]`        | `[r, g, b][]`, max 8, no duplicates (`color` mode)                                      |
-| `background.point`         | `null`      | `{ x, y }` in source pixels (`point` mode)                                              |
-| `background.tolerance`     | `16`        | integer 0 to 255: largest per-channel difference                                        |
-| `background.connectedOnly` | `true`      | boolean                                                                                 |
-| `palette.source`           | `'auto'`    | `'auto'`, `'host'`, `'seeded'`                                                          |
-| `palette.hostColors`       | `[]`        | `{ id, rgb }[]` (input may also be `[r, g, b]`, id then `host-<position>`), max 256     |
-| `palette.limitHostColors`  | `false`     | boolean (`host` source)                                                                 |
-| `palette.edits`            | `[]`        | `PaletteEdit[]`, one per id (last wins), sorted by id, max 512                          |
-| `palette.legacyOverrides`  | `[]`        | `{ index, rgb }[]`, migrated from v1                                                    |
+| Option                     | Default     | Range / values                                                                           |
+| -------------------------- | ----------- | ---------------------------------------------------------------------------------------- |
+| `version`                  | `5`         | always `5`                                                                               |
+| `pixelSize`                | `1`         | 1 to 4096, fractions allowed                                                             |
+| `offsetX`/`offsetY`        | `0`         | 0 to 65536 (source pixels)                                                               |
+| `samplingMode`             | `'mode'`    | `'mode'`, `'center'`, `'median'`, `'average'`                                            |
+| `maxColors`                | `16`        | integer 1 to 256: palette budget, fixed colours (locked, added) count first              |
+| `alphaThreshold`           | `128`       | integer 0 to 255                                                                         |
+| `despeckle`                | `false`     | boolean                                                                                  |
+| `cleanup.pixelPerfect`     | `false`     | boolean: pixel-perfect 1-px lines (see [Pixel-perfect cleanup](#pixel-perfect-cleanup))  |
+| `metric`                   | `'redmean'` | `'redmean'`, `'oklab'`: colour distance, see [Colour distance](#colour-distance)         |
+| `background.mode`          | `'off'`     | `'off'`, `'auto'`, `'color'`, `'point'` (see [Background removal](#background-removal))  |
+| `background.colors`        | `[]`        | `[r, g, b][]`, max 8, no duplicates (`color` mode)                                       |
+| `background.point`         | `null`      | `{ x, y }` in source pixels (`point` mode)                                               |
+| `background.tolerance`     | `16`        | integer 0 to 255: largest per-channel difference                                         |
+| `background.connectedOnly` | `true`      | boolean                                                                                  |
+| `palette.source`           | `'auto'`    | `'auto'`, `'host'`, `'seeded'`                                                           |
+| `palette.hostColors`       | `[]`        | `{ id, rgb }[]` (input may also be `[r, g, b]`, id then `host-<position>`), max 256      |
+| `palette.limitHostColors`  | `false`     | boolean (`host` source)                                                                  |
+| `palette.edits`            | `[]`        | `PaletteEdit[]`, one per id (last wins), sorted by id, max 512                           |
+| `palette.legacyOverrides`  | `[]`        | `{ index, rgb }[]`, migrated from v1                                                     |
+| `output.mode`              | `'grid'`    | `'grid'` (1 px per cell), `'scale'` (blocks of `output.scale`), `'source'` (source size) |
+| `output.scale`             | `1`         | integer 1 to 64: rendered pixels per cell side (`scale` mode; kept in the other modes)   |
 
 `processPixelArt` accepts a partial, even untrusted object (e.g. parsed JSON) and calls `normalizeOptions` itself: unknown, mistyped or non-finite values fall back to the default, out-of-range numbers are clamped.
 
 ### Migration
 
-**v3 to v4**: v4 adds the `cleanup` group. v3 options (no `cleanup`) normalise to `pixelPerfect: false`, which behaves exactly like v3. Later rules go in the same group as new flags (off by default), so they need no new version.
+**v4 to v5**: v5 adds the `cleanup` group. v4 options (no `cleanup`) normalise to `pixelPerfect: false`, which behaves exactly like v4. Later rules go in the same group as new flags (off by default), so they need no new version.
+
+**v3 to v4**: v4 adds the `output` group. v3 options (no `output`) normalise to `mode: 'grid'`, one pixel per cell, which renders exactly as v3 did.
 
 **v2 to v3**: v3 adds the `background` group. v2 options (no `background`) normalise to `mode: 'off'`, which behaves exactly like v2.
 
 **From v1**
 
 v1 options (`version: 1`, or no `version`) had `paletteOverrides: { index, rgb }[]`, where `index` was a rank in the frequency-sorted palette of the current run. `normalizeOptions` moves them to `palette.legacyOverrides`, which renders exactly as v1 did, so an old document looks the same. Ranks are not stable, so convert them as soon as a result is available: `options = anchorLegacyOverrides(options, processPixelArt(source, options))` replaces each one with an anchored edit on the entry it pointed to. On `version: 2` options, a top-level `paletteOverrides` is ignored.
+
+## Output size
+
+`output.mode` chooses the size of `result.image`. The grid (`indices`, `palette`, edits, background) is the same in every mode; only the rendered RGBA changes.
+
+| Mode     | `result.image` is                                                                                                                                                                |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grid`   | `gridWidth x gridHeight`, one pixel per cell (default, as before).                                                                                                               |
+| `scale`  | `gridWidth*scale x gridHeight*scale`: every cell is a `scale x scale` block (nearest-neighbour). `scale` is an integer 1 to 64; it is lowered when a side would exceed 16384 px. |
+| `source` | the source's `width x height`: every cell is a block aligned on the grid (`pixelSize`, `offsetX`/`offsetY`), and the cells at the edges extend to the border.                    |
+
+```ts
+const r = processPixelArt(source, { pixelSize: 8, offsetX: 3, offsetY: 2, output: { mode: 'scale', scale: 4 } });
+r.output; // { mode: 'scale', width: r.gridWidth * 4, height: r.gridHeight * 4, scale: 4, offsetX: 0, offsetY: 0 }
+```
+
+`result.output` maps the image back to the cells. Cell `(gx, gy)` covers the rendered columns `[bx(gx), bx(gx + 1))` and rows `[by(gy), by(gy + 1))`, with `bx(k) = round(offsetX + k * scale)`, except `bx(0) = 0` and `bx(gridWidth) = width` (same on the y axis). In `grid` and `scale` modes that is `gx * scale` (`scale` is 1 in `grid`); in `source` mode `scale` is the (possibly fractional) `pixelSize` and the edges are rounded the way the sampler rounds them. So `indices[gy * gridWidth + gx]` is the cell behind any rendered pixel.
+
+- **Source mode and partial cells**: the grid covers `[offsetX, offsetX + gridWidth * pixelSize)`. The strip before the offset and the remainder after the last cell are not sampled; they take the colour of the nearest edge cell (and its transparency), so the output has the source size without holes.
+- **Scale limit**: `output.scale` is lowered (never raised) so that `width` and `height` stay within `LIMITS.outputSide` (16384). `result.output.scale` is the scale actually used.
+- The `indices` buffer and the palette are not affected by the output mode, so changing it never changes the palette ids or the edits.
 
 ## Background removal
 

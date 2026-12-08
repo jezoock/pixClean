@@ -127,9 +127,44 @@ export interface CleanupOptions {
   pixelPerfect: boolean;
 }
 
+/**
+ * Size of the rendered image (`ProcessResult.image`). `indices` and the palette are always at grid resolution.
+ * - `grid`: one pixel per cell (default).
+ * - `scale`: every cell is a `output.scale` x `output.scale` block.
+ * - `source`: the source image's size. Every cell is a block aligned on the grid (`pixelSize`, offsets); the
+ *   cells at the edges extend to the image border, so a partial edge cell is filled with its colour.
+ */
+export type OutputMode = 'grid' | 'scale' | 'source';
+
+export const OUTPUT_MODES: readonly OutputMode[] = ['grid', 'scale', 'source'];
+
+export interface OutputOptions {
+  mode: OutputMode;
+  /** Rendered pixels per cell side for `scale` mode: integer 1..64. Kept (normalised) in the other modes too. */
+  scale: number;
+}
+
+/**
+ * Size and mapping of `ProcessResult.image`, so that a UI or an exporter can go back to the cells.
+ * Cell `(gx, gy)` covers the rendered columns `[bx(gx), bx(gx + 1))` and rows `[by(gy), by(gy + 1))`, where
+ * `bx(k) = round(offsetX + k * scale)`, except `bx(0) = 0` and `bx(gridWidth) = width` (same on the y axis).
+ * In `grid` and `scale` modes `offsetX`/`offsetY` are 0 and `scale` is an integer, so this is `k * scale`.
+ */
+export interface OutputInfo {
+  mode: OutputMode;
+  /** Size of `ProcessResult.image`. */
+  width: number;
+  height: number;
+  /** Rendered pixels per cell: 1 in `grid` mode, `output.scale` in `scale` mode, the grid's `pixelSize` in `source` mode (may be fractional). */
+  scale: number;
+  /** Rendered position of the grid origin: 0 in `grid` and `scale` modes, the grid offset in `source` mode. */
+  offsetX: number;
+  offsetY: number;
+}
+
 /** Fully-resolved, JSON-serialisable engine options. Produce one with `normalizeOptions()`. */
 export interface EngineOptions {
-  version: 4;
+  version: 5;
   /** Source pixels per logical pixel (>= 1, may be fractional). */
   pixelSize: number;
   /** Grid phase in source pixels (>= 0). */
@@ -147,6 +182,8 @@ export interface EngineOptions {
   /** Colour distance (and, for `oklab`, the space in which K-means averages centroids). */
   metric: ColorMetricName;
   palette: PaletteOptions;
+  /** Size of the rendered image (`ProcessResult.image`). The palette and `indices` are unaffected. */
+  output: OutputOptions;
 }
 
 /** A host colour as callers may pass it: `{ id?, rgb }` or a bare `[r, g, b]` (id defaults to `host-<position>`). */
@@ -165,12 +202,13 @@ export interface PaletteOptionsInput {
 
 export type BackgroundOptionsInput = Partial<Omit<BackgroundOptions, 'point'>> & { point?: BackgroundPoint | null };
 
-/** What callers may pass in: everything optional, untrusted values tolerated, v1 to v3 options accepted. */
-export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette' | 'background' | 'cleanup'>> & {
+/** What callers may pass in: everything optional, untrusted values tolerated, v1 to v4 options accepted. */
+export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette' | 'background' | 'output' | 'cleanup'>> & {
   version?: number;
   cleanup?: Partial<CleanupOptions>;
   background?: BackgroundOptionsInput;
   palette?: PaletteOptionsInput;
+  output?: Partial<OutputOptions>;
   /** v1 only (`version` 1 or absent): migrated to `palette.legacyOverrides`. */
   paletteOverrides?: PaletteOverride[];
 };
@@ -255,8 +293,10 @@ export interface ProcessResult {
   gridHeight: number;
   /** One entry per logical pixel, row-major: -1 for transparent, otherwise a palette index. */
   indices: Int16Array;
-  /** RGBA image at grid resolution (1 px per logical pixel). */
+  /** RGBA image at output resolution: `output.width` x `output.height` (1 px per cell in `grid` mode). */
   image: PixelBuffer;
+  /** Size and cell mapping of `image`. */
+  output: OutputInfo;
   /** Sorted by descending count (ties: quantisation order). */
   palette: PaletteEntry[];
   /** Cells removed by background removal; `indices` is -1 there. */
