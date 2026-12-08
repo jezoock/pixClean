@@ -77,7 +77,7 @@ describe('v3 -> v4 migration (output group)', () => {
 
   it('adds the default grid output and keeps every other field', () => {
     const o = normalizeOptions(v3);
-    expect(o.version).toBe(4);
+    expect(o.version).toBe(5);
     expect(o.output).toEqual({ mode: 'grid', scale: 1 });
     expect(o.pixelSize).toBe(6);
     expect(o.offsetX).toBe(2);

@@ -119,6 +119,15 @@ export interface PaletteOptions {
 }
 
 /**
+ * Optional clean-up of the quantised index grid, after despeckle. One flag per rule (all off by default), so later
+ * rules can be added without a new options version.
+ */
+export interface CleanupOptions {
+  /** Pixel-perfect 1-px lines: remove doubled L corners and straighten single-cell bumps (see `cleanup.ts`). */
+  pixelPerfect: boolean;
+}
+
+/**
  * Size of the rendered image (`ProcessResult.image`). `indices` and the palette are always at grid resolution.
  * - `grid`: one pixel per cell (default).
  * - `scale`: every cell is a `output.scale` x `output.scale` block.
@@ -155,7 +164,7 @@ export interface OutputInfo {
 
 /** Fully-resolved, JSON-serialisable engine options. Produce one with `normalizeOptions()`. */
 export interface EngineOptions {
-  version: 4;
+  version: 5;
   /** Source pixels per logical pixel (>= 1, may be fractional). */
   pixelSize: number;
   /** Grid phase in source pixels (>= 0). */
@@ -167,6 +176,8 @@ export interface EngineOptions {
   /** Alpha (0..255) at or above which a source pixel counts as opaque. */
   alphaThreshold: number;
   despeckle: boolean;
+  /** Clean-up rules run on the index grid after despeckle. */
+  cleanup: CleanupOptions;
   background: BackgroundOptions;
   /** Colour distance (and, for `oklab`, the space in which K-means averages centroids). */
   metric: ColorMetricName;
@@ -191,9 +202,10 @@ export interface PaletteOptionsInput {
 
 export type BackgroundOptionsInput = Partial<Omit<BackgroundOptions, 'point'>> & { point?: BackgroundPoint | null };
 
-/** What callers may pass in: everything optional, untrusted values tolerated, v1 and v2 options accepted. */
-export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette' | 'background' | 'output'>> & {
+/** What callers may pass in: everything optional, untrusted values tolerated, v1 to v4 options accepted. */
+export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette' | 'background' | 'output' | 'cleanup'>> & {
   version?: number;
+  cleanup?: Partial<CleanupOptions>;
   background?: BackgroundOptionsInput;
   palette?: PaletteOptionsInput;
   output?: Partial<OutputOptions>;

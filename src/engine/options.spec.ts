@@ -3,11 +3,11 @@ import { DEFAULT_OPTIONS, LIMITS, OPTIONS_VERSION, normalizeOptions } from './op
 import type { EngineOptionsInput } from './types';
 
 describe('normalizeOptions', () => {
-  it('fills every default and stamps version 4', () => {
+  it('fills every default and stamps version 5', () => {
     const o = normalizeOptions();
     expect(o).toEqual(DEFAULT_OPTIONS);
-    expect(o.version).toBe(4);
-    expect(OPTIONS_VERSION).toBe(4);
+    expect(o.version).toBe(5);
+    expect(OPTIONS_VERSION).toBe(5);
     expect(normalizeOptions({})).toEqual(o);
     expect(normalizeOptions(null)).toEqual(o);
   });
@@ -31,6 +31,7 @@ describe('normalizeOptions', () => {
       maxColors: 10,
       alphaThreshold: 200,
       despeckle: true,
+      cleanup: { pixelPerfect: true },
       background: { mode: 'color', colors: [[1, 2, 3]], point: { x: 4, y: 5 }, tolerance: 30, connectedOnly: false },
       metric: 'oklab',
       palette: {
@@ -41,7 +42,7 @@ describe('normalizeOptions', () => {
         legacyOverrides: [{ index: 1, rgb: [1, 2, 3] }],
       },
     };
-    expect(normalizeOptions({ version: 4, ...input })).toEqual({ version: 4, ...input, output: { mode: 'grid', scale: 1 } });
+    expect(normalizeOptions({ version: 5, ...input })).toEqual({ version: 5, ...input, output: { mode: 'grid', scale: 1 } });
   });
 
   it('clamps numeric values to their supported range', () => {
@@ -78,9 +79,9 @@ describe('normalizeOptions', () => {
     expect(normalizeOptions(garbage)).toEqual(DEFAULT_OPTIONS);
   });
 
-  it('ignores any incoming version and always emits 4', () => {
-    expect(normalizeOptions({ version: 99 }).version).toBe(4);
-    expect(normalizeOptions({ version: 1 }).version).toBe(4);
+  it('ignores any incoming version and always emits 5', () => {
+    expect(normalizeOptions({ version: 99 }).version).toBe(5);
+    expect(normalizeOptions({ version: 1 }).version).toBe(5);
   });
 
   it('is idempotent', () => {
@@ -116,7 +117,7 @@ describe('v1 -> v2 migration (paletteOverrides)', () => {
   it('moves v1 rank-based overrides to palette.legacyOverrides and drops the v1 field', () => {
     const v1 = { version: 1, maxColors: 8, paletteOverrides: [{ index: 0, rgb: [1, 2, 3] as [number, number, number] }] };
     const o = normalizeOptions(v1);
-    expect(o.version).toBe(4);
+    expect(o.version).toBe(5);
     expect(o.maxColors).toBe(8);
     expect(o.palette.legacyOverrides).toEqual([{ index: 0, rgb: [1, 2, 3] }]);
     expect(o.palette.edits).toEqual([]);
@@ -128,7 +129,7 @@ describe('v1 -> v2 migration (paletteOverrides)', () => {
     const overrides = [{ index: 2, rgb: [9, 9, 9] as [number, number, number] }];
     expect(normalizeOptions({ paletteOverrides: overrides }).palette.legacyOverrides).toEqual(overrides);
     expect(normalizeOptions({ version: 2, paletteOverrides: overrides }).palette.legacyOverrides).toEqual([]);
-    expect(normalizeOptions({ version: 4, paletteOverrides: overrides }).palette.legacyOverrides).toEqual([]);
+    expect(normalizeOptions({ version: 5, paletteOverrides: overrides }).palette.legacyOverrides).toEqual([]);
   });
 
   it('keeps the last override per index (like repeated Map.set) and sorts by index', () => {
@@ -240,7 +241,7 @@ describe('serialisation', () => {
 describe('background options (v2 -> v3 migration)', () => {
   it('adds a default `off` group to v1 and v2 options, keeping the rest', () => {
     const v2 = normalizeOptions({ version: 2, maxColors: 9, palette: { source: 'seeded' } });
-    expect(v2.version).toBe(4);
+    expect(v2.version).toBe(5);
     expect(v2.maxColors).toBe(9);
     expect(v2.palette.source).toBe('seeded');
     expect(v2.background).toEqual({ mode: 'off', colors: [], point: null, tolerance: 16, connectedOnly: true });
@@ -301,7 +302,7 @@ describe('background options (v2 -> v3 migration)', () => {
 describe('metric option', () => {
   it('defaults to redmean (unchanged behaviour)', () => {
     expect(normalizeOptions().metric).toBe('redmean');
-    expect(OPTIONS_VERSION).toBe(4);
+    expect(OPTIONS_VERSION).toBe(5);
   });
 
   it('accepts redmean and oklab, falls back to the default for anything else', () => {
@@ -320,5 +321,37 @@ describe('metric option', () => {
     const o = normalizeOptions({ metric: 'oklab' });
     expect(normalizeOptions(o)).toEqual(o);
     expect(JSON.parse(JSON.stringify(o))).toEqual(o);
+  });
+});
+
+describe('cleanup options (v4 -> v5 migration)', () => {
+  it('adds a default group with every rule off to v4 (and older) options, keeping the rest', () => {
+    const v4 = normalizeOptions({ version: 4, maxColors: 9, despeckle: true, background: { mode: 'auto' }, output: { mode: 'scale', scale: 3 } });
+    expect(v4.version).toBe(5);
+    expect(v4.maxColors).toBe(9);
+    expect(v4.despeckle).toBe(true);
+    expect(v4.background.mode).toBe('auto');
+    expect(v4.output).toEqual({ mode: 'scale', scale: 3 });
+    expect(v4.cleanup).toEqual({ pixelPerfect: false });
+    expect(normalizeOptions({ version: 3 }).cleanup).toEqual({ pixelPerfect: false });
+    expect(normalizeOptions({ version: 1 }).cleanup).toEqual({ pixelPerfect: false });
+    expect(DEFAULT_OPTIONS.cleanup).toEqual({ pixelPerfect: false });
+    expect(Object.isFrozen(DEFAULT_OPTIONS.cleanup)).toBe(true);
+  });
+
+  it('accepts a boolean, falls back to the default for anything else', () => {
+    expect(normalizeOptions({ cleanup: { pixelPerfect: true } }).cleanup.pixelPerfect).toBe(true);
+    expect(normalizeOptions({ cleanup: { pixelPerfect: 'yes' as never } }).cleanup.pixelPerfect).toBe(false);
+    expect(normalizeOptions({ cleanup: 5 as never }).cleanup).toEqual({ pixelPerfect: false });
+    expect(normalizeOptions({ cleanup: [true] as never }).cleanup).toEqual({ pixelPerfect: false });
+    expect(normalizeOptions({ cleanup: { pixelPerfect: true, other: 1 } as never }).cleanup).toEqual({ pixelPerfect: true });
+  });
+
+  it('is idempotent, returns a fresh group and survives JSON', () => {
+    const once = normalizeOptions({ cleanup: { pixelPerfect: true } });
+    expect(normalizeOptions(once)).toEqual(once);
+    expect(JSON.parse(JSON.stringify(once))).toEqual(once);
+    expect(normalizeOptions(JSON.parse(JSON.stringify(once)))).toEqual(once);
+    expect(normalizeOptions().cleanup).not.toBe(DEFAULT_OPTIONS.cleanup);
   });
 });

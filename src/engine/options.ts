@@ -6,6 +6,7 @@ import {
   type BackgroundMode,
   type BackgroundOptions,
   type BackgroundPoint,
+  type CleanupOptions,
   type ColorMetricName,
   type EngineOptions,
   type EngineOptionsInput,
@@ -21,7 +22,7 @@ import {
   type SamplingMode,
 } from './types';
 
-export const OPTIONS_VERSION = 4;
+export const OPTIONS_VERSION = 5;
 
 export const DEFAULT_PALETTE_OPTIONS: Readonly<PaletteOptions> = Object.freeze({
   source: 'auto',
@@ -39,6 +40,10 @@ export const DEFAULT_BACKGROUND_OPTIONS: Readonly<BackgroundOptions> = Object.fr
   connectedOnly: true,
 });
 
+export const DEFAULT_CLEANUP_OPTIONS: Readonly<CleanupOptions> = Object.freeze({
+  pixelPerfect: false,
+});
+
 export const DEFAULT_OUTPUT_OPTIONS: Readonly<OutputOptions> = Object.freeze({
   mode: 'grid',
   scale: 1,
@@ -53,6 +58,7 @@ export const DEFAULT_OPTIONS: Readonly<EngineOptions> = Object.freeze({
   maxColors: 16,
   alphaThreshold: 128,
   despeckle: false,
+  cleanup: DEFAULT_CLEANUP_OPTIONS as CleanupOptions,
   background: DEFAULT_BACKGROUND_OPTIONS as BackgroundOptions,
   metric: 'redmean',
   palette: DEFAULT_PALETTE_OPTIONS as PaletteOptions,
@@ -200,6 +206,14 @@ function normalizeBackground(input: EngineOptionsInput): BackgroundOptions {
   };
 }
 
+function normalizeCleanup(input: EngineOptionsInput): CleanupOptions {
+  const raw: unknown = input.cleanup;
+  const c = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  return {
+    pixelPerfect: typeof c.pixelPerfect === 'boolean' ? c.pixelPerfect : DEFAULT_CLEANUP_OPTIONS.pixelPerfect,
+  };
+}
+
 function normalizePalette(input: EngineOptionsInput): PaletteOptions {
   const raw: unknown = input.palette;
   const p = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
@@ -221,6 +235,7 @@ function normalizePalette(input: EngineOptionsInput): PaletteOptions {
  * survives `JSON.parse(JSON.stringify(x))` unchanged, and `normalizeOptions(normalizeOptions(x))`
  * deep-equals `normalizeOptions(x)`.
  *
+ * v4 -> v5: the `cleanup` group is added (every rule off, i.e. the v4 behaviour).
  * v3 -> v4: the `output` group is added (mode `grid`, i.e. the v3 behaviour: one pixel per cell).
  * v2 -> v3: the `background` group is added (mode `off`, i.e. the v2 behaviour).
  * v1 -> v2: `paletteOverrides` (rank-based) becomes `palette.legacyOverrides`, which renders exactly as v1 did;
@@ -240,6 +255,7 @@ export function normalizeOptions(input: EngineOptionsInput | null | undefined = 
     maxColors: clampInt(src.maxColors, LIMITS.maxColors.min, LIMITS.maxColors.max, d.maxColors),
     alphaThreshold: clampInt(src.alphaThreshold, LIMITS.alphaThreshold.min, LIMITS.alphaThreshold.max, d.alphaThreshold),
     despeckle: typeof src.despeckle === 'boolean' ? src.despeckle : d.despeckle,
+    cleanup: normalizeCleanup(src),
     background: normalizeBackground(src),
     metric: COLOR_METRIC_NAMES.includes(src.metric as ColorMetricName) ? (src.metric as ColorMetricName) : d.metric,
     palette: normalizePalette(src),
