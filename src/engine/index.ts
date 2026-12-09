@@ -5,6 +5,8 @@ export { autoDetectGrid } from './grid-detect';
 export {
   DEFAULT_BACKGROUND_OPTIONS,
   DEFAULT_CLEANUP_OPTIONS,
+  DEFAULT_GRID_OPTIONS,
+  DEFAULT_MULTIPASS_OPTIONS,
   DEFAULT_OPTIONS,
   DEFAULT_OUTPUT_OPTIONS,
   DEFAULT_PALETTE_OPTIONS,
@@ -15,7 +17,7 @@ export {
 export { addPaletteColor, anchorLegacyOverrides, deletePaletteColor, lockPaletteColor, mergePaletteColors, resetPaletteColor, setPaletteColor } from './palette-edits';
 export type { PaletteEntryRef } from './palette-edits';
 export { processPixelArt } from './pipeline';
-export { BACKGROUND_MODES, COLOR_METRIC_NAMES, OUTPUT_MODES, PALETTE_SOURCES, SAMPLING_MODES } from './types';
+export { BACKGROUND_MODES, COLOR_METRIC_NAMES, GRID_ADAPT_MODES, GRID_EXTRA_MODES, GRID_RECOMPUTE_MODES, OUTPUT_MODES, PALETTE_SOURCES, SAMPLING_MODES } from './types';
 export type {
   BackgroundMode,
   BackgroundOptions,
@@ -26,10 +28,17 @@ export type {
   ColorMetricName,
   EngineOptions,
   EngineOptionsInput,
+  GridAdapt,
   GridDetectOptions,
   GridDetection,
+  GridExtra,
+  GridGeometry,
+  GridOptions,
+  GridOptionsInput,
   GridParams,
+  GridRecompute,
   HostColor,
+  MultipassOptions,
   OutputInfo,
   OutputMode,
   OutputOptions,
