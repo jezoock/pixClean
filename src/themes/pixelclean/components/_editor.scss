@@ -66,6 +66,7 @@ pc-editor {
     display: flex;
     flex-direction: column;
     gap: ds-spacing(3);
+    padding-bottom: ds-spacing(3);
   }
 
   .pc-editor__view {

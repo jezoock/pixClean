@@ -14,6 +14,15 @@ The notes of a version are the body of its GitHub release: the release workflow 
 ### Changed
 
 - **Engine options v6**: the `grid` group is added. Older options are migrated by `normalizeOptions` to `recompute: 'uniform'`, which behaves exactly as before.
+- **Editor**: the sidebar starts with the "Grille & anti-mixels" panel open and the "Palette" and "Export" panels closed.
+
+### Removed
+
+- **Editor**: the "Sprite de test" button of the standalone header. The sample sprite now only lives in the browser tests (`test/browser/sample-sprite.mjs`).
+
+### Fixed
+
+- **Theme**: a collapsed sidebar panel showed the top of its content under its header. The padding of `.ds-panel__content-wrapper` kept that wrapper from collapsing to zero height; it now sits on the panel body inside it.
 
 ## [2.0.0] - 2026-12-08
 

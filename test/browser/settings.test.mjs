@@ -7,6 +7,7 @@ import { extname, join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { loadSampleSprite } from './sample-sprite.mjs';
 
 const wwwDir = join(resolve(fileURLToPath(import.meta.url), '../../..'), 'www');
 const MIME_TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
@@ -44,7 +45,7 @@ describe('settings panels', () => {
         event.preventDefault();
       });
     });
-    await page.getByRole('button', { name: 'Sprite de test' }).click();
+    await loadSampleSprite(page);
   });
 
   after(async () => {

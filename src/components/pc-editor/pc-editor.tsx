@@ -7,7 +7,6 @@ import 'dot-stash/components/ds-loader.js';
 import 'dot-stash/components/ds-panel.js';
 import 'dot-stash/components/ds-toaster.js';
 import 'dot-stash/components/ds-trigger.js';
-import { SAMPLE_SPRITE_GRID, generateCorruptedSampleSprite } from '../../demo/sample-sprite';
 import { normalizeOptions } from '../../engine';
 import type { EngineOptions, EngineOptionsInput, GridDetection, GridParams, PixelBuffer, ProcessResult } from '../../engine';
 import { createEngineClient, isAbortError } from '../../worker/client';
@@ -15,7 +14,6 @@ import type { EngineClient, WorkerLike } from '../../worker/client';
 import { hostColorsFromInput, indexOfEntry, paletteSettingsOf, withHostColors } from '../pc-palette/palette-model';
 import type { HostPaletteInput, PaletteSettings } from '../pc-palette/palette-model';
 import type { PickColorDetail } from '../pc-viewport/pc-viewport';
-import { canvasToPixelBuffer } from '../pc-viewport/pixel-buffer';
 import { dragHasFiles, firstImageFile, optionsForNewImage } from '../settings/import-state';
 import { applyGridPatch, debounce, detectionToPatch } from '../settings/settings-state';
 import type { GridPatch } from '../settings/settings-state';
@@ -90,7 +88,7 @@ export class PcEditor {
   @Prop() headingLevel: number = 2;
 
   /**
-   * `standalone` (default): the demo app, with the "Importer", "Sprite de test" and "Exporter PNG" actions, paste and
+   * `standalone` (default): the demo app, with the "Importer" and "Exporter PNG" actions, paste and
    * drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and
    * "Appliquer" (`pcApply`).
    */
@@ -477,8 +475,6 @@ export class PcEditor {
     this.setImage(this.image).catch(() => undefined);
   }
 
-  private readonly loadSample = () => void this.load(canvasToPixelBuffer(generateCorruptedSampleSprite()), ++this.imageSeq, { ...SAMPLE_SPRITE_GRID });
-
   private readonly onGridChange = (event: CustomEvent<GridPatch>) => {
     this.setOptions(applyGridPatch(this.engineOptions, event.detail), `grid:${Object.keys(event.detail).sort().join(',')}`);
     this.scheduleRecompute();
@@ -725,9 +721,6 @@ export class PcEditor {
       <ds-trigger type="button" mods="stl-2,sm" onClick={() => this.fileInput?.click()}>
         Importer
       </ds-trigger>,
-      <ds-trigger type="button" mods="stl-3,sm" onClick={this.loadSample}>
-        Sprite de test
-      </ds-trigger>,
       <ds-trigger type="button" mods="stl-1,sm" disabled={!this.result} onClick={() => void this.exportPanel?.exportFile('png')}>
         Exporter PNG
       </ds-trigger>,
@@ -750,7 +743,7 @@ export class PcEditor {
         <div class="pc-editor__workspace">
           <aside class="pc-editor__sidebar" aria-label="Réglages">
             {SIDEBAR_PANELS.map(panel => (
-              <ds-panel key={panel.region} type="collapsible" level={this.headingLevel} expanded>
+              <ds-panel key={panel.region} type="collapsible" level={this.headingLevel} expanded={panel.region === 'grid'}>
                 <span slot="title">{panel.title}</span>
                 <div class="pc-editor__panel-body" data-region={panel.region}>
                   {this.renderPanel(panel.region)}

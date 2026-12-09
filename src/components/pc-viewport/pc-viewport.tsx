@@ -940,7 +940,7 @@ export class PcViewport {
             this.spaceHeld = false;
           }}
         >
-          {!this.source && <p class="pc-viewport__empty">Aucune image. Importez un sprite ou utilisez le sprite de test pour commencer.</p>}
+          {!this.source && <p class="pc-viewport__empty">Aucune image. Importez un sprite pour commencer.</p>}
           {panes.map(pane => (
             <div
               key={pane.id}
