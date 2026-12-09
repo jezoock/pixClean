@@ -112,13 +112,17 @@ export function generateSprite() {
   return soft;
 }
 
-/** Loads the sample sprite in the `<pc-editor>` of the page, on its known grid (as the old button did). */
+/**
+ * Loads the sample sprite in the `<pc-editor>` of the page, on its known grid, and opens every sidebar panel (only the first
+ * one is open at startup, and the tests drive the palette and export panels).
+ */
 export async function loadSampleSprite(page) {
   await page.evaluate(
     async ([source, grid]) => {
       const editor = document.querySelector('pc-editor');
       editor.options = { ...grid };
       await editor.setImage(new Function(`return (${source})()`)());
+      document.querySelectorAll('ds-panel').forEach(panel => (panel.expanded = true));
     },
     [generateSprite.toString(), SAMPLE_GRID],
   );

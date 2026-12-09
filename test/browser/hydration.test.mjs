@@ -114,7 +114,7 @@ describe('the lazy loader (www/, production build)', () => {
 
     assert.deepEqual(
       editor.panels,
-      PANEL_TITLES.map((title, index) => ({ title, level: '2', expanded: 'true', region: ['grid', 'palette', 'export'][index] })),
+      PANEL_TITLES.map((title, index) => ({ title, level: '2', expanded: String(index === 0), region: ['grid', 'palette', 'export'][index] })),
     );
     assert.deepEqual(
       editor.triggers.map(({ text, button }) => ({ text, button })),
