@@ -79,7 +79,7 @@ export namespace Components {
          */
         "messages"?: PcMessages;
         /**
-          * `standalone` (default): the demo app, with the "Importer", "Sprite de test" and "Exporter PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and "Appliquer" (`pcApply`).
+          * `standalone` (default): the demo app, with the "Import" and "Export PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Cancel" (`pcCancel`) and "Apply" (`pcApply`).
           * @default 'standalone'
          */
         "mode": PcEditorMode;
@@ -528,7 +528,7 @@ declare namespace LocalJSX {
          */
         "messages"?: PcMessages;
         /**
-          * `standalone` (default): the demo app, with the "Importer", "Sprite de test" and "Exporter PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and "Appliquer" (`pcApply`).
+          * `standalone` (default): the demo app, with the "Import" and "Export PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Cancel" (`pcCancel`) and "Apply" (`pcApply`).
           * @default 'standalone'
          */
         "mode"?: PcEditorMode;

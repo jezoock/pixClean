@@ -7,6 +7,7 @@ import { extname, join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { loadSampleSprite } from './sample-sprite.mjs';
 
 const wwwDir = join(resolve(fileURLToPath(import.meta.url), '../../..'), 'www');
 const MIME_TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
@@ -25,7 +26,7 @@ describe('history, presets, persistence', () => {
       window.changes = [];
       document.querySelector('pc-editor').addEventListener('pcOptionsChange', event => window.changes.push(event.detail));
     });
-    await next.getByRole('button', { name: 'Sprite de test' }).click();
+    await loadSampleSprite(next);
     return next;
   };
   const last = () => page.evaluate(() => window.changes.at(-1));
@@ -171,7 +172,7 @@ describe('history, presets, persistence', () => {
     });
     await blocked.goto(url);
     await blocked.waitForSelector('pc-editor.hydrated');
-    await blocked.getByRole('button', { name: 'Sprite de test' }).click();
+    await loadSampleSprite(blocked);
     assert.equal(await blocked.locator('pc-grid-settings').count(), 1);
     await blocked.close();
   });

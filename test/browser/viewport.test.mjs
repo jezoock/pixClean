@@ -8,6 +8,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { loadSampleSprite } from './sample-sprite.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../../..');
 const wwwDir = join(root, 'www');
@@ -83,7 +84,7 @@ async function openEditor({ viewport = { width: 1280, height: 800 }, deviceScale
     viewport.addEventListener('pcPickColor', event => window.__events.push({ type: 'pick', detail: event.detail }));
     viewport.addEventListener('pcViewChange', event => window.__events.push({ type: 'view', detail: event.detail }));
   });
-  await page.getByRole('button', { name: 'Sprite de test' }).click();
+  await loadSampleSprite(page);
   // The engine runs in a worker: wait for the result.
   await page.evaluate(() => document.querySelector('pc-editor').getResult());
   await page.waitForSelector('pc-viewport .pc-viewport__canvas');

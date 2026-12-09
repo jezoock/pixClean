@@ -8,6 +8,7 @@ import { extname, join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { loadSampleSprite } from './sample-sprite.mjs';
 
 const wwwDir = join(resolve(fileURLToPath(import.meta.url), '../../..'), 'www');
 const MIME_TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
@@ -37,9 +38,6 @@ const texts = page =>
     }
     return out;
   });
-
-/** The sample sprite button is being removed in another change: it is not translated. */
-const UNTRANSLATED = ['Sprite de test'];
 
 describe('languages', () => {
   let server, browser, url;
@@ -74,7 +72,7 @@ describe('languages', () => {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url);
     await page.waitForSelector('pc-editor.hydrated');
-    await page.getByRole('button', { name: 'Sprite de test' }).click();
+    await loadSampleSprite(page);
     await page.waitForSelector('pc-palette .pc-palette__swatch');
     await page.getByRole('button', { name: /^(Detect the grid|Détecter la grille)$/ }).click();
     await settle(page);
@@ -101,7 +99,7 @@ describe('languages', () => {
     }
     assert.match(await page.textContent('[data-testid=detection]'), /Size 8 px · offset 3 \/ 2.*Confidence \d+%/);
     assert.match(await page.locator('pc-palette .pc-palette__swatch').first().getAttribute('aria-label'), /^#[0-9A-F]{6}$/);
-    const french = (await texts(page)).filter(text => !UNTRANSLATED.includes(text) && /[éèàêçùâîôœ’«»]|\b(des?|du|la|le|les|une?|et|pour)\b/i.test(text));
+    const french = (await texts(page)).filter(text => /[éèàêçùâîôœ’«»]|\b(des?|du|la|le|les|une?|et|pour)\b/i.test(text));
     assert.deepEqual(french, []);
     await context.close();
   });

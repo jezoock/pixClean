@@ -192,7 +192,7 @@ export const fr: Messages = {
   'viewport.actualSizeLabel': 'Taille réelle (100 %)',
   'viewport.grid': 'Grille',
   'viewport.stage': 'Image. Flèches : déplacer le curseur de pixel. Maj et flèches : déplacer la vue. Entrée : prélever la couleur. Plus, moins, 0 et 1 : zoom.',
-  'viewport.empty': 'Aucune image. Importez un sprite ou utilisez le sprite de test pour commencer.',
+  'viewport.empty': 'Aucune image. Importez un sprite pour commencer.',
   'viewport.caption.source': 'Source',
   'viewport.caption.result': 'Résultat',
   'viewport.canvas.split': 'Source et résultat, séparés',

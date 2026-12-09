@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import ts from 'typescript';
 import { build } from 'vite';
+import { loadSampleSprite } from './sample-sprite.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../../..');
 const wwwDir = join(root, 'www');
@@ -132,8 +133,8 @@ describe('the demo app', () => {
     const { page, context, errors } = await open(`${url}/index.html`);
     await page.waitForSelector('pc-editor.hydrated');
     assert.equal(await page.evaluate(() => document.querySelector('pc-editor').mode), 'standalone');
-    assert.deepEqual(await actions(page), ['Défaire', 'Rétablir', 'Importer', 'Sprite de test', 'Exporter PNG']);
-    await page.getByRole('button', { name: 'Sprite de test' }).click();
+    assert.deepEqual(await actions(page), ['Défaire', 'Rétablir', 'Importer', 'Exporter PNG']);
+    await loadSampleSprite(page);
     const result = await page.evaluate(() => document.querySelector('pc-editor').getResult());
     assert.ok(result.result.gridWidth > 0);
     assert.deepEqual(errors, []);
@@ -357,7 +358,7 @@ describe('the API of <pc-editor>', () => {
 
     // Back to standalone: the import actions again.
     await page.evaluate(() => (document.querySelector('pc-editor').mode = 'standalone'));
-    assert.deepEqual(await actions(page), ['Défaire', 'Rétablir', 'Importer', 'Sprite de test', 'Exporter PNG']);
+    assert.deepEqual(await actions(page), ['Défaire', 'Rétablir', 'Importer', 'Exporter PNG']);
     assert.deepEqual(errors, []);
     await context.close();
   });

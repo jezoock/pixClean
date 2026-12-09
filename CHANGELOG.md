@@ -14,9 +14,18 @@ The notes of a version are the body of its GitHub release: the release workflow 
 
 ### Changed
 
+- **Editor**: the sidebar starts with the "Grille & anti-mixels" panel open and the "Palette" and "Export" panels closed.
 - `pcError` messages are in the language of the editor (they were French).
 - Percentages, the zoom label and the detection summary follow the language (`12,5 %` in French, `12.5%` in English).
 - A palette file that cannot be imported throws a `PaletteImportError` with a `code`; the panel translates it.
+
+### Removed
+
+- **Editor**: the "Sprite de test" button of the standalone header. The sample sprite now only lives in the browser tests (`test/browser/sample-sprite.mjs`).
+
+### Fixed
+
+- **Theme**: a collapsed sidebar panel showed the top of its content under its header. The padding of `.ds-panel__content-wrapper` kept that wrapper from collapsing to zero height; it now sits on the panel body inside it.
 
 ## [2.0.0] - 2026-12-08
 

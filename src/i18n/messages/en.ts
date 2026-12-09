@@ -206,7 +206,7 @@ export const en = {
   'viewport.actualSizeLabel': 'Actual size (100%)',
   'viewport.grid': 'Grid',
   'viewport.stage': 'Image. Arrows: move the pixel cursor. Shift and arrows: move the view. Enter: pick the colour. Plus, minus, 0 and 1: zoom.',
-  'viewport.empty': 'No image. Import a sprite or use the test sprite to start.',
+  'viewport.empty': 'No image. Import a sprite to start.',
   'viewport.caption.source': 'Source',
   'viewport.caption.result': 'Result',
   'viewport.canvas.split': 'Source and result, split',
