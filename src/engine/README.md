@@ -20,29 +20,32 @@ result.indices; // Int16Array at grid resolution, -1 = transparent, otherwise a 
 result.palette; // [{ index, id, rgb, hex, count, baseRgb, source, locked, edited }], sorted by descending count
 result.unmatchedEdits; // ids of edits that found no entry in this run
 result.background; // { mask, count, colors }: cells removed as background (see Background removal)
+result.grid; // { kind, xs, ys, cells, insertedColumns, insertedRows, passes, uncleanCells }: where the cells lie on the source (see Multi-pass grid)
 ```
 
-Pipeline order: sampling -> background removal -> quantisation (palette) -> despeckle -> cleanup (pixel-perfect lines) -> palette ordering.
+Pipeline order: grid placement (uniform, or multi-pass refinement) -> sampling -> background removal -> quantisation (palette) -> despeckle -> cleanup (pixel-perfect lines) -> palette ordering.
 
 ## API
 
-| Export                                                                                                                                    | Purpose                                                                                                                                                                                                               |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `processPixelArt(source, options?, context?)`                                                                                             | Full pipeline: sample, resolve the palette, (despeckle), (cleanup), order palette. Options are normalised internally.                                                                                                 |
-| `autoDetectGrid(source)`                                                                                                                  | Estimates `{ pixelSize, offsetX, offsetY }`. _Known to be unreliable; being reworked in E-2._                                                                                                                         |
-| `normalizeOptions(input?)`                                                                                                                | Fills defaults, clamps every value, migrates v1 options. Never throws. Idempotent.                                                                                                                                    |
-| `setPaletteColor`, `lockPaletteColor`, `deletePaletteColor`                                                                               | Palette edit helpers: `(options, entry, ...)` -> new normalised options (see [Palette](#palette)).                                                                                                                    |
-| `mergePaletteColors`, `addPaletteColor`, `resetPaletteColor`                                                                              | More edit helpers. `addPaletteColor` returns `{ options, id }`.                                                                                                                                                       |
-| `anchorLegacyOverrides(options, result)`                                                                                                  | Turns v1 rank-based overrides into stable edits.                                                                                                                                                                      |
-| `DEFAULT_OPTIONS`, `DEFAULT_PALETTE_OPTIONS`, `DEFAULT_BACKGROUND_OPTIONS`, `DEFAULT_OUTPUT_OPTIONS`, `DEFAULT_CLEANUP_OPTIONS`, `LIMITS` | Defaults (frozen) and accepted ranges.                                                                                                                                                                                |
-| `OPTIONS_VERSION`                                                                                                                         | Current options version (`5`).                                                                                                                                                                                        |
-| `OUTPUT_MODES`                                                                                                                            | `'grid'`, `'scale'`, `'source'`: the size of `result.image` (see [Output size](#output-size)).                                                                                                                        |
-| `REDMEAN_METRIC`, `OKLAB_METRIC`, `DEFAULT_METRIC`, `getMetric`, `ColorMetric`                                                            | The colour distances (see [Colour distance](#colour-distance)).                                                                                                                                                       |
-| `rgbToOklab`, `oklabToRgb`                                                                                                                | sRGB <-> OKLab conversion (8-bit in/out, clamped).                                                                                                                                                                    |
-| `rgbToHex`, `hexToRgb`, `SAMPLING_MODES`, `PALETTE_SOURCES`                                                                               | Colour helpers and enumerations.                                                                                                                                                                                      |
-| Types                                                                                                                                     | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `PaletteOptions`, `BackgroundOptions`, `BackgroundResult`, `CleanupOptions`, `PaletteEdit`, `HostColor`, `PaletteEntry`, `ProcessResult`, `ProcessContext`, ... |
+| Export                                                                                                                                    | Purpose                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `processPixelArt(source, options?, context?)`                                                                                             | Full pipeline: sample, resolve the palette, (despeckle), (cleanup), order palette. Options are normalised internally.                                                                                    |
+| `autoDetectGrid(source)`                                                                                                                  | Estimates `{ pixelSize, offsetX, offsetY }`. _Known to be unreliable; being reworked in E-2._                                                                                                            |
+| `normalizeOptions(input?)`                                                                                                                | Fills defaults, clamps every value, migrates v1 options. Never throws. Idempotent.                                                                                                                       |
+| `setPaletteColor`, `lockPaletteColor`, `deletePaletteColor`                                                                               | Palette edit helpers: `(options, entry, ...)` -> new normalised options (see [Palette](#palette)).                                                                                                       |
+| `mergePaletteColors`, `addPaletteColor`, `resetPaletteColor`                                                                              | More edit helpers. `addPaletteColor` returns `{ options, id }`.                                                                                                                                          |
+| `anchorLegacyOverrides(options, result)`                                                                                                  | Turns v1 rank-based overrides into stable edits.                                                                                                                                                         |
+| `DEFAULT_OPTIONS`, `DEFAULT_PALETTE_OPTIONS`, `DEFAULT_BACKGROUND_OPTIONS`, `DEFAULT_OUTPUT_OPTIONS`, `DEFAULT_CLEANUP_OPTIONS`, `LIMITS` | Defaults (frozen) and accepted ranges.                                                                                                                                                                   |
+| `DEFAULT_GRID_OPTIONS`, `DEFAULT_MULTIPASS_OPTIONS`                                                                                       | Defaults of the `grid` group (frozen).                                                                                                                                                                   |
+| `GRID_RECOMPUTE_MODES`, `GRID_ADAPT_MODES`, `GRID_EXTRA_MODES`                                                                            | `'uniform'`/`'multipass'`, `'lines'`/`'cells'`, `'keep-all'`/`'preserve-ratio'` (see [Multi-pass grid](#multi-pass-grid)).                                                                               |
+| `OPTIONS_VERSION`                                                                                                                         | Current options version (`6`).                                                                                                                                                                           |
+| `OUTPUT_MODES`                                                                                                                            | `'grid'`, `'scale'`, `'source'`: the size of `result.image` (see [Output size](#output-size)).                                                                                                           |
+| `REDMEAN_METRIC`, `OKLAB_METRIC`, `DEFAULT_METRIC`, `getMetric`, `ColorMetric`                                                            | The colour distances (see [Colour distance](#colour-distance)).                                                                                                                                          |
+| `rgbToOklab`, `oklabToRgb`                                                                                                                | sRGB <-> OKLab conversion (8-bit in/out, clamped).                                                                                                                                                       |
+| `rgbToHex`, `hexToRgb`, `SAMPLING_MODES`, `PALETTE_SOURCES`                                                                               | Colour helpers and enumerations.                                                                                                                                                                         |
+| Types                                                                                                                                     | `PixelBuffer`, `EngineOptions`, `EngineOptionsInput`, `GridOptions`, `MultipassOptions`, `GridGeometry`, `PaletteOptions`, `BackgroundOptions`, `BackgroundResult`, `PaletteEntry`, `ProcessResult`, ... |
 
-Internal modules (`sampling`, `background`, `quantize`, `palette`, `palette-edits`, `color-metric`, `despeckle`, `cleanup`, `grid-detect`, `color`, `options`, `render`, `pipeline`) are not part of the public API; import from `index.ts` only.
+Internal modules (`sampling`, `multipass`, `background`, `quantize`, `palette`, `palette-edits`, `color-metric`, `despeckle`, `cleanup`, `grid-detect`, `color`, `options`, `render`, `pipeline`) are not part of the public API; import from `index.ts` only.
 
 ## Input / output contract
 
@@ -52,35 +55,42 @@ Internal modules (`sampling`, `background`, `quantize`, `palette`, `palette-edit
 
 ## Options
 
-`EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 5`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
+`EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 6`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
 
-| Option                     | Default     | Range / values                                                                           |
-| -------------------------- | ----------- | ---------------------------------------------------------------------------------------- |
-| `version`                  | `5`         | always `5`                                                                               |
-| `pixelSize`                | `1`         | 1 to 4096, fractions allowed                                                             |
-| `offsetX`/`offsetY`        | `0`         | 0 to 65536 (source pixels)                                                               |
-| `samplingMode`             | `'mode'`    | `'mode'`, `'center'`, `'median'`, `'average'`                                            |
-| `maxColors`                | `16`        | integer 1 to 256: palette budget, fixed colours (locked, added) count first              |
-| `alphaThreshold`           | `128`       | integer 0 to 255                                                                         |
-| `despeckle`                | `false`     | boolean                                                                                  |
-| `cleanup.pixelPerfect`     | `false`     | boolean: pixel-perfect 1-px lines (see [Pixel-perfect cleanup](#pixel-perfect-cleanup))  |
-| `metric`                   | `'redmean'` | `'redmean'`, `'oklab'`: colour distance, see [Colour distance](#colour-distance)         |
-| `background.mode`          | `'off'`     | `'off'`, `'auto'`, `'color'`, `'point'` (see [Background removal](#background-removal))  |
-| `background.colors`        | `[]`        | `[r, g, b][]`, max 8, no duplicates (`color` mode)                                       |
-| `background.point`         | `null`      | `{ x, y }` in source pixels (`point` mode)                                               |
-| `background.tolerance`     | `16`        | integer 0 to 255: largest per-channel difference                                         |
-| `background.connectedOnly` | `true`      | boolean                                                                                  |
-| `palette.source`           | `'auto'`    | `'auto'`, `'host'`, `'seeded'`                                                           |
-| `palette.hostColors`       | `[]`        | `{ id, rgb }[]` (input may also be `[r, g, b]`, id then `host-<position>`), max 256      |
-| `palette.limitHostColors`  | `false`     | boolean (`host` source)                                                                  |
-| `palette.edits`            | `[]`        | `PaletteEdit[]`, one per id (last wins), sorted by id, max 512                           |
-| `palette.legacyOverrides`  | `[]`        | `{ index, rgb }[]`, migrated from v1                                                     |
-| `output.mode`              | `'grid'`    | `'grid'` (1 px per cell), `'scale'` (blocks of `output.scale`), `'source'` (source size) |
-| `output.scale`             | `1`         | integer 1 to 64: rendered pixels per cell side (`scale` mode; kept in the other modes)   |
+| Option                     | Default      | Range / values                                                                           |
+| -------------------------- | ------------ | ---------------------------------------------------------------------------------------- |
+| `version`                  | `6`          | always `6`                                                                               |
+| `pixelSize`                | `1`          | 1 to 4096, fractions allowed                                                             |
+| `offsetX`/`offsetY`        | `0`          | 0 to 65536 (source pixels)                                                               |
+| `grid.recompute`           | `'uniform'`  | `'uniform'`, `'multipass'` (see [Multi-pass grid](#multi-pass-grid))                     |
+| `grid.multipass.adapt`     | `'lines'`    | `'lines'` (irregular grid), `'cells'` (free cells)                                       |
+| `grid.multipass.tolerance` | `0.95`       | 0.5 to 1: share of a cell's pixels that must belong to one colour                        |
+| `grid.multipass.maxPasses` | `6`          | integer 1 to 32                                                                          |
+| `grid.multipass.extra`     | `'keep-all'` | `'keep-all'`, `'preserve-ratio'`                                                         |
+| `samplingMode`             | `'mode'`     | `'mode'`, `'center'`, `'median'`, `'average'`                                            |
+| `maxColors`                | `16`         | integer 1 to 256: palette budget, fixed colours (locked, added) count first              |
+| `alphaThreshold`           | `128`        | integer 0 to 255                                                                         |
+| `despeckle`                | `false`      | boolean                                                                                  |
+| `cleanup.pixelPerfect`     | `false`      | boolean: pixel-perfect 1-px lines (see [Pixel-perfect cleanup](#pixel-perfect-cleanup))  |
+| `metric`                   | `'redmean'`  | `'redmean'`, `'oklab'`: colour distance, see [Colour distance](#colour-distance)         |
+| `background.mode`          | `'off'`      | `'off'`, `'auto'`, `'color'`, `'point'` (see [Background removal](#background-removal))  |
+| `background.colors`        | `[]`         | `[r, g, b][]`, max 8, no duplicates (`color` mode)                                       |
+| `background.point`         | `null`       | `{ x, y }` in source pixels (`point` mode)                                               |
+| `background.tolerance`     | `16`         | integer 0 to 255: largest per-channel difference                                         |
+| `background.connectedOnly` | `true`       | boolean                                                                                  |
+| `palette.source`           | `'auto'`     | `'auto'`, `'host'`, `'seeded'`                                                           |
+| `palette.hostColors`       | `[]`         | `{ id, rgb }[]` (input may also be `[r, g, b]`, id then `host-<position>`), max 256      |
+| `palette.limitHostColors`  | `false`      | boolean (`host` source)                                                                  |
+| `palette.edits`            | `[]`         | `PaletteEdit[]`, one per id (last wins), sorted by id, max 512                           |
+| `palette.legacyOverrides`  | `[]`         | `{ index, rgb }[]`, migrated from v1                                                     |
+| `output.mode`              | `'grid'`     | `'grid'` (1 px per cell), `'scale'` (blocks of `output.scale`), `'source'` (source size) |
+| `output.scale`             | `1`          | integer 1 to 64: rendered pixels per cell side (`scale` mode; kept in the other modes)   |
 
 `processPixelArt` accepts a partial, even untrusted object (e.g. parsed JSON) and calls `normalizeOptions` itself: unknown, mistyped or non-finite values fall back to the default, out-of-range numbers are clamped.
 
 ### Migration
+
+**v5 to v6**: v6 adds the `grid` group. v5 options (no `grid`) normalise to `recompute: 'uniform'`, which behaves exactly like v5 (the `multipass` settings get their defaults and are only used in `multipass` mode).
 
 **v4 to v5**: v5 adds the `cleanup` group. v4 options (no `cleanup`) normalise to `pixelPerfect: false`, which behaves exactly like v4. Later rules go in the same group as new flags (off by default), so they need no new version.
 
@@ -96,11 +106,11 @@ v1 options (`version: 1`, or no `version`) had `paletteOverrides: { index, rgb }
 
 `output.mode` chooses the size of `result.image`. The grid (`indices`, `palette`, edits, background) is the same in every mode; only the rendered RGBA changes.
 
-| Mode     | `result.image` is                                                                                                                                                                |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `grid`   | `gridWidth x gridHeight`, one pixel per cell (default, as before).                                                                                                               |
-| `scale`  | `gridWidth*scale x gridHeight*scale`: every cell is a `scale x scale` block (nearest-neighbour). `scale` is an integer 1 to 64; it is lowered when a side would exceed 16384 px. |
-| `source` | the source's `width x height`: every cell is a block aligned on the grid (`pixelSize`, `offsetX`/`offsetY`), and the cells at the edges extend to the border.                    |
+| Mode     | `result.image` is                                                                                                                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grid`   | `gridWidth x gridHeight`, one pixel per cell (default, as before).                                                                                                                          |
+| `scale`  | `gridWidth*scale x gridHeight*scale`: every cell is a `scale x scale` block (nearest-neighbour). `scale` is an integer 1 to 64; it is lowered when a side would exceed 16384 px.            |
+| `source` | the source's `width x height`: every cell is a block aligned on the grid (`pixelSize`, `offsetX`/`offsetY`, or the refined `result.grid`), and the cells at the edges extend to the border. |
 
 ```ts
 const r = processPixelArt(source, { pixelSize: 8, offsetX: 3, offsetY: 2, output: { mode: 'scale', scale: 4 } });
@@ -109,9 +119,50 @@ r.output; // { mode: 'scale', width: r.gridWidth * 4, height: r.gridHeight * 4, 
 
 `result.output` maps the image back to the cells. Cell `(gx, gy)` covers the rendered columns `[bx(gx), bx(gx + 1))` and rows `[by(gy), by(gy + 1))`, with `bx(k) = round(offsetX + k * scale)`, except `bx(0) = 0` and `bx(gridWidth) = width` (same on the y axis). In `grid` and `scale` modes that is `gx * scale` (`scale` is 1 in `grid`); in `source` mode `scale` is the (possibly fractional) `pixelSize` and the edges are rounded the way the sampler rounds them. So `indices[gy * gridWidth + gx]` is the cell behind any rendered pixel.
 
+- **Source mode and a multi-pass grid**: with `result.grid.kind` other than `uniform`, the blocks are the real source rectangles of the cells: cell `(gx, gy)` covers `[xs[gx], xs[gx + 1]) x [ys[gy], ys[gy + 1])` of `result.grid`, with `xs[0]`/`ys[0]` taken as 0 and the last boundaries as the image size; for `cells`, every cell is then painted again over its own rectangle (`result.grid.cells`), in row-major order. `output.scale` and the offsets still report the uniform grid there, for reference only.
 - **Source mode and partial cells**: the grid covers `[offsetX, offsetX + gridWidth * pixelSize)`. The strip before the offset and the remainder after the last cell are not sampled; they take the colour of the nearest edge cell (and its transparency), so the output has the source size without holes.
 - **Scale limit**: `output.scale` is lowered (never raised) so that `width` and `height` stay within `LIMITS.outputSide` (16384). `result.output.scale` is the scale actually used.
 - The `indices` buffer and the palette are not affected by the output mode, so changing it never changes the palette ids or the edits.
+
+## Multi-pass grid
+
+With a uniform grid, upscaled or resampled pixel art whose source pixels are not all the same size (e.g. 5, 6 and 7 px wide for a 6x upscale) gives cells that straddle two source pixels: a cell shows several colours. `grid.recompute: 'multipass'` starts from the uniform grid (`pixelSize`, offsets) and moves the cell edges onto the colour transitions of the source until no source pixel bleeds into a neighbouring cell.
+
+```ts
+const r = processPixelArt(source, { pixelSize: 6, grid: { recompute: 'multipass', multipass: { adapt: 'lines', tolerance: 0.95, maxPasses: 6, extra: 'keep-all' } } });
+r.grid.xs; // column boundaries in source pixels, e.g. [0, 5, 11, 18, 23, ...]
+r.grid.uncleanCells; // cells still mixed after refinement
+```
+
+**Cleanliness.** A cell is clean when at least `tolerance` (0.5 to 1, default 0.95) of its source pixels belong to one colour. Every source pixel is labelled with the nearest of the image's main colours under `metric`: the main colours of the grid's cells (the densest 5-bit colour neighbourhood of each cell, averaged), merged when closer than a third of the metric's match threshold, without anti-aliasing blends (a colour within a third of the way from a stronger main colour to another one). So compression noise and slightly blended edges still count as their colour. Pixels below `alphaThreshold` are their own "transparent" colour.
+
+**`adapt: 'lines'`** (irregular grid): every column has its own width and every row its own height; boundaries stay straight lines. Each pass:
+
+1. moves each column boundary, within half a period, to the position where the two columns around it have the most pixels of their main colour (summed over all rows; ties go to the position with the most colour transitions, then the nearest). This never makes the grid worse, so it converges. The outer edges stay within half a period of the uniform grid's and never give up pixels of their own main colour (what they leave out is not sampled);
+2. merges two neighbouring columns at most 1.5 periods wide together when the merged column is clean in every row (slivers of one source pixel), and splits a mixed column at least 1.25 periods wide at its best position (two source pixels in one column) when that fixes at least half of its mixed cells, or leaves a clean half in at least half of them on a strong colour edge;
+3. does the same for the rows.
+
+Passes run until nothing moves or `maxPasses` (1 to 32, default 6). After the first round, the labels are computed again from the refined cells (better aligned, so cleaner main colours) and refinement goes on with the passes left.
+
+**`adapt: 'cells'`** (free cells): the `lines` grid, then each cell that is still mixed moves its own four edges independently (within half a period of the lattice) to maximise its purity (pixels of its main colour minus the others), and each clean neighbour of a mixed cell moves the edge they share the same way. The rows x columns lattice is kept, but neighbouring rectangles may overlap or leave small gaps.
+
+**Extra pixels** (`extra`): splits and merges change the number of columns or rows.
+
+- `keep-all` (default): every resulting column and row is kept; the output may be distorted compared with the source.
+- `preserve-ratio`: columns (or rows) are added until the columns / rows ratio matches the uniform grid's (`floor((width - offsetX) / pixelSize)` by `floor((height - offsetY) / pixelSize)`, i.e. the source's ratio up to the partial edge cells) within rounding. Each added column is a copy of the widest column (one at a time, by width per copy, ties to the first): its source span is split in near-equal parts and every part gets the original's colours, never transparent padding. Nothing is added when the counts did not change.
+
+**Result: `result.grid`** (`GridGeometry`, also filled in `uniform` mode):
+
+| Field                             | Meaning                                                                                                                                                                                                                      |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`                            | `'uniform'`, `'lines'` or `'cells'`.                                                                                                                                                                                         |
+| `xs`, `ys`                        | `number[]` of `gridWidth + 1` / `gridHeight + 1` integer source boundaries, non-decreasing: column `gx` covers `[xs[gx], xs[gx + 1])`. Uniform: `round(offsetX + k * pixelSize)` clamped to the image. `cells`: the lattice. |
+| `cells`                           | `cells` only (else `null`): `Int32Array`, 4 integers per cell, row-major `[x0, y0, x1, y1]` (end exclusive): the source rectangle each cell was sampled from.                                                                |
+| `insertedColumns`, `insertedRows` | Output columns / rows (ascending) that are `preserve-ratio` copies of the one before them.                                                                                                                                   |
+| `passes`                          | Refinement passes run (`lines` rounds, plus the most rounds a free cell needed); 0 in `uniform` mode.                                                                                                                        |
+| `uncleanCells`                    | Cells still mixed after refinement (copies count like their original); `null` in `uniform` mode (not computed, to stay fast).                                                                                                |
+
+The grid overlay of a UI is `xs` x `ys` (and the `cells` rectangles for free cells). Sampling uses each cell's source rectangle with `samplingMode`; `background.point` is located on the refined grid. Everything stays deterministic. It runs in time linear in the image per pass: a 512 x 512 source takes a fraction of a second.
 
 ## Background removal
 
@@ -233,7 +284,7 @@ Why redmean stays the default: on synthetic gradients (greys, blues, a hue/value
 ## Guarantees
 
 - **Pure**: no I/O, no global state, no mutation of `source` or `options`; every call returns fresh objects.
-- **Deterministic**: same pixels and same options always give the same result, bit for bit (no `Math.random`, no time, no dependence on iteration order of host objects).
+- **Deterministic**: same pixels and same options always give the same result, bit for bit (no `Math.random`, no time, no dependence on iteration order of host objects). This includes the multi-pass grid.
 - **No DOM**: nothing from `DOM`/`WebWorker` libs. This is enforced by `src/engine/tsconfig.json` (`lib: ["ES2022"]`, no ambient types), checked from the test suite (`no-dom.spec.ts`) and by `npx tsc -p src/engine`.
 - **Algorithms**: with no edit and the `auto` source, quantisation gives the same palette as the pre-refactor engine (K-Means++ with Redmean distance, 3-of-4 despeckle). Behaviour fixes are tracked separately: grid detection (E-2), OKLab (E-5, opt-in via `metric`).
 - **`previousPalette`** only changes ids: same pixels and options give the same colours and indices with or without it.

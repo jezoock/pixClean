@@ -177,12 +177,28 @@ function autoTarget(cells: Cells, ring: readonly number[]): Target | null {
   return { set, seeds, follow: true, colors };
 }
 
-function findTarget(cells: Cells, width: number, height: number, options: BackgroundOptions, grid: GridParams): Target | null {
+/** The grid the cells come from: the uniform grid's parameters, or explicit source boundaries (see `GridGeometry`). */
+export type CellGrid = GridParams | { xs: readonly number[]; ys: readonly number[] };
+
+/** Index of the line of `bounds` that contains `value` (the last `k` with `bounds[k] <= value`), clamped to `[0, count)`. */
+function lineAt(bounds: readonly number[], value: number, count: number): number {
+  let lo = 0;
+  let hi = count - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (bounds[mid] <= value) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+function findTarget(cells: Cells, width: number, height: number, options: BackgroundOptions, grid: CellGrid): Target | null {
   const t = cells.tolerance;
   if (options.mode === 'point') {
     if (!options.point) return null;
-    const gx = Math.min(width - 1, Math.max(0, Math.floor((options.point.x - grid.offsetX) / grid.pixelSize)));
-    const gy = Math.min(height - 1, Math.max(0, Math.floor((options.point.y - grid.offsetY) / grid.pixelSize)));
+    const { x, y } = options.point;
+    const gx = 'xs' in grid ? lineAt(grid.xs, x, width) : Math.min(width - 1, Math.max(0, Math.floor((x - grid.offsetX) / grid.pixelSize)));
+    const gy = 'ys' in grid ? lineAt(grid.ys, y, height) : Math.min(height - 1, Math.max(0, Math.floor((y - grid.offsetY) / grid.pixelSize)));
     const cell = gy * width + gx;
     if (!cells.opaque(cell)) return null;
     const color = cells.rgb(cell);
@@ -206,10 +222,10 @@ function findTarget(cells: Cells, width: number, height: number, options: Backgr
  * - `auto`: on a flat border the background is that colour (within the tolerance of the mean border colour); on
  *   a gradient, the connected flood follows it from cell to cell, each step within the tolerance.
  * - `color`: cells within the tolerance of a given colour.
- * - `point`: the colour of the picked cell; the connected flood follows gradients like `auto`.
+ * - `point`: the colour of the picked cell (located with `grid`); the connected flood follows gradients like `auto`.
  * - `connectedOnly: false` removes every cell within the tolerance of a background colour, holes included.
  */
-export function detectBackground(sampled: Uint8ClampedArray, width: number, height: number, options: BackgroundOptions, grid: GridParams): BackgroundResult {
+export function detectBackground(sampled: Uint8ClampedArray, width: number, height: number, options: BackgroundOptions, grid: CellGrid): BackgroundResult {
   const mask = new Uint8Array(width * height);
   if (options.mode === 'off' || mask.length === 0) return { mask, count: 0, colors: [] };
 

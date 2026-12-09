@@ -149,6 +149,12 @@ export interface OutputOptions {
  * Cell `(gx, gy)` covers the rendered columns `[bx(gx), bx(gx + 1))` and rows `[by(gy), by(gy + 1))`, where
  * `bx(k) = round(offsetX + k * scale)`, except `bx(0) = 0` and `bx(gridWidth) = width` (same on the y axis).
  * In `grid` and `scale` modes `offsetX`/`offsetY` are 0 and `scale` is an integer, so this is `k * scale`.
+ *
+ * `source` mode with a non-uniform grid (`ProcessResult.grid.kind` is not `uniform`): the formula above does not
+ * hold; `scale` and the offsets are still the uniform grid's (`pixelSize`, offsets) for reference, and cell `(gx, gy)`
+ * covers `[xs[gx], xs[gx + 1])` x `[ys[gy], ys[gy + 1])` of `ProcessResult.grid`, except `xs[0]`/`ys[0]` are taken
+ * as 0 and the last boundaries as `width`/`height`. For `cells`, each cell is then painted over its own rectangle
+ * (`grid.cells`), in row-major order (see `GridGeometry`).
  */
 export interface OutputInfo {
   mode: OutputMode;
@@ -162,14 +168,68 @@ export interface OutputInfo {
   offsetY: number;
 }
 
+/**
+ * How the cells are placed on the source once `pixelSize` and the offsets are known.
+ * - `uniform`: every cell is `pixelSize` x `pixelSize` (default, the v5 behaviour).
+ * - `multipass`: starts from the uniform grid and moves the cell edges onto the colour transitions of the source over
+ *   several passes, so that no source pixel bleeds into a neighbouring cell (see `MultipassOptions`).
+ */
+export type GridRecompute = 'uniform' | 'multipass';
+
+export const GRID_RECOMPUTE_MODES: readonly GridRecompute[] = ['uniform', 'multipass'];
+
+/**
+ * What `multipass` may adapt.
+ * - `lines`: an irregular grid: every column has its own width and every row its own height (straight lines).
+ * - `cells`: the `lines` grid, then the edges of each cell that is still mixed are moved independently (same rows x
+ *   columns lattice, but each cell has its own rectangle).
+ */
+export type GridAdapt = 'lines' | 'cells';
+
+export const GRID_ADAPT_MODES: readonly GridAdapt[] = ['lines', 'cells'];
+
+/**
+ * What to do when refinement changes the number of columns or rows (a too-wide column split in two, two slivers of
+ * the same source pixel merged).
+ * - `keep-all`: keep every resulting column and row; the output may be distorted compared with the source.
+ * - `preserve-ratio`: duplicate columns (or rows) where the cells are widest (tallest) until the grid's
+ *   columns / rows ratio matches the uniform grid's again (within rounding). Duplicates are copies of the cell next to
+ *   them, never transparent padding.
+ */
+export type GridExtra = 'keep-all' | 'preserve-ratio';
+
+export const GRID_EXTRA_MODES: readonly GridExtra[] = ['keep-all', 'preserve-ratio'];
+
+export interface MultipassOptions {
+  adapt: GridAdapt;
+  /**
+   * Cleanliness criterion, 0.5..1: a cell is clean when at least this share of its source pixels belong to one colour.
+   * Pixels are labelled with the nearest of the image's main colours under the options' `metric`, so anti-aliasing and
+   * compression noise around a colour still count as that colour.
+   */
+  tolerance: number;
+  /** Upper bound on the refinement passes (integer 1..32); refinement stops earlier once nothing moves. */
+  maxPasses: number;
+  extra: GridExtra;
+}
+
+/** How the grid is placed on the source (the grid's period and phase stay `pixelSize` and `offsetX`/`offsetY`). */
+export interface GridOptions {
+  recompute: GridRecompute;
+  /** Settings of the `multipass` mode (kept, normalised, in `uniform` mode too). */
+  multipass: MultipassOptions;
+}
+
 /** Fully-resolved, JSON-serialisable engine options. Produce one with `normalizeOptions()`. */
 export interface EngineOptions {
-  version: 5;
+  version: 6;
   /** Source pixels per logical pixel (>= 1, may be fractional). */
   pixelSize: number;
   /** Grid phase in source pixels (>= 0). */
   offsetX: number;
   offsetY: number;
+  /** Uniform grid, or multi-pass refinement of the cell edges. */
+  grid: GridOptions;
   samplingMode: SamplingMode;
   /** Palette size budget (integer, 1..256): fixed colours (locked, added, host) count first. */
   maxColors: number;
@@ -202,9 +262,15 @@ export interface PaletteOptionsInput {
 
 export type BackgroundOptionsInput = Partial<Omit<BackgroundOptions, 'point'>> & { point?: BackgroundPoint | null };
 
-/** What callers may pass in: everything optional, untrusted values tolerated, v1 to v4 options accepted. */
-export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette' | 'background' | 'output' | 'cleanup'>> & {
+export interface GridOptionsInput {
+  recompute?: GridRecompute;
+  multipass?: Partial<MultipassOptions>;
+}
+
+/** What callers may pass in: everything optional, untrusted values tolerated, v1 to v5 options accepted. */
+export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette' | 'background' | 'output' | 'cleanup' | 'grid'>> & {
   version?: number;
+  grid?: GridOptionsInput;
   cleanup?: Partial<CleanupOptions>;
   background?: BackgroundOptionsInput;
   palette?: PaletteOptionsInput;
@@ -288,9 +354,48 @@ export interface BackgroundResult {
   colors: Rgb[];
 }
 
+/**
+ * Where the cells lie on the source, in source pixels (all integers). This is what a UI draws as the grid overlay.
+ *
+ * - Column `gx` covers the source columns `[xs[gx], xs[gx + 1])` and row `gy` the rows `[ys[gy], ys[gy + 1])`:
+ *   `xs.length === gridWidth + 1`, `ys.length === gridHeight + 1`, both non-decreasing, within `[0, width]` /
+ *   `[0, height]`. The strips before `xs[0]` and after `xs[gridWidth]` (same for `ys`) are not sampled.
+ * - `uniform`: `xs[k] = round(offsetX + k * pixelSize)` clamped to the image (the sampler's rounding).
+ * - `lines`: the refined irregular grid (straight lines, one width per column, one height per row).
+ * - `cells`: `xs`/`ys` are the `lines` lattice the cells started from, and `cells` holds each cell's own rectangle.
+ *
+ * With `preserve-ratio`, a duplicated column shares the source span of the column it copies: the span is split in
+ * near-equal parts (`xs` stays a partition) and every part gets the colours of the original column. The duplicates
+ * are listed in `insertedColumns` / `insertedRows` (same for rows).
+ */
+export interface GridGeometry {
+  kind: 'uniform' | 'lines' | 'cells';
+  xs: number[];
+  ys: number[];
+  /**
+   * `cells` only (null otherwise): 4 integers per cell, row-major `[x0, y0, x1, y1]` (end exclusive), the source
+   * rectangle the cell was sampled from. Neighbouring rectangles may overlap or leave gaps; a rectangle may be empty
+   * (`x0 === x1`) only for a duplicate of a very narrow cell.
+   */
+  cells: Int32Array | null;
+  /** Output columns (ascending) that are copies of the column on their left (`preserve-ratio`); empty otherwise. */
+  insertedColumns: number[];
+  /** Output rows (ascending) that are copies of the row above them (`preserve-ratio`); empty otherwise. */
+  insertedRows: number[];
+  /** Refinement passes run (0 for `uniform`). */
+  passes: number;
+  /**
+   * `multipass` only (null for `uniform`): cells whose main colour covers less than `tolerance` of their source
+   * rectangle after refinement (duplicates count like the cell they copy). Not computed in `uniform` mode, to keep it fast.
+   */
+  uncleanCells: number | null;
+}
+
 export interface ProcessResult {
   gridWidth: number;
   gridHeight: number;
+  /** Where the cells lie on the source (the grid overlay). */
+  grid: GridGeometry;
   /** One entry per logical pixel, row-major: -1 for transparent, otherwise a palette index. */
   indices: Int16Array;
   /** RGBA image at output resolution: `output.width` x `output.height` (1 px per cell in `grid` mode). */

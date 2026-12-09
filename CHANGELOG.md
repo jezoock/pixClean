@@ -6,8 +6,14 @@ The notes of a version are the body of its GitHub release: the release workflow 
 
 ## [Unreleased]
 
+### Added
+
+- **Engine, multi-pass grid** (`grid.recompute: 'multipass'`): a second way to place the cells, for upscaled or resampled pixel art whose source pixels are not all the same size. Starting from the uniform grid, cell edges are moved onto the colour transitions of the source over several passes, so that no source pixel bleeds into a neighbouring cell. Two sub-modes: `lines` (irregular grid, one width per column and one height per row) and `cells` (each still-mixed cell adjusts its own edges). Options `grid.multipass.tolerance` (cleanliness criterion, default 0.95), `maxPasses` (default 6) and `extra` (`keep-all`, or `preserve-ratio`, which duplicates the widest columns or rows to keep the grid's ratio).
+- **Engine**: `ProcessResult.grid` describes where the cells lie on the source (column and row boundaries, per-cell rectangles for `cells`, duplicated columns and rows, passes, mixed cells), in every mode, for drawing the grid overlay. In `source` output mode, cells of a multi-pass grid are rendered at their real source rectangles.
+
 ### Changed
 
+- **Engine options v6**: the `grid` group is added. Older options are migrated by `normalizeOptions` to `recompute: 'uniform'`, which behaves exactly as before.
 - **Editor**: the sidebar starts with the "Grille & anti-mixels" panel open and the "Palette" and "Export" panels closed.
 
 ### Removed

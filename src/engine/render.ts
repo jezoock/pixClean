@@ -1,5 +1,5 @@
 import { LIMITS } from './options';
-import type { OutputInfo, OutputOptions, PaletteEntry, PixelBuffer } from './types';
+import type { GridGeometry, OutputInfo, OutputOptions, PaletteEntry, PixelBuffer } from './types';
 
 export interface GridSize {
   width: number;
@@ -45,30 +45,59 @@ function cellBounds(count: number, total: number, scale: number, offset: number)
   return bounds;
 }
 
+/** Source boundaries of a non-uniform geometry as rendered boundaries: the outer cells extend to the border. */
+function geometryBounds(bounds: readonly number[], total: number): Int32Array {
+  const out = Int32Array.from(bounds, v => Math.min(total, Math.max(0, v)));
+  out[0] = 0;
+  out[out.length - 1] = total;
+  for (let k = 1; k < out.length; k++) out[k] = Math.max(out[k - 1], out[k]);
+  return out;
+}
+
+function fillRect(data: Uint8ClampedArray, width: number, x0: number, y0: number, x1: number, y1: number, rgba: readonly number[]): void {
+  const [r, g, b, a] = rgba;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0, p = (y * width + x0) * 4; x < x1; x++, p += 4) {
+      data[p] = r;
+      data[p + 1] = g;
+      data[p + 2] = b;
+      data[p + 3] = a;
+    }
+  }
+}
+
 /**
  * Render the cells as RGBA: each cell's colour fills its block of `info`, transparent cells stay `0,0,0,0`.
  * `indices` is row-major at grid resolution, -1 for transparent.
+ *
+ * In `source` mode with a non-uniform `geometry` (multi-pass), the blocks are the geometry's source boundaries (outer
+ * cells extended to the border); for `cells`, every cell is then painted again over its own source rectangle, in
+ * row-major order (a transparent cell clears its rectangle).
  */
-export function renderOutput(indices: Int16Array, palette: readonly PaletteEntry[], grid: GridSize, info: OutputInfo): PixelBuffer {
+export function renderOutput(indices: Int16Array, palette: readonly PaletteEntry[], grid: GridSize, info: OutputInfo, geometry?: GridGeometry): PixelBuffer {
   const { width, height } = info;
-  const xs = cellBounds(grid.width, width, info.scale, info.offsetX);
-  const ys = cellBounds(grid.height, height, info.scale, info.offsetY);
+  const exact = info.mode === 'source' && geometry !== undefined && geometry.kind !== 'uniform';
+  const xs = exact ? geometryBounds(geometry.xs, width) : cellBounds(grid.width, width, info.scale, info.offsetX);
+  const ys = exact ? geometryBounds(geometry.ys, height) : cellBounds(grid.height, height, info.scale, info.offsetY);
   const data = new Uint8ClampedArray(width * height * 4);
+  const TRANSPARENT = [0, 0, 0, 0];
+  const rgbaOf = (index: number): readonly number[] => (index < 0 ? TRANSPARENT : [...palette[index].rgb, 255]);
 
   for (let gy = 0; gy < grid.height; gy++) {
     for (let gx = 0; gx < grid.width; gx++) {
       const index = indices[gy * grid.width + gx];
       if (index < 0) continue;
-      const [r, g, b] = palette[index].rgb;
-      for (let y = ys[gy]; y < ys[gy + 1]; y++) {
-        for (let x = xs[gx]; x < xs[gx + 1]; x++) {
-          const p = (y * width + x) * 4;
-          data[p] = r;
-          data[p + 1] = g;
-          data[p + 2] = b;
-          data[p + 3] = 255;
-        }
-      }
+      fillRect(data, width, xs[gx], ys[gy], xs[gx + 1], ys[gy + 1], rgbaOf(index));
+    }
+  }
+
+  const rects = exact ? geometry.cells : null;
+  if (rects) {
+    for (let i = 0; i < grid.width * grid.height; i++) {
+      const o = i * 4;
+      const x0 = Math.max(0, rects[o]);
+      const y0 = Math.max(0, rects[o + 1]);
+      fillRect(data, width, x0, y0, Math.min(width, rects[o + 2]), Math.min(height, rects[o + 3]), rgbaOf(indices[i]));
     }
   }
 

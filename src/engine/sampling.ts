@@ -15,6 +15,28 @@ export function sampleCell(
   const yEnd = Math.min(height, Math.round(y0 + size));
   const xStart = Math.max(0, Math.round(x0));
   const yStart = Math.max(0, Math.round(y0));
+  return sampleRect(data, width, height, xStart, yStart, xEnd, yEnd, mode, alphaThreshold);
+}
+
+/**
+ * Sample the source rectangle `[xStart, xEnd) x [yStart, yEnd)` (integers, end exclusive) with the selected anti-mixel
+ * method. The rectangle is clamped to the image; an empty one is transparent.
+ */
+export function sampleRect(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  mode: SamplingMode,
+  alphaThreshold: number,
+): [number, number, number, number] {
+  const xStart = Math.max(0, x0);
+  const yStart = Math.max(0, y0);
+  const xEnd = Math.min(width, x1);
+  const yEnd = Math.min(height, y1);
 
   if (xStart >= xEnd || yStart >= yEnd) {
     return [0, 0, 0, 0];

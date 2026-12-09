@@ -1,6 +1,9 @@
 import {
   BACKGROUND_MODES,
   COLOR_METRIC_NAMES,
+  GRID_ADAPT_MODES,
+  GRID_EXTRA_MODES,
+  GRID_RECOMPUTE_MODES,
   PALETTE_SOURCES,
   SAMPLING_MODES,
   type BackgroundMode,
@@ -10,7 +13,12 @@ import {
   type ColorMetricName,
   type EngineOptions,
   type EngineOptionsInput,
+  type GridAdapt,
+  type GridExtra,
+  type GridOptions,
+  type GridRecompute,
   type HostColor,
+  type MultipassOptions,
   type PaletteEdit,
   type PaletteOptions,
   type PaletteOverride,
@@ -22,7 +30,7 @@ import {
   type SamplingMode,
 } from './types';
 
-export const OPTIONS_VERSION = 5;
+export const OPTIONS_VERSION = 6;
 
 export const DEFAULT_PALETTE_OPTIONS: Readonly<PaletteOptions> = Object.freeze({
   source: 'auto',
@@ -49,11 +57,24 @@ export const DEFAULT_OUTPUT_OPTIONS: Readonly<OutputOptions> = Object.freeze({
   scale: 1,
 });
 
+export const DEFAULT_MULTIPASS_OPTIONS: Readonly<MultipassOptions> = Object.freeze({
+  adapt: 'lines',
+  tolerance: 0.95,
+  maxPasses: 6,
+  extra: 'keep-all',
+});
+
+export const DEFAULT_GRID_OPTIONS: Readonly<GridOptions> = Object.freeze({
+  recompute: 'uniform',
+  multipass: DEFAULT_MULTIPASS_OPTIONS as MultipassOptions,
+});
+
 export const DEFAULT_OPTIONS: Readonly<EngineOptions> = Object.freeze({
   version: OPTIONS_VERSION,
   pixelSize: 1,
   offsetX: 0,
   offsetY: 0,
+  grid: DEFAULT_GRID_OPTIONS as GridOptions,
   samplingMode: 'mode',
   maxColors: 16,
   alphaThreshold: 128,
@@ -83,6 +104,10 @@ export const LIMITS = Object.freeze({
   outputScale: { min: 1, max: 64 },
   /** `scale` output: the scale is lowered so that neither side of the rendered image exceeds this many pixels. */
   outputSide: 16384,
+  /** `grid.multipass.tolerance`: share of a cell's pixels that must belong to one colour. */
+  multipassTolerance: { min: 0.5, max: 1 },
+  /** `grid.multipass.maxPasses`. */
+  multipassPasses: { min: 1, max: 32 },
 });
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -193,6 +218,23 @@ function normalizeOutput(input: EngineOptionsInput): OutputOptions {
   };
 }
 
+function normalizeGrid(input: EngineOptionsInput): GridOptions {
+  const raw: unknown = input.grid;
+  const g = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const rawMultipass: unknown = g.multipass;
+  const m = (rawMultipass && typeof rawMultipass === 'object' && !Array.isArray(rawMultipass) ? rawMultipass : {}) as Record<string, unknown>;
+  const d = DEFAULT_MULTIPASS_OPTIONS;
+  return {
+    recompute: GRID_RECOMPUTE_MODES.includes(g.recompute as GridRecompute) ? (g.recompute as GridRecompute) : DEFAULT_GRID_OPTIONS.recompute,
+    multipass: {
+      adapt: GRID_ADAPT_MODES.includes(m.adapt as GridAdapt) ? (m.adapt as GridAdapt) : d.adapt,
+      tolerance: clampNumber(m.tolerance, LIMITS.multipassTolerance.min, LIMITS.multipassTolerance.max, d.tolerance),
+      maxPasses: clampInt(m.maxPasses, LIMITS.multipassPasses.min, LIMITS.multipassPasses.max, d.maxPasses),
+      extra: GRID_EXTRA_MODES.includes(m.extra as GridExtra) ? (m.extra as GridExtra) : d.extra,
+    },
+  };
+}
+
 function normalizeBackground(input: EngineOptionsInput): BackgroundOptions {
   const raw: unknown = input.background;
   const b = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
@@ -235,6 +277,7 @@ function normalizePalette(input: EngineOptionsInput): PaletteOptions {
  * survives `JSON.parse(JSON.stringify(x))` unchanged, and `normalizeOptions(normalizeOptions(x))`
  * deep-equals `normalizeOptions(x)`.
  *
+ * v5 -> v6: the `grid` group is added (`recompute: 'uniform'`, i.e. the v5 behaviour).
  * v4 -> v5: the `cleanup` group is added (every rule off, i.e. the v4 behaviour).
  * v3 -> v4: the `output` group is added (mode `grid`, i.e. the v3 behaviour: one pixel per cell).
  * v2 -> v3: the `background` group is added (mode `off`, i.e. the v2 behaviour).
@@ -251,6 +294,7 @@ export function normalizeOptions(input: EngineOptionsInput | null | undefined = 
     pixelSize: clampNumber(src.pixelSize, LIMITS.pixelSize.min, LIMITS.pixelSize.max, d.pixelSize),
     offsetX: clampNumber(src.offsetX, LIMITS.offset.min, LIMITS.offset.max, d.offsetX),
     offsetY: clampNumber(src.offsetY, LIMITS.offset.min, LIMITS.offset.max, d.offsetY),
+    grid: normalizeGrid(src),
     samplingMode,
     maxColors: clampInt(src.maxColors, LIMITS.maxColors.min, LIMITS.maxColors.max, d.maxColors),
     alphaThreshold: clampInt(src.alphaThreshold, LIMITS.alphaThreshold.min, LIMITS.alphaThreshold.max, d.alphaThreshold),
