@@ -19,6 +19,17 @@ const throwing: PcStorage = {
 };
 
 describe('persistence', () => {
+  it('saves and restores the grid recompute and whole pixels with the settings, and reads older settings without them', async () => {
+    const storage = memory();
+    const settings = presetOf(normalizeOptions({ grid: { recompute: 'multipass', wholePixels: true, multipass: { extra: 'preserve-ratio', tolerance: 0.9 } } }));
+    await saveSettings(storage, settings);
+    const loaded = await loadSettings(storage);
+    expect(loaded?.grid).toEqual({ recompute: 'multipass', wholePixels: true, multipass: { adapt: 'lines', tolerance: 0.9, maxPasses: 6, extra: 'preserve-ratio' } });
+    // Settings written by an older version (no grid group).
+    const old = memory({ [SETTINGS_KEY]: JSON.stringify({ version: STORAGE_VERSION, data: { version: 6, maxColors: 9 } }) });
+    expect(await loadSettings(old)).toMatchObject({ maxColors: 9, grid: DEFAULT_OPTIONS.grid });
+  });
+
   it('saves and loads the settings under a namespaced, versioned key', async () => {
     const storage = memory();
     const settings = presetOf({ ...DEFAULT_OPTIONS, maxColors: 5, metric: 'oklab' });

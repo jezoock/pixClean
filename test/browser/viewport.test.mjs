@@ -384,11 +384,20 @@ describe('<pc-viewport> in the editor', () => {
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     const [px, py] = await sourcePixelAt(page, x, y);
-    assert.match(await readout(page), /^Source · x \d+, y \d+ · #[0-9A-F]{6} · rgb\(\d+, \d+, \d+\)/);
+    // With the cell of the result the source pixel falls in.
+    assert.match(await readout(page), /^Source · x \d+, y \d+ · cellule \d+, \d+ · #[0-9A-F]{6} · rgb\(\d+, \d+, \d+\)/);
     await page.mouse.click(x, y);
     const [pick] = await events(page, 'pick');
     assert.equal(pick.target, 'source');
     assert.deepEqual([pick.x, pick.y], [px, py]);
+    const cell = await page.evaluate(
+      ([cx, cy]) => {
+        const { grid } = document.querySelector('pc-viewport');
+        return { x: Math.floor((cx + 0.5 - grid.offsetX) / grid.pixelSize), y: Math.floor((cy + 0.5 - grid.offsetY) / grid.pixelSize) };
+      },
+      [px, py],
+    );
+    assert.deepEqual(pick.cell, cell);
     const expected = await page.evaluate(
       ([cx, cy]) => {
         const { source } = document.querySelector('pc-viewport');

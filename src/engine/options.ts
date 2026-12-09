@@ -30,7 +30,7 @@ import {
   type SamplingMode,
 } from './types';
 
-export const OPTIONS_VERSION = 6;
+export const OPTIONS_VERSION = 7;
 
 export const DEFAULT_PALETTE_OPTIONS: Readonly<PaletteOptions> = Object.freeze({
   source: 'auto',
@@ -66,6 +66,7 @@ export const DEFAULT_MULTIPASS_OPTIONS: Readonly<MultipassOptions> = Object.free
 
 export const DEFAULT_GRID_OPTIONS: Readonly<GridOptions> = Object.freeze({
   recompute: 'uniform',
+  wholePixels: false,
   multipass: DEFAULT_MULTIPASS_OPTIONS as MultipassOptions,
 });
 
@@ -226,6 +227,7 @@ function normalizeGrid(input: EngineOptionsInput): GridOptions {
   const d = DEFAULT_MULTIPASS_OPTIONS;
   return {
     recompute: GRID_RECOMPUTE_MODES.includes(g.recompute as GridRecompute) ? (g.recompute as GridRecompute) : DEFAULT_GRID_OPTIONS.recompute,
+    wholePixels: typeof g.wholePixels === 'boolean' ? g.wholePixels : DEFAULT_GRID_OPTIONS.wholePixels,
     multipass: {
       adapt: GRID_ADAPT_MODES.includes(m.adapt as GridAdapt) ? (m.adapt as GridAdapt) : d.adapt,
       tolerance: clampNumber(m.tolerance, LIMITS.multipassTolerance.min, LIMITS.multipassTolerance.max, d.tolerance),
@@ -277,6 +279,7 @@ function normalizePalette(input: EngineOptionsInput): PaletteOptions {
  * survives `JSON.parse(JSON.stringify(x))` unchanged, and `normalizeOptions(normalizeOptions(x))`
  * deep-equals `normalizeOptions(x)`.
  *
+ * v6 -> v7: `grid.wholePixels` is added (false, i.e. the v6 behaviour: fractional sizes and offsets allowed).
  * v5 -> v6: the `grid` group is added (`recompute: 'uniform'`, i.e. the v5 behaviour).
  * v4 -> v5: the `cleanup` group is added (every rule off, i.e. the v4 behaviour).
  * v3 -> v4: the `output` group is added (mode `grid`, i.e. the v3 behaviour: one pixel per cell).
@@ -289,12 +292,16 @@ export function normalizeOptions(input: EngineOptionsInput | null | undefined = 
   const d = DEFAULT_OPTIONS;
   const samplingMode: SamplingMode = SAMPLING_MODES.includes(src.samplingMode as SamplingMode) ? (src.samplingMode as SamplingMode) : d.samplingMode;
 
+  const grid = normalizeGrid(src);
+  // `grid.wholePixels`: whole source pixels only (the limits are integers, so rounding after clamping stays within them).
+  const whole = (value: number): number => (grid.wholePixels ? Math.round(value) : value);
+
   return {
     version: OPTIONS_VERSION,
-    pixelSize: clampNumber(src.pixelSize, LIMITS.pixelSize.min, LIMITS.pixelSize.max, d.pixelSize),
-    offsetX: clampNumber(src.offsetX, LIMITS.offset.min, LIMITS.offset.max, d.offsetX),
-    offsetY: clampNumber(src.offsetY, LIMITS.offset.min, LIMITS.offset.max, d.offsetY),
-    grid: normalizeGrid(src),
+    pixelSize: whole(clampNumber(src.pixelSize, LIMITS.pixelSize.min, LIMITS.pixelSize.max, d.pixelSize)),
+    offsetX: whole(clampNumber(src.offsetX, LIMITS.offset.min, LIMITS.offset.max, d.offsetX)),
+    offsetY: whole(clampNumber(src.offsetY, LIMITS.offset.min, LIMITS.offset.max, d.offsetY)),
+    grid,
     samplingMode,
     maxColors: clampInt(src.maxColors, LIMITS.maxColors.min, LIMITS.maxColors.max, d.maxColors),
     alphaThreshold: clampInt(src.alphaThreshold, LIMITS.alphaThreshold.min, LIMITS.alphaThreshold.max, d.alphaThreshold),

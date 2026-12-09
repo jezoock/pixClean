@@ -3,11 +3,11 @@ import { DEFAULT_OPTIONS, LIMITS, OPTIONS_VERSION, normalizeOptions } from './op
 import type { EngineOptionsInput } from './types';
 
 describe('normalizeOptions', () => {
-  it('fills every default and stamps version 6', () => {
+  it('fills every default and stamps version 7', () => {
     const o = normalizeOptions();
     expect(o).toEqual(DEFAULT_OPTIONS);
-    expect(o.version).toBe(6);
-    expect(OPTIONS_VERSION).toBe(6);
+    expect(o.version).toBe(7);
+    expect(OPTIONS_VERSION).toBe(7);
     expect(normalizeOptions({})).toEqual(o);
     expect(normalizeOptions(null)).toEqual(o);
   });
@@ -42,8 +42,8 @@ describe('normalizeOptions', () => {
         legacyOverrides: [{ index: 1, rgb: [1, 2, 3] }],
       },
     };
-    const grid = { recompute: 'multipass', multipass: { adapt: 'cells', tolerance: 0.8, maxPasses: 3, extra: 'preserve-ratio' } } as const;
-    expect(normalizeOptions({ version: 6, ...input, grid })).toEqual({ version: 6, ...input, grid, output: { mode: 'grid', scale: 1 } });
+    const grid = { recompute: 'multipass', wholePixels: false, multipass: { adapt: 'cells', tolerance: 0.8, maxPasses: 3, extra: 'preserve-ratio' } } as const;
+    expect(normalizeOptions({ version: 7, ...input, grid })).toEqual({ version: 7, ...input, grid, output: { mode: 'grid', scale: 1 } });
   });
 
   it('clamps numeric values to their supported range', () => {
@@ -81,8 +81,8 @@ describe('normalizeOptions', () => {
   });
 
   it('ignores any incoming version and always emits 6', () => {
-    expect(normalizeOptions({ version: 99 }).version).toBe(6);
-    expect(normalizeOptions({ version: 1 }).version).toBe(6);
+    expect(normalizeOptions({ version: 99 }).version).toBe(7);
+    expect(normalizeOptions({ version: 1 }).version).toBe(7);
   });
 
   it('is idempotent', () => {
@@ -118,7 +118,7 @@ describe('v1 -> v2 migration (paletteOverrides)', () => {
   it('moves v1 rank-based overrides to palette.legacyOverrides and drops the v1 field', () => {
     const v1 = { version: 1, maxColors: 8, paletteOverrides: [{ index: 0, rgb: [1, 2, 3] as [number, number, number] }] };
     const o = normalizeOptions(v1);
-    expect(o.version).toBe(6);
+    expect(o.version).toBe(7);
     expect(o.maxColors).toBe(8);
     expect(o.palette.legacyOverrides).toEqual([{ index: 0, rgb: [1, 2, 3] }]);
     expect(o.palette.edits).toEqual([]);
@@ -242,7 +242,7 @@ describe('serialisation', () => {
 describe('background options (v2 -> v3 migration)', () => {
   it('adds a default `off` group to v1 and v2 options, keeping the rest', () => {
     const v2 = normalizeOptions({ version: 2, maxColors: 9, palette: { source: 'seeded' } });
-    expect(v2.version).toBe(6);
+    expect(v2.version).toBe(7);
     expect(v2.maxColors).toBe(9);
     expect(v2.palette.source).toBe('seeded');
     expect(v2.background).toEqual({ mode: 'off', colors: [], point: null, tolerance: 16, connectedOnly: true });
@@ -303,7 +303,7 @@ describe('background options (v2 -> v3 migration)', () => {
 describe('metric option', () => {
   it('defaults to redmean (unchanged behaviour)', () => {
     expect(normalizeOptions().metric).toBe('redmean');
-    expect(OPTIONS_VERSION).toBe(6);
+    expect(OPTIONS_VERSION).toBe(7);
   });
 
   it('accepts redmean and oklab, falls back to the default for anything else', () => {
@@ -328,7 +328,7 @@ describe('metric option', () => {
 describe('cleanup options (v4 -> v5 migration)', () => {
   it('adds a default group with every rule off to v4 (and older) options, keeping the rest', () => {
     const v4 = normalizeOptions({ version: 4, maxColors: 9, despeckle: true, background: { mode: 'auto' }, output: { mode: 'scale', scale: 3 } });
-    expect(v4.version).toBe(6);
+    expect(v4.version).toBe(7);
     expect(v4.maxColors).toBe(9);
     expect(v4.despeckle).toBe(true);
     expect(v4.background.mode).toBe('auto');
@@ -354,5 +354,36 @@ describe('cleanup options (v4 -> v5 migration)', () => {
     expect(JSON.parse(JSON.stringify(once))).toEqual(once);
     expect(normalizeOptions(JSON.parse(JSON.stringify(once)))).toEqual(once);
     expect(normalizeOptions().cleanup).not.toBe(DEFAULT_OPTIONS.cleanup);
+  });
+});
+
+describe('grid.wholePixels (v6 -> v7 migration)', () => {
+  it('is off by default and for v6 (and older) options, which keep their fractional grid', () => {
+    expect(DEFAULT_OPTIONS.grid.wholePixels).toBe(false);
+    const v6 = normalizeOptions({ version: 6, pixelSize: 6.4, offsetX: 1.5, offsetY: 0.25, grid: { recompute: 'multipass' } });
+    expect(v6.version).toBe(7);
+    expect(v6.grid.wholePixels).toBe(false);
+    expect(v6.grid.recompute).toBe('multipass');
+    expect([v6.pixelSize, v6.offsetX, v6.offsetY]).toEqual([6.4, 1.5, 0.25]);
+    expect(normalizeOptions({ version: 1 }).grid.wholePixels).toBe(false);
+  });
+
+  it('rounds the pixel size and the offsets when on', () => {
+    const o = normalizeOptions({ pixelSize: 6.4, offsetX: 2.5, offsetY: 0.49, grid: { wholePixels: true } });
+    expect([o.pixelSize, o.offsetX, o.offsetY]).toEqual([6, 3, 0]);
+    // Clamped first: never below 1 px, never negative.
+    const low = normalizeOptions({ pixelSize: 0.2, offsetX: -3, grid: { wholePixels: true } });
+    expect([low.pixelSize, low.offsetX]).toEqual([1, 0]);
+    expect(normalizeOptions({ pixelSize: 1.5, grid: { wholePixels: true } }).pixelSize).toBe(2);
+  });
+
+  it('ignores a mistyped flag', () => {
+    expect(normalizeOptions({ pixelSize: 6.4, grid: { wholePixels: 'yes' as never } })).toMatchObject({ pixelSize: 6.4, grid: { wholePixels: false } });
+  });
+
+  it('is idempotent and survives JSON', () => {
+    const o = normalizeOptions({ pixelSize: 7.7, offsetX: 3.2, grid: { wholePixels: true, recompute: 'multipass' } });
+    expect(normalizeOptions(o)).toEqual(o);
+    expect(JSON.parse(JSON.stringify(o))).toEqual(o);
   });
 });

@@ -88,7 +88,7 @@ export namespace Components {
          */
         "options"?: EngineOptionsInput;
         /**
-          * Remembers the last settings and the user presets in the storage, and restores them at load (unless the host gives `options`). The settings are those of the presets: nothing that belongs to an image (grid, palette edits, background point). Off by default (the dev page turns it on): a host decides what its component writes.
+          * Remembers the last settings and the user presets in the storage, and restores them at load (unless the host gives `options`). The settings are those of the presets (with the grid recompute and whole pixels): nothing that belongs to an image (pixel size and offsets, palette edits, background point). Off by default (the dev page turns it on): a host decides what its component writes.
           * @default false
          */
         "persist": boolean;
@@ -148,9 +148,11 @@ export namespace Components {
     }
     /**
      * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
-     * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
-     * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
-     * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
+     * offset, whole pixels, the recompute of the grid (uniform or multi-pass, with its adaptation, cleanliness tolerance,
+     * maximum passes and handling of extra pixels, and the status of the last result), sampling mode, colour metric, alpha
+     * threshold, despeckle and background removal (mode, tolerance, connected or global, colours or a point picked with the
+     * eyedropper of the view). It only renders `options` and reports the changes as events: the editor owns the state
+     * (`EngineOptions`, the presets) and sends it back down.
      */
     interface PcGridSettings {
         /**
@@ -190,6 +192,10 @@ export namespace Components {
           * @default BUILTIN_PRESETS
          */
         "presets": readonly Preset[];
+        /**
+          * The last result of the engine: the multi-pass status line (passes, mixed cells, grid size, inserted columns and rows).
+         */
+        "result"?: ProcessResult;
     }
     /**
      * The palette of the result as a panel: where the palette comes from (the image, or a palette of the host or of a file),
@@ -234,7 +240,9 @@ export namespace Components {
      * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
      * Both images live in one plane, the plane of the source: the result is drawn at the place of its grid (`grid`), one
      * logical pixel being `grid.pixelSize` source pixels wide, so the two always line up, and the zoom and the pan are shared
-     * by every mode. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
+     * by every mode. With a multi-pass grid (`result.grid.kind` is `lines` or `cells`), each cell is drawn on its own source
+     * span (`result.grid.xs`/`ys`, or its rectangle), the grid overlay shows those real cells (the columns and rows inserted to
+     * keep the ratio tinted, `--pc-viewport-grid-inserted-color`), and the pointer is mapped to the cells through them. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
      * stay crisp at any zoom.
      * Interactions: the wheel and a pinch zoom around the cursor; a drag, a drag with Space held or the middle button pans;
      * a click picks the colour under the cursor (`pcPickColor`). With the keyboard (the image takes the focus): the arrow
@@ -394,9 +402,11 @@ declare global {
     }
     /**
      * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
-     * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
-     * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
-     * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
+     * offset, whole pixels, the recompute of the grid (uniform or multi-pass, with its adaptation, cleanliness tolerance,
+     * maximum passes and handling of extra pixels, and the status of the last result), sampling mode, colour metric, alpha
+     * threshold, despeckle and background removal (mode, tolerance, connected or global, colours or a point picked with the
+     * eyedropper of the view). It only renders `options` and reports the changes as events: the editor owns the state
+     * (`EngineOptions`, the presets) and sends it back down.
      */
     interface HTMLPcGridSettingsElement extends Components.PcGridSettings, HTMLStencilElement {
         addEventListener<K extends keyof HTMLPcGridSettingsElementEventMap>(type: K, listener: (this: HTMLPcGridSettingsElement, ev: PcGridSettingsCustomEvent<HTMLPcGridSettingsElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
@@ -453,7 +463,9 @@ declare global {
      * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
      * Both images live in one plane, the plane of the source: the result is drawn at the place of its grid (`grid`), one
      * logical pixel being `grid.pixelSize` source pixels wide, so the two always line up, and the zoom and the pan are shared
-     * by every mode. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
+     * by every mode. With a multi-pass grid (`result.grid.kind` is `lines` or `cells`), each cell is drawn on its own source
+     * span (`result.grid.xs`/`ys`, or its rectangle), the grid overlay shows those real cells (the columns and rows inserted to
+     * keep the ratio tinted, `--pc-viewport-grid-inserted-color`), and the pointer is mapped to the cells through them. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
      * stay crisp at any zoom.
      * Interactions: the wheel and a pinch zoom around the cursor; a drag, a drag with Space held or the middle button pans;
      * a click picks the colour under the cursor (`pcPickColor`). With the keyboard (the image takes the focus): the arrow
@@ -561,7 +573,7 @@ declare namespace LocalJSX {
          */
         "options"?: EngineOptionsInput;
         /**
-          * Remembers the last settings and the user presets in the storage, and restores them at load (unless the host gives `options`). The settings are those of the presets: nothing that belongs to an image (grid, palette edits, background point). Off by default (the dev page turns it on): a host decides what its component writes.
+          * Remembers the last settings and the user presets in the storage, and restores them at load (unless the host gives `options`). The settings are those of the presets (with the grid recompute and whole pixels): nothing that belongs to an image (pixel size and offsets, palette edits, background point). Off by default (the dev page turns it on): a host decides what its component writes.
           * @default false
          */
         "persist"?: boolean;
@@ -621,9 +633,11 @@ declare namespace LocalJSX {
     }
     /**
      * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
-     * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
-     * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
-     * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
+     * offset, whole pixels, the recompute of the grid (uniform or multi-pass, with its adaptation, cleanliness tolerance,
+     * maximum passes and handling of extra pixels, and the status of the last result), sampling mode, colour metric, alpha
+     * threshold, despeckle and background removal (mode, tolerance, connected or global, colours or a point picked with the
+     * eyedropper of the view). It only renders `options` and reports the changes as events: the editor owns the state
+     * (`EngineOptions`, the presets) and sends it back down.
      */
     interface PcGridSettings {
         /**
@@ -691,6 +705,10 @@ declare namespace LocalJSX {
           * @default BUILTIN_PRESETS
          */
         "presets"?: readonly Preset[];
+        /**
+          * The last result of the engine: the multi-pass status line (passes, mixed cells, grid size, inserted columns and rows).
+         */
+        "result"?: ProcessResult;
     }
     /**
      * The palette of the result as a panel: where the palette comes from (the image, or a palette of the host or of a file),
@@ -739,7 +757,9 @@ declare namespace LocalJSX {
      * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
      * Both images live in one plane, the plane of the source: the result is drawn at the place of its grid (`grid`), one
      * logical pixel being `grid.pixelSize` source pixels wide, so the two always line up, and the zoom and the pan are shared
-     * by every mode. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
+     * by every mode. With a multi-pass grid (`result.grid.kind` is `lines` or `cells`), each cell is drawn on its own source
+     * span (`result.grid.xs`/`ys`, or its rectangle), the grid overlay shows those real cells (the columns and rows inserted to
+     * keep the ratio tinted, `--pc-viewport-grid-inserted-color`), and the pointer is mapped to the cells through them. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
      * stay crisp at any zoom.
      * Interactions: the wheel and a pinch zoom around the cursor; a drag, a drag with Space held or the middle button pans;
      * a click picks the colour under the cursor (`pcPickColor`). With the keyboard (the image takes the focus): the arrow
@@ -862,9 +882,11 @@ declare module "@stencil/core" {
             "pc-export-settings": LocalJSX.IntrinsicElements["pc-export-settings"] & JSXBase.HTMLAttributes<HTMLPcExportSettingsElement>;
             /**
              * The "Grille & anti-mixels" panel: presets, auto-detection of the grid (with its result and confidence), pixel size,
-             * offset, sampling mode, colour metric, alpha threshold, despeckle and background removal (mode, tolerance, connected or
-             * global, colours or a point picked with the eyedropper of the view). It only renders `options` and reports the changes as
-             * events: the editor owns the state (`EngineOptions`, the presets) and sends it back down.
+             * offset, whole pixels, the recompute of the grid (uniform or multi-pass, with its adaptation, cleanliness tolerance,
+             * maximum passes and handling of extra pixels, and the status of the last result), sampling mode, colour metric, alpha
+             * threshold, despeckle and background removal (mode, tolerance, connected or global, colours or a point picked with the
+             * eyedropper of the view). It only renders `options` and reports the changes as events: the editor owns the state
+             * (`EngineOptions`, the presets) and sends it back down.
              */
             "pc-grid-settings": LocalJSX.IntrinsicElements["pc-grid-settings"] & JSXBase.HTMLAttributes<HTMLPcGridSettingsElement>;
             /**
@@ -887,7 +909,9 @@ declare module "@stencil/core" {
              * The view of the image: the source and the result of the engine, with a before/after divider, side by side, or alone.
              * Both images live in one plane, the plane of the source: the result is drawn at the place of its grid (`grid`), one
              * logical pixel being `grid.pixelSize` source pixels wide, so the two always line up, and the zoom and the pan are shared
-             * by every mode. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
+             * by every mode. With a multi-pass grid (`result.grid.kind` is `lines` or `cells`), each cell is drawn on its own source
+             * span (`result.grid.xs`/`ys`, or its rectangle), the grid overlay shows those real cells (the columns and rows inserted to
+             * keep the ratio tinted, `--pc-viewport-grid-inserted-color`), and the pointer is mapped to the cells through them. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
              * stay crisp at any zoom.
              * Interactions: the wheel and a pinch zoom around the cursor; a drag, a drag with Space held or the middle button pans;
              * a click picks the colour under the cursor (`pcPickColor`). With the keyboard (the image takes the focus): the arrow

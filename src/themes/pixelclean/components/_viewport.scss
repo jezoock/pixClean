@@ -13,6 +13,7 @@
   --pc-viewport-checker-b: #{ds-color(surface, checker)};
   --pc-viewport-grid-source-color: #{ds-color(status, new)};
   --pc-viewport-grid-result-color: #{ds-color(text, strong)};
+  --pc-viewport-grid-inserted-color: color-mix(in srgb, #{ds-color(status, warning)} 32%, transparent);
   --pc-viewport-cursor-color: #{ds-color(text, strong)};
   --pc-viewport-cursor-contrast-color: #{ds-color(surface, canvas)};
   --pc-viewport-dim-color: #{ds-color(surface, overlay)};
