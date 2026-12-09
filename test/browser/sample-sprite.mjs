@@ -1,16 +1,10 @@
-/**
- * The grid the sample sprite is drawn on (see below): 8 px per logical pixel, phase 3 px in X and 2 px in Y. The editor uses
- * it for the sprite instead of detecting it, since the detection can lock on a multiple of it (32 px).
- */
-export const SAMPLE_SPRITE_GRID = { pixelSize: 8, offsetX: 3, offsetY: 2 } as const;
+// The corrupted sample sprite the browser tests load (it was the editor's "Sprite de test" button): a 256x256 magic potion
+// on an 8 px grid (phase 3 px in X, 2 px in Y) with gradient drift, mixels and a soft blur. `generateSprite` runs in the page.
 
-/**
- * Generates a 256x256 magic potion sprite intentionally corrupted with:
- * - 8px base pixel grid + 3px X / 2px Y phase offset
- * - Subtle vertical/radial AI gradients on flat surfaces
- * - Mixels (2px/4px stray details and slight anti-aliasing blur)
- */
-export function generateCorruptedSampleSprite(): HTMLCanvasElement {
+export const SAMPLE_GRID = { pixelSize: 8, offsetX: 3, offsetY: 2 };
+
+/** Runs in the page: returns the sprite as a canvas. Self-contained (Playwright serializes it). */
+export function generateSprite() {
   const grid = 28;
   const scale = 8;
   const offsetX = 3;
@@ -50,7 +44,7 @@ export function generateCorruptedSampleSprite(): HTMLCanvasElement {
     '............................',
   ];
 
-  const baseColors: Record<string, [number, number, number]> = {
+  const baseColors = {
     O: [28, 22, 46],
     C: [184, 134, 84],
     B: [130, 88, 52],
@@ -64,7 +58,7 @@ export function generateCorruptedSampleSprite(): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
 
   // Soft dark background with subtle gradient
   const bg = ctx.createLinearGradient(0, 0, width, height);
@@ -110,10 +104,26 @@ export function generateCorruptedSampleSprite(): HTMLCanvasElement {
   const soft = document.createElement('canvas');
   soft.width = width;
   soft.height = height;
-  const sctx = soft.getContext('2d')!;
+  const sctx = soft.getContext('2d');
   sctx.filter = 'blur(0.6px)';
   sctx.drawImage(canvas, 0, 0);
   sctx.filter = 'none';
 
   return soft;
+}
+
+/**
+ * Loads the sample sprite in the `<pc-editor>` of the page, on its known grid, and opens every sidebar panel (only the first
+ * one is open at startup, and the tests drive the palette and export panels).
+ */
+export async function loadSampleSprite(page) {
+  await page.evaluate(
+    async ([source, grid]) => {
+      const editor = document.querySelector('pc-editor');
+      editor.options = { ...grid };
+      await editor.setImage(new Function(`return (${source})()`)());
+      document.querySelectorAll('ds-panel').forEach(panel => (panel.expanded = true));
+    },
+    [generateSprite.toString(), SAMPLE_GRID],
+  );
 }

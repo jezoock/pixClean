@@ -44,8 +44,11 @@ pc-editor {
       }
     }
 
+    // No padding on the wrapper: it is the grid item that collapses to 0 (`grid-template-rows: 0fr`), and a padding is a
+    // floor under that height, so the bottom of the content peeked out under the header of a collapsed panel. The space
+    // below the content is on the body inside it (.pc-editor__panel-body).
     &__content-wrapper {
-      padding-bottom: ds-spacing(3);
+      padding: 0;
     }
 
     &[expanded] > .ds-panel__title::after {

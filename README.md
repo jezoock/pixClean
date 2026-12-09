@@ -2,7 +2,7 @@
 
 Nettoyage de pixel art généré par IA (détection de grille, échantillonnage anti-mixels, réduction de palette), distribué comme **composant web réutilisable** : `<pc-editor>`, une bibliothèque **Stencil 4** construite sur les composants et le moteur SCSS de [**dot-stash**](https://github.com/jezoock/dot-stash). Elle s'intègre comme un plugin dans d'autres applications (application web d'édition pixel art, application Tauri 2).
 
-> État : `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème. La zone de vue affiche l'image dans `<pc-viewport>` (tâche U-2) : sprite de test ou image importée, nettoyée par le moteur sur la grille détectée. Les panneaux « Grille & anti-mixels » et « Export » (tâche U-3) et l'import (bouton, collage, glisser-déposer) sont en place, et la palette (`<pc-palette>`, tâche U-4) remplit le panneau « Palette ». L'éditeur s'intègre comme **filtre** dans un éditeur hôte (`mode="plugin"`, tâche U-6) : l'hôte donne l'image et sa palette, et récupère le résultat (`pcApply`) ; le moteur tourne dans un Web Worker. **Guide d'intégration : [docs/integration.md](docs/integration.md).**
+> État : `<pc-editor>` pose la mise en page (en-tête et actions, barre latérale à trois panneaux, zone de vue) et le thème. La zone de vue affiche l'image dans `<pc-viewport>` (tâche U-2) : image importée, nettoyée par le moteur sur la grille détectée. Les panneaux « Grille & anti-mixels » et « Export » (tâche U-3) et l'import (bouton, collage, glisser-déposer) sont en place, et la palette (`<pc-palette>`, tâche U-4) remplit le panneau « Palette ». L'éditeur s'intègre comme **filtre** dans un éditeur hôte (`mode="plugin"`, tâche U-6) : l'hôte donne l'image et sa palette, et récupère le résultat (`pcApply`) ; le moteur tourne dans un Web Worker. **Guide d'intégration : [docs/integration.md](docs/integration.md).**
 
 ## Architecture
 
@@ -116,7 +116,7 @@ Résumé ; le détail, les types et un exemple complet sont dans le [guide d'int
 | `image`                          | L'image à nettoyer : `PixelBuffer`, `ImageData`, `HTMLImageElement`, canvas, `ImageBitmap`, `Blob`/`File` ou URL (normalisée)                 |
 | `hostPalette`                    | La palette de l'hôte, palette par défaut du filtre (`'#ff0000'`, `[r, g, b]`, `{ id?, rgb }`) ; ses `id` reviennent                           |
 | `options`                        | `EngineOptionsInput` de départ, bidirectionnelle avec `pcChange` (les mêmes options rendues ne changent rien)                                 |
-| `mode` (`mode`)                  | `standalone` (Importer, Sprite de test, Exporter PNG) ou `plugin` (Annuler, Appliquer)                                                        |
+| `mode` (`mode`)                  | `standalone` (Importer, Exporter PNG) ou `plugin` (Annuler, Appliquer)                                                                        |
 | `workerUrl`, `workerFactory`     | Le worker du moteur (URL du script, ou fabrique)                                                                                              |
 | `headingLevel` (`heading-level`) | Niveau des titres des panneaux (`aria-level`), à accorder au plan de la page de l'hôte (`2`)                                                  |
 | `persist`, `storage`             | Mémorise les réglages et les préréglages perso (`localStorage` ou `{ get, set }` de l'hôte) ; voir « Historique, préréglages et persistance » |
