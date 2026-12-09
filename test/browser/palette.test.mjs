@@ -151,7 +151,7 @@ describe('<pc-palette> in the editor', () => {
 
   it('uses the host palette by default, and switches to automatic colours and back', async () => {
     const { page, context, errors } = await openEditor({ hostPalette: HOST_PALETTE });
-    const select_ = page.locator('pc-palette ds-select select');
+    const select_ = page.locator('pc-palette ds-select[data-source] select');
     assert.equal(await select_.inputValue(), 'host');
     // The box shows it too, though the host palette came after the first render.
     await page.waitForFunction(() => document.querySelector('pc-palette .ds-select__label')?.textContent === 'Palette fournie');
@@ -175,7 +175,7 @@ describe('<pc-palette> in the editor', () => {
 
   it('offers no host palette when the host gave none', async () => {
     const { page, context } = await openEditor();
-    const disabled = value => page.locator(`pc-palette ds-select option[value="${value}"]`).evaluate(option => option.disabled);
+    const disabled = value => page.locator(`pc-palette ds-select[data-source] option[value="${value}"]`).evaluate(option => option.disabled);
     assert.equal(await disabled('host'), true);
     assert.equal(await disabled('seeded'), true);
     assert.equal(await disabled('auto'), false);
@@ -511,7 +511,7 @@ describe('<pc-palette> in the editor', () => {
     const input = page.locator('pc-palette input[type="file"]');
     await input.setInputFiles({ name: 'trois.hex', mimeType: 'text/plain', buffer: Buffer.from('ff0000\n00ff00\n0000ff\n') });
     await settle(page);
-    assert.equal(await page.locator('pc-palette ds-select select').inputValue(), 'host');
+    assert.equal(await page.locator('pc-palette ds-select[data-source] select').inputValue(), 'host');
     assert.ok((await swatches(page).count()) <= 3);
     assert.ok((await hexes(page)).every(hex => ['#FF0000', '#00FF00', '#0000FF'].includes(hex)));
     assert.equal(await page.locator('pc-palette option[value="host"]').textContent(), 'Palette importée');
