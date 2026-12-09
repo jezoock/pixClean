@@ -1,4 +1,4 @@
-import { Component, Element, Event, Host, Prop, State, h } from '@stencil/core';
+import { Component, Element, Event, Host, Prop, State, forceUpdate, h } from '@stencil/core';
 import type { EventEmitter } from '@stencil/core';
 // The dot-stash components this panel renders (see pc-editor.tsx for why they are imported here).
 import 'dot-stash/components/ds-field.js';
@@ -9,9 +9,11 @@ import 'dot-stash/components/ds-tooltip.js';
 import 'dot-stash/components/ds-trigger.js';
 import { BACKGROUND_MODES, COLOR_METRIC_NAMES, SAMPLING_MODES } from '../../engine';
 import type { BackgroundMode, ColorMetricName, EngineOptions, GridDetection, SamplingMode } from '../../engine';
-import { BUILTIN_PRESETS, PRESET_ERROR_LABELS, addPreset, isBuiltinId, renamePreset } from '../presets/presets';
-import type { Preset } from '../presets/presets';
-import { BACKGROUND_LABELS, METRIC_LABELS, SAMPLING_LABELS, formatColorList, parseColorList, summarizeDetection } from '../settings/settings-state';
+import { getTranslator, onLocalesChange } from '../../i18n';
+import type { PcLocale, PcMessages, PcTranslator } from '../../i18n';
+import { BUILTIN_PRESETS, addPreset, isBuiltinId, presetErrorMessage, presetLabel, renamePreset } from '../presets/presets';
+import type { Preset, PresetError } from '../presets/presets';
+import { formatColorList, parseColorList, summarizeDetection } from '../settings/settings-state';
 import type { GridPatch } from '../settings/settings-state';
 
 /** Reads a finite number from a native input, or undefined while it holds none (empty, partial). */
@@ -62,6 +64,12 @@ export class PcGridSettings {
   /** The eyedropper of the view is waiting for the user to click the background colour. */
   @Prop() picking: boolean = false;
 
+  /** The language of the panel: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it. */
+  @Prop() locale: PcLocale = 'auto';
+
+  /** Messages over those of the language (see `PcMessages`). The editor sets it. */
+  @Prop() messages?: PcMessages;
+
   /** A change of the grid, anti-mixel and background options: only the changed keys (`GridPatch`). */
   @Event() pcGridChange!: EventEmitter<GridPatch>;
 
@@ -85,7 +93,8 @@ export class PcGridSettings {
 
   /** Naming a preset: a new one (`save`) or the selected one (`rename`). */
   @State() naming: 'save' | 'rename' | null = null;
-  @State() nameError = '';
+  /** The refusal of the name field, shown under it. */
+  @State() nameError: PresetError | null = null;
   @State() confirmDelete = false;
 
   private nameInput?: HTMLInputElement;
@@ -93,6 +102,20 @@ export class PcGridSettings {
   private refocus: string | null = null;
   /** The name field was just opened: the next render fills it and focuses it. */
   private focusName: 'save' | 'rename' | null = null;
+  private stopLocales?: () => void;
+
+  connectedCallback() {
+    // A language registered or changed in the browser: the messages may have changed.
+    this.stopLocales = onLocalesChange(() => forceUpdate(this));
+  }
+
+  disconnectedCallback() {
+    this.stopLocales?.();
+  }
+
+  private get tr(): PcTranslator {
+    return getTranslator(this.locale, this.messages);
+  }
 
   componentDidRender() {
     if (this.refocus) {
@@ -171,14 +194,14 @@ export class PcGridSettings {
 
   private startNaming(mode: 'save' | 'rename') {
     this.naming = mode;
-    this.nameError = '';
+    this.nameError = null;
     this.confirmDelete = false;
     this.focusName = mode;
   }
 
   private stopNaming() {
     this.naming = null;
-    this.nameError = '';
+    this.nameError = null;
   }
 
   private submitName() {
@@ -187,7 +210,7 @@ export class PcGridSettings {
     // The same checks as the editor's, so that the message shows here and the panel stays open on a refusal.
     const verdict = this.naming === 'rename' && this.userPreset ? renamePreset(user, this.userPreset.id, name) : addPreset(user, name, this.options);
     if (!verdict.ok) {
-      this.nameError = PRESET_ERROR_LABELS[verdict.error];
+      this.nameError = verdict.error;
       return;
     }
     if (this.naming === 'rename' && this.userPreset) this.pcPresetRename.emit({ id: this.userPreset.id, name });
@@ -196,25 +219,28 @@ export class PcGridSettings {
   }
 
   private renderPresets() {
-    const { presets, presetId } = this;
-    const entries: SelectEntry[] = [{ value: '', label: 'Personnalisé' }, ...presets.map(p => ({ value: p.id, label: isBuiltinId(p.id) ? p.name : `${p.name} (perso)` }))];
+    const { presets, presetId, tr } = this;
+    const entries: SelectEntry[] = [
+      { value: '', label: tr.t('grid.presetCustom') },
+      ...presets.map(p => ({ value: p.id, label: isBuiltinId(p.id) ? presetLabel(p, tr) : tr.t('grid.presetUser', { name: p.name }) })),
+    ];
     const user = this.userPreset;
     return (
       <div class="pc-settings__presets">
         <div class="pc-settings__field">
-          <span class="pc-settings__label">Préréglage</span>
-          {this.select('preset', 'Préréglage', presetId ?? '', entries, value => {
+          <span class="pc-settings__label">{tr.t('grid.preset')}</span>
+          {this.select('preset', tr.t('grid.preset'), presetId ?? '', entries, value => {
             this.confirmDelete = false;
             if (value) this.pcPresetApply.emit(value);
           })}
         </div>
         <div class="pc-settings__actions">
           <ds-trigger type="button" mods="stl-3,sm" onClick={() => this.startNaming('save')}>
-            Enregistrer sous…
+            {tr.t('grid.saveAs')}
           </ds-trigger>
           {user && (
             <ds-trigger type="button" mods="stl-3,sm" onClick={() => this.startNaming('rename')}>
-              Renommer
+              {tr.t('grid.rename')}
             </ds-trigger>
           )}
           {user && (
@@ -228,16 +254,13 @@ export class PcGridSettings {
                 } else this.confirmDelete = true;
               }}
             >
-              {this.confirmDelete ? 'Confirmer la suppression' : 'Supprimer'}
+              {this.confirmDelete ? tr.t('grid.confirmDelete') : tr.t('grid.delete')}
             </ds-trigger>
           )}
         </div>
         {this.naming && (
           <div class="pc-settings__naming">
-            <ds-field
-              label={this.naming === 'rename' ? 'Nouveau nom' : 'Nom du préréglage'}
-              hint="Les réglages d’image (grille, palette modifiée, point de fond) ne sont pas enregistrés."
-            >
+            <ds-field label={this.naming === 'rename' ? tr.t('grid.newName') : tr.t('grid.presetName')} hint={tr.t('grid.presetNameHint')}>
               <input
                 type="text"
                 maxLength={40}
@@ -256,15 +279,15 @@ export class PcGridSettings {
             </ds-field>
             {this.nameError && (
               <p class="pc-settings__error" role="alert">
-                {this.nameError}
+                {presetErrorMessage(this.nameError, tr)}
               </p>
             )}
             <div class="pc-settings__actions">
               <ds-trigger type="button" mods="stl-1,sm" onClick={() => this.submitName()}>
-                Enregistrer
+                {tr.t('grid.save')}
               </ds-trigger>
               <ds-trigger type="button" mods="stl-3,sm" onClick={() => this.stopNaming()}>
-                Annuler
+                {tr.t('grid.cancel')}
               </ds-trigger>
             </div>
           </div>
@@ -277,20 +300,21 @@ export class PcGridSettings {
     const { background } = this.options;
     const mode = background.mode;
     const point = background.point;
+    const { tr } = this;
     return (
       <div class="pc-settings__group">
-        <span class="pc-settings__label">Fond</span>
+        <span class="pc-settings__label">{tr.t('grid.background')}</span>
         {this.select(
           'background-mode',
-          'Suppression du fond',
+          tr.t('grid.backgroundMode'),
           mode,
-          BACKGROUND_MODES.map(value => ({ value, label: BACKGROUND_LABELS[value] })),
+          BACKGROUND_MODES.map(value => ({ value, label: tr.t(`background.${value}`) })),
           value => this.change({ background: { mode: value as BackgroundMode } }),
           this.disabled,
         )}
 
         {mode === 'color' && (
-          <ds-field label="Couleurs du fond" hint="Jusqu’à 8 couleurs hexadécimales, séparées par une virgule.">
+          <ds-field label={tr.t('grid.backgroundColors')} hint={tr.t('grid.backgroundColorsHint')}>
             <input
               type="text"
               autocomplete="off"
@@ -312,10 +336,10 @@ export class PcGridSettings {
         {mode === 'point' && (
           <div class="pc-settings__detect">
             <ds-trigger type="button" mods={this.picking ? 'stl-1,sm' : 'stl-2,sm'} disabled={this.disabled} onClick={() => this.pcBackgroundPick.emit(!this.picking)}>
-              {this.picking ? 'Annuler la pipette' : 'Pipette sur l’image'}
+              {this.picking ? tr.t('grid.pickCancel') : tr.t('grid.pickStart')}
             </ds-trigger>
             <p class="pc-settings__detection" role="status" data-testid="background-point">
-              {this.picking ? 'Cliquez sur la couleur du fond dans l’image source.' : point ? `Point : ${point.x}, ${point.y}` : 'Aucun point choisi : rien n’est retiré.'}
+              {this.picking ? tr.t('grid.picking') : point ? tr.t('grid.point', { x: point.x, y: point.y }) : tr.t('grid.noPoint')}
             </p>
           </div>
         )}
@@ -323,7 +347,7 @@ export class PcGridSettings {
         {mode !== 'off' && (
           <div class="pc-settings__range">
             <div class="pc-settings__range-head">
-              <span class="pc-settings__label">Tolérance du fond</span>
+              <span class="pc-settings__label">{tr.t('grid.tolerance')}</span>
               <output class="pc-settings__value">{background.tolerance}</output>
             </div>
             <ds-range>
@@ -332,7 +356,7 @@ export class PcGridSettings {
                 min="0"
                 max="255"
                 step="1"
-                aria-label="Tolérance du fond"
+                aria-label={tr.t('grid.tolerance')}
                 value={String(background.tolerance)}
                 disabled={this.disabled}
                 onInput={(event: Event) => this.change({ background: { tolerance: Number((event.currentTarget as HTMLInputElement).value) } })}
@@ -349,7 +373,7 @@ export class PcGridSettings {
               disabled={this.disabled}
               onToggle={(event: Event) => this.change({ background: { connectedOnly: (event as CustomEvent<{ checked: boolean }>).detail.checked } })}
             ></ds-toggle>
-            <span>Seulement le fond relié aux bords</span>
+            <span>{tr.t('grid.connectedOnly')}</span>
           </label>
         )}
       </div>
@@ -357,8 +381,8 @@ export class PcGridSettings {
   }
 
   render() {
-    const { options, detection } = this;
-    const summary = detection && summarizeDetection(detection);
+    const { options, detection, tr } = this;
+    const summary = detection && summarizeDetection(detection, tr);
     return (
       <Host class="pc-settings">
         {this.renderPresets()}
@@ -366,44 +390,44 @@ export class PcGridSettings {
         <div class="pc-settings__detect">
           <ds-tooltip has-arrow>
             <ds-trigger type="button" mods="stl-2,sm" disabled={this.disabled} onClick={() => this.pcAutoDetect.emit()}>
-              Détecter la grille
+              {tr.t('grid.detect')}
             </ds-trigger>
-            <span slot="message">Cherche la taille du pixel et le décalage de la grille à partir des contours de l’image.</span>
+            <span slot="message">{tr.t('grid.detectHint')}</span>
           </ds-tooltip>
           {summary && (
             <p class={{ 'pc-settings__detection': true, '--low': summary.low }} role="status" data-testid="detection">
               <span>{summary.grid}</span>
               <span>{summary.confidence}</span>
-              {summary.low && <span>Image probablement pas en pixel art : vérifiez la grille.</span>}
+              {summary.low && <span>{tr.t('grid.detection.low')}</span>}
             </p>
           )}
         </div>
 
-        {this.numberField('Taille du pixel', 'pixelSize', 1, 'px')}
+        {this.numberField(tr.t('grid.pixelSize'), 'pixelSize', 1, 'px')}
         <div class="pc-settings__row">
-          {this.numberField('Décalage X', 'offsetX', 0, 'px')}
-          {this.numberField('Décalage Y', 'offsetY', 0, 'px')}
+          {this.numberField(tr.t('grid.offsetX'), 'offsetX', 0, 'px')}
+          {this.numberField(tr.t('grid.offsetY'), 'offsetY', 0, 'px')}
         </div>
 
         <div class="pc-settings__field">
-          <span class="pc-settings__label">Échantillonnage</span>
+          <span class="pc-settings__label">{tr.t('grid.sampling')}</span>
           {this.select(
             'sampling',
-            'Échantillonnage',
+            tr.t('grid.sampling'),
             options.samplingMode,
-            SAMPLING_MODES.map(value => ({ value, label: SAMPLING_LABELS[value] })),
+            SAMPLING_MODES.map(value => ({ value, label: tr.t(`sampling.${value}`) })),
             value => this.change({ samplingMode: value as SamplingMode }),
             this.disabled,
           )}
         </div>
 
         <div class="pc-settings__field">
-          <span class="pc-settings__label">Distance des couleurs</span>
+          <span class="pc-settings__label">{tr.t('grid.metric')}</span>
           {this.select(
             'metric',
-            'Distance des couleurs',
+            tr.t('grid.metric'),
             options.metric,
-            COLOR_METRIC_NAMES.map(value => ({ value, label: METRIC_LABELS[value] })),
+            COLOR_METRIC_NAMES.map(value => ({ value, label: tr.t(`metric.${value}`) })),
             value => this.change({ metric: value as ColorMetricName }),
             this.disabled,
           )}
@@ -411,7 +435,7 @@ export class PcGridSettings {
 
         <div class="pc-settings__range">
           <div class="pc-settings__range-head">
-            <span class="pc-settings__label">Seuil d’alpha</span>
+            <span class="pc-settings__label">{tr.t('grid.alphaThreshold')}</span>
             <output class="pc-settings__value">{options.alphaThreshold}</output>
           </div>
           <ds-range>
@@ -420,7 +444,7 @@ export class PcGridSettings {
               min="0"
               max="255"
               step="1"
-              aria-label="Seuil d’alpha"
+              aria-label={tr.t('grid.alphaThreshold')}
               value={String(options.alphaThreshold)}
               disabled={this.disabled}
               onInput={(event: Event) => this.change({ alphaThreshold: Number((event.currentTarget as HTMLInputElement).value) })}
@@ -437,7 +461,7 @@ export class PcGridSettings {
               this.change({ despeckle: (event as CustomEvent<{ checked: boolean }>).detail.checked });
             }}
           ></ds-toggle>
-          <span>Éliminer les pixels isolés</span>
+          <span>{tr.t('grid.despeckle')}</span>
         </label>
 
         <label class="pc-settings__choice">
@@ -447,7 +471,7 @@ export class PcGridSettings {
             disabled={this.disabled}
             onToggle={(event: Event) => this.change({ cleanup: { pixelPerfect: (event as CustomEvent<{ checked: boolean }>).detail.checked } })}
           ></ds-toggle>
-          <span>Lignes d’un pixel nettes (pixel-perfect)</span>
+          <span>{tr.t('grid.pixelPerfect')}</span>
         </label>
 
         {this.renderBackground()}

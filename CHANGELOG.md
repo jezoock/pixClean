@@ -8,6 +8,9 @@ The notes of a version are the body of its GitHub release: the release workflow 
 
 ### Added
 
+- **Languages**: the whole UI is translatable, with French and English packs; English is the fallback of an unknown language and of a missing message. `<pc-editor>` has a `locale` prop (`'auto'`, the default, follows `navigator.languages`; `'fr'`, `'en'` or a registered language), reactive and passed to its panels, and sets `lang` on its element. A host adds or overrides a language for the page with `registerLocale(code, messages)` (also `unregisterLocale`, `availableLocales`, `resolveLocale`, `getTranslator`), or overrides messages of one editor with the `messages` prop. The catalog is typed (`PcMessageKey`, `PcMessages`, `Messages`): a missing key or a wrong placeholder fails the type check. Plurals use `Intl.PluralRules`, numbers `Intl.NumberFormat`. See "Languages" in docs/integration.md.
+- `PcErrorDetail.code` (`PcErrorCode`): what went wrong, for a host that shows its own messages.
+- A language switch on the demo pages.
 - **Engine, multi-pass grid** (`grid.recompute: 'multipass'`): a second way to place the cells, for upscaled or resampled pixel art whose source pixels are not all the same size. Starting from the uniform grid, cell edges are moved onto the colour transitions of the source over several passes, so that no source pixel bleeds into a neighbouring cell. Two sub-modes: `lines` (irregular grid, one width per column and one height per row) and `cells` (each still-mixed cell adjusts its own edges). Options `grid.multipass.tolerance` (cleanliness criterion, default 0.95), `maxPasses` (default 6) and `extra` (`keep-all`, or `preserve-ratio`, which duplicates the widest columns or rows to keep the grid's ratio).
 - **Engine**: `ProcessResult.grid` describes where the cells lie on the source (column and row boundaries, per-cell rectangles for `cells`, duplicated columns and rows, passes, mixed cells), in every mode, for drawing the grid overlay. In `source` output mode, cells of a multi-pass grid are rendered at their real source rectangles.
 
@@ -15,6 +18,9 @@ The notes of a version are the body of its GitHub release: the release workflow 
 
 - **Engine options v6**: the `grid` group is added. Older options are migrated by `normalizeOptions` to `recompute: 'uniform'`, which behaves exactly as before.
 - **Editor**: the sidebar starts with the "Grille & anti-mixels" panel open and the "Palette" and "Export" panels closed.
+- `pcError` messages are in the language of the editor (they were French).
+- Percentages, the zoom label and the detection summary follow the language (`12,5 %` in French, `12.5%` in English).
+- A palette file that cannot be imported throws a `PaletteImportError` with a `code`; the panel translates it.
 
 ### Removed
 

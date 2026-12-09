@@ -1,4 +1,4 @@
-import { Component, Element, Event, Host, Method, Prop, State, Watch, h } from '@stencil/core';
+import { Component, Element, Event, Host, Method, Prop, State, Watch, forceUpdate, h } from '@stencil/core';
 import type { EventEmitter } from '@stencil/core';
 // The dot-stash components the editor renders: a side-effect import of their module makes them components of this
 // library (Stencil compiles them from the dot-stash collection), defined with <pc-editor> by its defineCustomElement()
@@ -11,6 +11,8 @@ import { normalizeOptions } from '../../engine';
 import type { EngineOptions, EngineOptionsInput, GridDetection, GridParams, PixelBuffer, ProcessResult } from '../../engine';
 import { createEngineClient, isAbortError } from '../../worker/client';
 import type { EngineClient, WorkerLike } from '../../worker/client';
+import { getTranslator, onLocalesChange } from '../../i18n';
+import type { PcLocale, PcMessageKey, PcMessages, PcTranslator } from '../../i18n';
 import { hostColorsFromInput, indexOfEntry, paletteSettingsOf, withHostColors } from '../pc-palette/palette-model';
 import type { HostPaletteInput, PaletteSettings } from '../pc-palette/palette-model';
 import type { PickColorDetail } from '../pc-viewport/pc-viewport';
@@ -19,12 +21,12 @@ import { applyGridPatch, debounce, detectionToPatch } from '../settings/settings
 import type { GridPatch } from '../settings/settings-state';
 import { COALESCE_MS, canRedo, canUndo, createHistory, historyShortcut, isTypingTarget, record, redo, undo } from '../history/history';
 import type { History } from '../history/history';
-import { PRESET_ERROR_LABELS, addPreset, allPresets, applyPreset, deletePreset, matchesPreset, presetOf, renamePreset } from '../presets/presets';
-import type { Preset } from '../presets/presets';
+import { addPreset, allPresets, applyPreset, deletePreset, matchesPreset, presetErrorMessage, presetOf, renamePreset } from '../presets/presets';
+import type { Preset, PresetError } from '../presets/presets';
 import type { PresetRenameDetail } from '../pc-grid-settings/pc-grid-settings';
 import { browserStorage, loadPresets, loadSettings, savePresets, saveSettings } from '../persistence/persistence';
 import type { PcStorage } from '../persistence/persistence';
-import type { PcApplyDetail, PcEditorMode, PcErrorDetail, PcErrorKind, PcImageInput, PcResultDetail, PcWorkerFactory } from './editor-api';
+import type { PcApplyDetail, PcEditorMode, PcErrorCode, PcErrorDetail, PcErrorKind, PcImageInput, PcResultDetail, PcWorkerFactory } from './editor-api';
 import { applyDetail, gridOfInput, initialOptions, resultDetail, sameOptions } from './editor-state';
 import { describeImageInput, toPixelBuffer } from './image-input';
 
@@ -40,16 +42,16 @@ const RESULT_EVENT_DELAY = 200;
 /** How long an error toast stays (the countdown pauses while the pointer or the focus is on it). */
 const TOAST_DELAY = 8000;
 
-/** A panel of the sidebar: its title, and the region its content (a sub-component of a later task) goes into. */
+/** A panel of the sidebar: the region its content goes into, and the message of its title. */
 interface SidebarPanel {
   region: 'grid' | 'palette' | 'export';
-  title: string;
+  title: Extract<PcMessageKey, `editor.panel.${string}`>;
 }
 
 const SIDEBAR_PANELS: readonly SidebarPanel[] = [
-  { region: 'grid', title: 'Grille & anti-mixels' },
-  { region: 'palette', title: 'Palette' },
-  { region: 'export', title: 'Export' },
+  { region: 'grid', title: 'editor.panel.grid' },
+  { region: 'palette', title: 'editor.panel.palette' },
+  { region: 'export', title: 'editor.panel.export' },
 ];
 
 /**
@@ -88,9 +90,8 @@ export class PcEditor {
   @Prop() headingLevel: number = 2;
 
   /**
-   * `standalone` (default): the demo app, with the "Importer" and "Exporter PNG" actions, paste and
-   * drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and
-   * "Appliquer" (`pcApply`).
+   * `standalone` (default): the demo app, with the "Import" and "Export PNG" actions, paste and drop. `plugin`: inside
+   * a host editor, which gives the image: those actions are replaced by "Cancel" (`pcCancel`) and "Apply" (`pcApply`).
    */
   @Prop({ reflect: true }) mode: PcEditorMode = 'standalone';
 
@@ -134,6 +135,19 @@ export class PcEditor {
   /** Builds the engine worker (wins over `workerUrl`): a worker of the host's bundle, a worker from a Blob… */
   @Prop() workerFactory?: PcWorkerFactory;
 
+  /**
+   * The language of the UI: `'auto'` (default: the first language of the browser that the editor knows, `navigator.languages`),
+   * `'fr'`, `'en'`, or a language registered with `registerLocale()`. A regional tag (`'fr-CA'`) takes its base language;
+   * an unknown one, English. Changing it renders the editor again in that language; the editor sets its `lang` attribute.
+   */
+  @Prop() locale: PcLocale = 'auto';
+
+  /**
+   * Messages over those of the language, for this editor only: any subset of the catalog (`PcMessages`, keys of
+   * `enMessages`), e.g. `{ 'editor.apply': 'Use' }`. Give a new object to change them.
+   */
+  @Prop() messages?: PcMessages;
+
   /** The engine options (the single source of truth of the settings): the panels show them and send changes as events. */
   @State() engineOptions: EngineOptions = normalizeOptions();
   @State() detection?: GridDetection;
@@ -164,10 +178,10 @@ export class PcEditor {
   /** A new result of the engine, debounced (the last of a burst): the `ProcessResult`, its image and its options. */
   @Event() pcResult!: EventEmitter<PcResultDetail>;
 
-  /** "Appliquer" (or `apply()`): the final image, its indices and palette, and the options. */
+  /** "Apply" (or `apply()`): the final image, its indices and palette, and the options. */
   @Event() pcApply!: EventEmitter<PcApplyDetail>;
 
-  /** "Annuler": the user gives up; the host closes the editor. */
+  /** "Cancel": the user gives up; the host closes the editor. */
   @Event() pcCancel!: EventEmitter<void>;
 
   /** An image could not be read, or the engine failed. The message is also shown in a toast. */
@@ -197,6 +211,12 @@ export class PcEditor {
   /** Pending engine work, and who waits for its end (`getResult()`, `apply()`). */
   private work = 0;
   private idleWaiters: (() => void)[] = [];
+  private stopLocales?: () => void;
+
+  /** The messages of the current language. */
+  private get tr(): PcTranslator {
+    return getTranslator(this.locale, this.messages);
+  }
 
   componentWillLoad() {
     // The host palette is the default source of the palette.
@@ -283,7 +303,7 @@ export class PcEditor {
     } catch (error) {
       if (seq === this.imageSeq) {
         const name = describeImageInput(image);
-        this.fail('image', name ? `Impossible de lire « ${name} » : ce n’est pas une image.` : 'Impossible de lire l’image.', error);
+        this.fail('image', 'image-read', name ? this.tr.t('error.imageReadNamed', { name }) : this.tr.t('error.imageRead'), error);
       }
       throw error;
     }
@@ -298,7 +318,7 @@ export class PcEditor {
   }
 
   /**
-   * Applies the result, as the "Appliquer" button: waits for the pending work, emits `pcApply` and returns its detail
+   * Applies the result, as the "Apply" button: waits for the pending work, emits `pcApply` and returns its detail
    * (`undefined` without an image: nothing is emitted).
    */
   @Method() async apply(): Promise<PcApplyDetail | undefined> {
@@ -382,7 +402,7 @@ export class PcEditor {
         error => {
           // Superseded by a newer request (latest wins), or the client was terminated: nothing to report.
           if (isAbortError(error) || seq !== this.computeSeq) return;
-          this.fail('engine', `Le traitement de l’image a échoué : ${error instanceof Error ? error.message : String(error)}`, error);
+          this.fail('engine', 'processing', this.tr.t('error.processing', { detail: error instanceof Error ? error.message : String(error) }), error);
         },
       ),
     );
@@ -435,10 +455,15 @@ export class PcEditor {
   private readonly redoStep = () => this.applyHistory(redo(this.history));
 
   /** Reports an error: a toast, and `pcError`. */
-  private fail(kind: PcErrorKind, message: string, error?: unknown) {
+  private fail(kind: PcErrorKind, code: PcErrorCode, message: string, error?: unknown) {
     this.toasts = [...this.toasts, message].slice(-3);
     void this.toaster?.displayToast();
-    this.pcError.emit({ kind, message, error });
+    this.pcError.emit({ kind, code, message, error });
+  }
+
+  /** A refused preset name (a toast, and `pcError`). */
+  private failPreset(error: PresetError) {
+    this.fail('engine', `preset-${error}`, presetErrorMessage(error, this.tr));
   }
 
   /** Shows an image: cleans it with the engine on its grid (given, else the grid of `options`, else detected). */
@@ -458,7 +483,7 @@ export class PcEditor {
         patch = detectionToPatch(detection);
       } catch (error) {
         if (isAbortError(error) || seq !== this.imageSeq) return;
-        this.fail('engine', 'La détection de la grille a échoué.', error);
+        this.fail('engine', 'grid-detection', this.tr.t('error.gridDetection'), error);
         patch = { pixelSize: this.engineOptions.pixelSize, offsetX: this.engineOptions.offsetX, offsetY: this.engineOptions.offsetY };
       }
     }
@@ -495,13 +520,13 @@ export class PcEditor {
   private readonly onPresetSave = (event: CustomEvent<string>) => {
     const verdict = addPreset(this.userPresets, event.detail, this.engineOptions);
     if (verdict.ok) this.savePresetList(verdict.presets);
-    else this.fail('engine', PRESET_ERROR_LABELS[verdict.error]);
+    else this.failPreset(verdict.error);
   };
 
   private readonly onPresetRename = (event: CustomEvent<PresetRenameDetail>) => {
     const verdict = renamePreset(this.userPresets, event.detail.id, event.detail.name);
     if (verdict.ok) this.savePresetList(verdict.presets);
-    else this.fail('engine', PRESET_ERROR_LABELS[verdict.error]);
+    else this.failPreset(verdict.error);
   };
 
   private readonly onPresetDelete = (event: CustomEvent<string>) => {
@@ -577,7 +602,7 @@ export class PcEditor {
       this.setOptions(applyGridPatch(this.engineOptions, detectionToPatch(detection)));
       void this.recompute();
     } catch (error) {
-      if (!isAbortError(error) && seq === this.imageSeq) this.fail('engine', 'La détection de la grille a échoué.', error);
+      if (!isAbortError(error) && seq === this.imageSeq) this.fail('engine', 'grid-detection', this.tr.t('error.gridDetection'), error);
     }
   };
 
@@ -623,12 +648,14 @@ export class PcEditor {
     event.preventDefault();
     const file = firstImageFile(event.dataTransfer?.files);
     if (file) this.importImage(file);
-    else this.fail('image', 'Ce fichier n’est pas une image.');
+    else this.fail('image', 'not-an-image', this.tr.t('error.notAnImage'));
   };
 
   // Paste and drop listeners live on the element itself (not on window or document), so they only see what happens in the
   // editor, and they go away with it.
   connectedCallback() {
+    // A language registered or changed in the browser: the messages may have changed.
+    this.stopLocales = onLocalesChange(() => forceUpdate(this));
     this.host.addEventListener('paste', this.onPaste);
     this.host.addEventListener('dragover', this.onDragOver);
     this.host.addEventListener('dragleave', this.onDragLeave);
@@ -639,6 +666,7 @@ export class PcEditor {
   }
 
   disconnectedCallback() {
+    this.stopLocales?.();
     this.host.removeEventListener('paste', this.onPaste);
     this.host.removeEventListener('dragover', this.onDragOver);
     this.host.removeEventListener('dragleave', this.onDragLeave);
@@ -655,9 +683,12 @@ export class PcEditor {
 
   /** The content of a panel. */
   private renderPanel(region: SidebarPanel['region']) {
+    const { locale, messages } = this;
     if (region === 'grid') {
       return (
         <pc-grid-settings
+          locale={locale}
+          messages={messages}
           options={this.engineOptions}
           detection={this.detection}
           disabled={!this.source}
@@ -677,6 +708,8 @@ export class PcEditor {
     if (region === 'export') {
       return (
         <pc-export-settings
+          locale={locale}
+          messages={messages}
           result={this.result}
           output={this.engineOptions.output}
           onPcOutputChange={this.onOutputChange}
@@ -686,6 +719,8 @@ export class PcEditor {
     }
     return (
       <pc-palette
+        locale={locale}
+        messages={messages}
         ref={element => (this.paletteElement = element)}
         settings={paletteSettingsOf(this.engineOptions)}
         result={this.result}
@@ -696,40 +731,56 @@ export class PcEditor {
   }
 
   private renderActions() {
+    const { tr } = this;
     const history = [
-      <ds-trigger type="button" mods="stl-3,sm" label="Défaire (Ctrl+Z)" disabled={!this.undoable} onClick={this.undoStep}>
-        Défaire
+      <ds-trigger type="button" mods="stl-3,sm" label={tr.t('editor.undoLabel')} disabled={!this.undoable} onClick={this.undoStep}>
+        {tr.t('editor.undo')}
       </ds-trigger>,
-      <ds-trigger type="button" mods="stl-3,sm" label="Rétablir (Ctrl+Maj+Z)" disabled={!this.redoable} onClick={this.redoStep}>
-        Rétablir
+      <ds-trigger type="button" mods="stl-3,sm" label={tr.t('editor.redoLabel')} disabled={!this.redoable} onClick={this.redoStep}>
+        {tr.t('editor.redo')}
       </ds-trigger>,
     ];
     if (this.mode === 'plugin') {
       return [
         ...history,
         <ds-trigger type="button" mods="stl-3,sm" onClick={this.onCancel}>
-          Annuler
+          {tr.t('editor.cancel')}
         </ds-trigger>,
         <ds-trigger type="button" mods="stl-1,sm" disabled={!this.result} onClick={this.onApply}>
-          Appliquer
+          {tr.t('editor.apply')}
         </ds-trigger>,
       ];
     }
     return [
       ...history,
-      <input class="pc-editor__file" type="file" accept="image/*" hidden aria-label="Importer une image" ref={element => (this.fileInput = element)} onChange={this.importFile} />,
+      <input
+        class="pc-editor__file"
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label={tr.t('editor.importLabel')}
+        ref={element => (this.fileInput = element)}
+        onChange={this.importFile}
+      />,
       <ds-trigger type="button" mods="stl-2,sm" onClick={() => this.fileInput?.click()}>
-        Importer
+        {tr.t('editor.import')}
       </ds-trigger>,
       <ds-trigger type="button" mods="stl-1,sm" disabled={!this.result} onClick={() => void this.exportPanel?.exportFile('png')}>
-        Exporter PNG
+        {tr.t('editor.exportPng')}
       </ds-trigger>,
     ];
   }
 
   render() {
+    const { tr } = this;
     return (
-      <Host class={{ 'pc-editor': true, '--dragging': this.dragging, '--computing': this.computing }} tabindex="-1" aria-busy={this.computing ? 'true' : null}>
+      <Host
+        class={{ 'pc-editor': true, '--dragging': this.dragging, '--computing': this.computing }}
+        // The language of the messages: assistive technologies read them in it, and dot-stash takes its plural rules.
+        lang={tr.locale}
+        tabindex="-1"
+        aria-busy={this.computing ? 'true' : null}
+      >
         <header class="pc-editor__header">
           <div class="pc-editor__brand">
             <span class="pc-editor__logo" aria-hidden="true"></span>
@@ -741,10 +792,10 @@ export class PcEditor {
         </header>
 
         <div class="pc-editor__workspace">
-          <aside class="pc-editor__sidebar" aria-label="Réglages">
+          <aside class="pc-editor__sidebar" aria-label={tr.t('editor.settings')}>
             {SIDEBAR_PANELS.map(panel => (
               <ds-panel key={panel.region} type="collapsible" level={this.headingLevel} expanded={panel.region === 'grid'}>
-                <span slot="title">{panel.title}</span>
+                <span slot="title">{tr.t(panel.title)}</span>
                 <div class="pc-editor__panel-body" data-region={panel.region}>
                   {this.renderPanel(panel.region)}
                 </div>
@@ -752,8 +803,10 @@ export class PcEditor {
             ))}
           </aside>
 
-          <section class="pc-editor__view" data-region="view" aria-label="Vue de l'image">
+          <section class="pc-editor__view" data-region="view" aria-label={tr.t('editor.view')}>
             <pc-viewport
+              locale={this.locale}
+              messages={this.messages}
               ref={element => (this.viewportElement = element)}
               source={this.source}
               result={this.result}
@@ -761,8 +814,8 @@ export class PcEditor {
               highlightIndex={indexOfEntry(this.result, this.highlightedColorId)}
               onPcPickColor={this.onPick}
             ></pc-viewport>
-            {this.computing && <ds-loader class="pc-editor__loader" size="sm" label="Traitement de l’image en cours"></ds-loader>}
-            {this.dragging && <div class="pc-editor__drop">Déposez l’image ici</div>}
+            {this.computing && <ds-loader class="pc-editor__loader" size="sm" label={tr.t('editor.computing')}></ds-loader>}
+            {this.dragging && <div class="pc-editor__drop">{tr.t('editor.drop')}</div>}
           </section>
         </div>
 

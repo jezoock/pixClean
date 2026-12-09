@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { processPixelArt } from '../../engine';
 import type { EngineOptions, PaletteEntry, PixelBuffer, ProcessResult } from '../../engine';
 import { fromRows } from '../../engine/test-helpers';
+import { getTranslator } from '../../i18n';
 import {
   addColor,
   createPaletteSettings,
@@ -9,6 +10,7 @@ import {
   entryForPick,
   formatPercent,
   hostColorsFromInput,
+  PaletteImportError,
   importPaletteFile,
   indexOfEntry,
   keepSelection,
@@ -31,6 +33,9 @@ import {
   withoutEdits,
 } from './palette-model';
 import type { PaletteSettings } from './palette-model';
+
+const fr = getTranslator('fr');
+const en = getTranslator('en');
 
 const RED = [220, 30, 30] as const;
 const GREEN = [30, 200, 60] as const;
@@ -84,15 +89,20 @@ describe('hostColorsFromInput', () => {
 
 describe('formatPercent', () => {
   it('uses a decimal comma, a no-break space, and one decimal below 10 %', () => {
-    expect(formatPercent(1, 8)).toBe('13\u00a0%');
-    expect(formatPercent(1, 20)).toBe('5,0\u00a0%');
-    expect(formatPercent(1, 3)).toBe('33\u00a0%');
-    expect(formatPercent(1, 1)).toBe('100\u00a0%');
+    expect(formatPercent(1, 8, fr)).toBe('13\u00a0%');
+    expect(formatPercent(1, 20, fr)).toBe('5,0\u00a0%');
+    expect(formatPercent(1, 3, fr)).toBe('33\u00a0%');
+    expect(formatPercent(1, 1, fr)).toBe('100\u00a0%');
   });
   it('handles empty and tiny shares', () => {
-    expect(formatPercent(0, 10)).toBe('0\u00a0%');
-    expect(formatPercent(5, 0)).toBe('0\u00a0%');
-    expect(formatPercent(1, 10000)).toBe('< 0,1\u00a0%');
+    expect(formatPercent(0, 10, fr)).toBe('0\u00a0%');
+    expect(formatPercent(5, 0, fr)).toBe('0\u00a0%');
+    expect(formatPercent(1, 10000, fr)).toBe('< 0,1\u00a0%');
+  });
+  it('follows the language', () => {
+    expect(formatPercent(1, 8, en)).toBe('13%');
+    expect(formatPercent(1, 20, en)).toBe('5.0%');
+    expect(formatPercent(1, 10000, en)).toBe('< 0.1%');
   });
 });
 
@@ -148,7 +158,7 @@ describe('settings', () => {
 describe('swatches', () => {
   it('list the entries with their usage, in the order of the result', () => {
     const settings = withMaxColors(createPaletteSettings(), 3);
-    const swatches = swatchesOf(run(settings), settings);
+    const swatches = swatchesOf(run(settings), settings, fr);
     expect(swatches.map(s => s.count)).toEqual([6, 4, 2]);
     expect(swatches.map(s => s.percent)).toEqual(['50\u00a0%', '33\u00a0%', '17\u00a0%']);
     expect(swatches.map(s => s.weight)).toEqual([1, 4 / 6, 2 / 6]);
@@ -165,29 +175,30 @@ describe('swatches', () => {
     const added = addColor(settings, [10, 20, 30]);
     settings = added.settings;
     result = run(settings, result);
-    const swatches = swatchesOf(result, settings);
+    const swatches = swatchesOf(result, settings, fr);
     const red = swatches.find(s => s.hex === '#DC1E1E')!;
     const yellow = swatches.find(s => s.hex === '#FFFF00')!;
     const extra = swatches.find(s => s.id === added.id)!;
     expect(red).toMatchObject({ locked: true, edited: false, resettable: true });
     expect(yellow).toMatchObject({ locked: false, edited: true, resettable: true });
     expect(extra).toMatchObject({ added: true, locked: false, count: 0, resettable: false });
-    expect(swatchName(red)).toBe('#DC1E1E, verrouillée');
-    expect(swatchUsage(red)).toBe('6 pixels, 50\u00a0%');
-    expect(describeSwatch(red)).toBe('#DC1E1E, 6 pixels, 50\u00a0%, verrouillée');
-    expect(describeSwatch(yellow)).toContain('modifiée');
-    expect(describeSwatch(extra)).toBe('#0A141E, 0 pixel, 0\u00a0%, ajoutée');
+    expect(swatchName(red, fr)).toBe('#DC1E1E, verrouillée');
+    expect(swatchUsage(red, fr)).toBe('6 pixels, 50\u00a0%');
+    expect(describeSwatch(red, fr)).toBe('#DC1E1E, 6 pixels, 50\u00a0%, verrouillée');
+    expect(describeSwatch(yellow, fr)).toContain('modifiée');
+    expect(describeSwatch(extra, fr)).toBe('#0A141E, 0 pixel, 0\u00a0%, ajoutée');
+    expect(describeSwatch(red, en)).toBe('#DC1E1E, 6 pixels, 50\u00a0%, locked');
   });
 
   it('cannot delete the last colour', () => {
     const settings = withMaxColors(createPaletteSettings(), 1);
-    const [only, ...rest] = swatchesOf(run(settings), settings);
+    const [only, ...rest] = swatchesOf(run(settings), settings, fr);
     expect(rest).toHaveLength(0);
     expect(only.deletable).toBe(false);
   });
 
   it('are empty without a result', () => {
-    expect(swatchesOf(undefined, createPaletteSettings())).toEqual([]);
+    expect(swatchesOf(undefined, createPaletteSettings(), fr)).toEqual([]);
   });
 });
 
@@ -305,7 +316,7 @@ describe('host palette', () => {
     const settings = createPaletteSettings(HOST);
     const result = run(settings);
     expect(result.palette.map(e => e.id).sort()).toEqual(['host-0', 'host-1', 'host-2']);
-    expect(swatchesOf(result, settings).every(s => s.host)).toBe(true);
+    expect(swatchesOf(result, settings, fr).every(s => s.host)).toBe(true);
   });
 
   it('can be limited to the colour count', () => {
@@ -333,11 +344,21 @@ describe('importPaletteFile', () => {
     expect(pal.settings.palette.hostColors[0].rgb).toEqual([1, 2, 3]);
   });
 
-  it('refuses an unknown extension, a malformed file and an empty one, with a message in French', () => {
-    expect(() => importPaletteFile(base, 'a.png', '')).toThrow(/Format non pris en charge/);
-    expect(() => importPaletteFile(base, 'a.gpl', 'not a palette')).toThrow(/n’est pas une palette GPL valide/);
-    expect(() => importPaletteFile(base, 'a.pal', 'JASC-PAL\n0100\nx\n')).toThrow(/PAL valide/);
-    expect(() => importPaletteFile(base, 'a.hex', 'just words\n')).toThrow(/aucune couleur/);
+  it('refuses an unknown extension, a malformed file and an empty one, with the code of the reason', () => {
+    const refusal = (name: string, text: string) => {
+      try {
+        importPaletteFile(base, name, text);
+      } catch (error) {
+        expect(error).toBeInstanceOf(PaletteImportError);
+        const { code, fileName, format } = error as PaletteImportError;
+        return { code, fileName, format };
+      }
+      throw new Error('accepted');
+    };
+    expect(refusal('a.png', '')).toEqual({ code: 'unsupported', fileName: 'a.png', format: undefined });
+    expect(refusal('a.gpl', 'not a palette')).toEqual({ code: 'invalid', fileName: 'a.gpl', format: 'gpl' });
+    expect(refusal('a.pal', 'JASC-PAL\n0100\nx\n')).toMatchObject({ code: 'invalid', format: 'pal' });
+    expect(refusal('a.hex', 'just words\n')).toMatchObject({ code: 'empty', format: 'hex' });
   });
 
   it('keeps the first 256 colours of a longer palette and says so', () => {

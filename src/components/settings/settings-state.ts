@@ -1,5 +1,6 @@
 import { normalizeOptions } from '../../engine';
-import type { BackgroundMode, BackgroundOptions, CleanupOptions, ColorMetricName, EngineOptions, GridDetection, OutputMode, OutputOptions, Rgb, SamplingMode } from '../../engine';
+import type { BackgroundOptions, CleanupOptions, EngineOptions, GridDetection, OutputOptions, Rgb } from '../../engine';
+import type { PcTranslator } from '../../i18n';
 import { parseHexColor, toHex } from '../pc-palette/palette-model';
 
 /**
@@ -53,32 +54,23 @@ export function detectionToPatch(detection: GridDetection): GridPatch {
 /** Confidence below which the image is probably not upscaled pixel art (see `GridDetection.confidence`). */
 export const LOW_CONFIDENCE = 0.5;
 
-const formatNumber = (value: number): string => String(Math.round(value * 100) / 100).replace('.', ',');
-
 export interface DetectionSummary {
-  /** `Taille 8 px · décalage 3 / 2`. */
+  /** `Size 8 px · offset 3 / 2`. */
   grid: string;
-  /** `Confiance 92 %`. */
+  /** `Confidence 92%`. */
   confidence: string;
   /** Below `LOW_CONFIDENCE`: the panel warns that the detection is unreliable. */
   low: boolean;
 }
 
-/** The detected size/offset and the confidence, as French labels for the panel. */
-export function summarizeDetection(detection: GridDetection): DetectionSummary {
+/** The detected size/offset and the confidence, as labels of the panel in the language of `tr`. */
+export function summarizeDetection(detection: GridDetection, tr: PcTranslator): DetectionSummary {
   return {
-    grid: `Taille ${formatNumber(detection.pixelSize)} px · décalage ${formatNumber(detection.offsetX)} / ${formatNumber(detection.offsetY)}`,
-    confidence: `Confiance ${Math.round(detection.confidence * 100)} %`,
+    grid: tr.t('grid.detection.grid', { size: detection.pixelSize, x: detection.offsetX, y: detection.offsetY }),
+    confidence: tr.t('grid.detection.confidence', { value: tr.t('format.percent', { value: Math.round(detection.confidence * 100) }) }),
     low: detection.confidence < LOW_CONFIDENCE,
   };
 }
-
-export const SAMPLING_LABELS: Readonly<Record<SamplingMode, string>> = {
-  mode: 'Couleur dominante',
-  center: 'Centre de la cellule',
-  median: 'Médiane',
-  average: 'Moyenne',
-};
 
 /** A debounced function: the last call within `delay` ms runs; `cancel()` drops the pending one (call it on disconnect). */
 export interface Debounced<A extends unknown[]> {
@@ -101,24 +93,6 @@ export function debounce<A extends unknown[]>(fn: (...args: A) => void, delay: n
   };
   return wrapped;
 }
-
-export const METRIC_LABELS: Readonly<Record<ColorMetricName, string>> = {
-  redmean: 'Rapide (redmean)',
-  oklab: 'Perceptuelle (OKLab)',
-};
-
-export const BACKGROUND_LABELS: Readonly<Record<BackgroundMode, string>> = {
-  off: 'Conserver le fond',
-  auto: 'Détecter automatiquement',
-  color: 'Couleurs choisies',
-  point: 'Couleur d’un point',
-};
-
-export const OUTPUT_LABELS: Readonly<Record<OutputMode, string>> = {
-  grid: 'Un pixel par cellule',
-  scale: 'Agrandi (blocs)',
-  source: 'Taille de la source',
-};
 
 /** `#ff0000, #00ff00`: the background colours as the text field shows them. */
 export const formatColorList = (colors: readonly Rgb[]): string => colors.map(toHex).join(', ');

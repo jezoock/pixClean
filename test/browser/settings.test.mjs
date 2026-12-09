@@ -30,7 +30,7 @@ describe('settings panels', () => {
     await new Promise(done => server.listen(0, '127.0.0.1', done));
     url = `http://127.0.0.1:${server.address().port}`;
     browser = await chromium.launch();
-    page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR' });
     page.on('console', message => message.type() === 'error' && errors.push(message.text()));
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url);
@@ -59,7 +59,7 @@ describe('settings panels', () => {
     await page.getByRole('button', { name: 'Détecter la grille' }).click();
     const text = await page.textContent('[data-testid=detection]');
     assert.match(text, /Taille 8 px · décalage 3 \/ 2/);
-    assert.match(text, /Confiance \d+ %/);
+    assert.match(text, /Confiance \d+\s%/);
   });
 
   it('sends the grid and anti-mixel changes to the options', async () => {

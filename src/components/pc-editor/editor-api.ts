@@ -17,7 +17,7 @@ import type { WorkerLike } from '../../worker/client';
  */
 export type PcImageInput = PixelBuffer | ImageData | HTMLImageElement | HTMLCanvasElement | ImageBitmap | OffscreenCanvas | Blob | string | URL;
 
-/** `standalone`: the demo app (import, test sprite, PNG download). `plugin`: inside a host (Appliquer / Annuler). */
+/** `standalone`: the demo app (import, test sprite, PNG download). `plugin`: inside a host (Apply / Cancel). */
 export type PcEditorMode = 'standalone' | 'plugin';
 
 /** Builds the engine worker: the `workerFactory` prop. Any object with `postMessage`, `terminate`, `onmessage` and `onerror`. */
@@ -53,10 +53,22 @@ export interface PcApplyDetail {
 /** Where an error comes from: reading an image, or the engine. */
 export type PcErrorKind = 'image' | 'engine';
 
+/**
+ * What went wrong, for a host that shows its own message:
+ * - `image-read`: an image could not be read (`setImage()`, the `image` prop, an import);
+ * - `not-an-image`: a dropped file is not an image;
+ * - `grid-detection`: the detection of the grid failed;
+ * - `processing`: the engine failed;
+ * - `preset-empty`, `preset-taken`, `preset-full`, `preset-unknown`: a preset name was refused.
+ */
+export type PcErrorCode = 'image-read' | 'not-an-image' | 'grid-detection' | 'processing' | 'preset-empty' | 'preset-taken' | 'preset-full' | 'preset-unknown';
+
 /** Detail of `pcError`. The editor also shows the message (a toast). */
 export interface PcErrorDetail {
   kind: PcErrorKind;
-  /** The message shown to the user (French). */
+  /** What went wrong (see `PcErrorCode`). */
+  code: PcErrorCode;
+  /** The message shown to the user, in the language of the editor (`locale`). */
   message: string;
   /** The original error. */
   error?: unknown;

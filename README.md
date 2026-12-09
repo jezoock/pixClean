@@ -18,7 +18,9 @@ src/
     _base.scss            styles de base, limités à pc-editor (box model, focus, mouvement réduit…)
     components/           les habillages : de l'éditeur (_editor) et des ds-* qu'il affiche
     index.scss            point d'entrée : 2e feuille de style de <pc-editor>
-  engine/                 le moteur de traitement (TypeScript pur), testé par Vitest
+  engine/                 le moteur de traitement (TypeScript pur), testé par Vitest ; sans texte d'interface
+  i18n/                   la traduction de l'interface : module sans dépendance (i18n.ts), catalogue de référence
+                          (messages/en.ts) et packs (messages/fr.ts) ; voir « Langues »
   components.d.ts         typages des composants (généré par Stencil)
   index.html              démo autonome (www/index.html)
   host.html               démo d'intégration : un hôte simulé qui ouvre l'éditeur en mode plugin (www/host.html)
@@ -120,16 +122,29 @@ Résumé ; le détail, les types et un exemple complet sont dans le [guide d'int
 | `workerUrl`, `workerFactory`     | Le worker du moteur (URL du script, ou fabrique)                                                                                              |
 | `headingLevel` (`heading-level`) | Niveau des titres des panneaux (`aria-level`), à accorder au plan de la page de l'hôte (`2`)                                                  |
 | `persist`, `storage`             | Mémorise les réglages et les préréglages perso (`localStorage` ou `{ get, set }` de l'hôte) ; voir « Historique, préréglages et persistance » |
+| `locale` (`locale`), `messages`  | Langue de l'interface (`'auto'`, `'fr'`, `'en'` ou une langue enregistrée ; réactive) et messages remplacés ; voir « Langues »                |
 
-| Événements                                   | Méthodes                                                              |
-| -------------------------------------------- | --------------------------------------------------------------------- |
-| `pcChange` (`EngineOptions`)                 | `setImage(image)` : résolue au premier résultat, rejetée si illisible |
-| `pcResult` (résultat et image, anti-rebond)  | `getResult()` : le résultat, une fois le calcul en cours terminé      |
-| `pcApply` (image, indices, palette, options) | `apply()` : comme « Appliquer », renvoie le `detail` de `pcApply`     |
-| `pcCancel`, `pcError` (`{ kind, message }`)  | `reset()` : retour aux `options` et à la `hostPalette` de l'hôte      |
-| `pcExport` (annulable, du panneau Export)    |                                                                       |
+| Événements                                        | Méthodes                                                              |
+| ------------------------------------------------- | --------------------------------------------------------------------- |
+| `pcChange` (`EngineOptions`)                      | `setImage(image)` : résolue au premier résultat, rejetée si illisible |
+| `pcResult` (résultat et image, anti-rebond)       | `getResult()` : le résultat, une fois le calcul en cours terminé      |
+| `pcApply` (image, indices, palette, options)      | `apply()` : comme « Appliquer », renvoie le `detail` de `pcApply`     |
+| `pcCancel`, `pcError` (`{ kind, code, message }`) | `reset()` : retour aux `options` et à la `hostPalette` de l'hôte      |
+| `pcExport` (annulable, du panneau Export)         |                                                                       |
 
 Le détail (propriétés, custom properties, dépendances) est dans [src/components/pc-editor/readme.md](src/components/pc-editor/readme.md), généré à chaque build.
+
+## Langues
+
+L'interface existe en français et en anglais (langue de repli). `locale="auto"` (défaut) suit `navigator.languages` ; `locale="fr"` ou `"en"` l'impose, et la changer réaffiche tout l'éditeur. Un hôte ajoute une langue ou corrige des messages avec `registerLocale(code, messages)` (exporté par `pixelclean`), ou pour un seul éditeur avec la propriété `messages`. Détail : [guide d'intégration](docs/integration.md#langues).
+
+**Ajouter un texte à l'interface** (pour les contributeurs) :
+
+1. Ajouter la clé dans `src/i18n/messages/en.ts`, le catalogue de référence (clé `<composant>.<nom>`, `{nom}` pour une valeur, un objet `{ one, other }` avec `{count}` pour un pluriel).
+2. L'ajouter dans `src/i18n/messages/fr.ts` : `npm run typecheck` échoue tant qu'elle y manque, et un test (`src/i18n/i18n.spec.ts`) vérifie que les deux packs ont les mêmes `{noms}`.
+3. Dans le composant : `this.tr.t('cle', { nom: valeur })` (le getter `tr` de chaque composant ; les paramètres sont vérifiés par le type de la clé), `this.tr.rich(…)` pour mettre une valeur en forme (`<strong>`).
+
+Le moteur (`src/engine`) ne produit pas de texte d'interface : il renvoie des codes (comme `PaletteImportError.code`), que l'interface traduit. Le composant passe `locale` et `messages` à ses sous-composants.
 
 ## Les réglages : `<pc-grid-settings>` et `<pc-export-settings>`
 
@@ -185,7 +200,7 @@ Il se met en forme avec le thème de `<pc-editor>` (jetons `--pc-viewport-*` dé
 - **Pastilles** : une par couleur, avec sa part de l'image (pourcentage, barre d'usage relative à la couleur la plus utilisée ; le nombre de pixels est dans l'infobulle `ds-tooltip`) et son état : cadenas (verrouillée), crayon (modifiée), plus (ajoutée). Une couleur supprimée ou fusionnée quitte la grille et apparaît sous « Couleurs retirées », d'où « Rétablir » la ramène.
 - **Inspecteur** de la couleur sélectionnée : champ hexadécimal (`ds-field`, `#RRGGBB`, validé à la saisie) et sélecteur de couleur natif pour la recolorer ; Verrouiller / Déverrouiller, Réinitialiser, Fusionner dans… (on choisit ensuite la pastille de destination ; Échap ou Annuler abandonne) et Supprimer. « Ajouter une couleur » ajoute une couleur fixe (celle du pixel prélevé dans la source, sinon une copie de la couleur sélectionnée) et monte le budget d'un cran ; la supprimer le rend. « Annuler toutes les modifications » oublie toutes les modifications ; elles sont aussi oubliées quand on ouvre une autre image.
 - **Avec la vue** : survoler ou focaliser une pastille met ses pixels en évidence dans le résultat (`highlightIndex` de `<pc-viewport>`, via l'événement `pcPaletteHighlight`) ; la pipette de la vue (`pcPickColor`) sélectionne la pastille du pixel prélevé (celle de son indice de palette, ou la plus proche en couleur pour un pixel de la source).
-- **Clavier et lecteurs d'écran** : une seule pastille dans l'ordre de tabulation ; flèches, Début et Fin les parcourent, Entrée ou Espace sélectionne, Échap abandonne une fusion (le premier Échap ne fait que fermer l'infobulle si elle est affichée). Chaque pastille se nomme par sa couleur et ses états (« #DC1E1E, verrouillée »), et chaque action est annoncée dans une région `status`. Tous les textes sont en français.
+- **Clavier et lecteurs d'écran** : une seule pastille dans l'ordre de tabulation ; flèches, Début et Fin les parcourent, Entrée ou Espace sélectionne, Échap abandonne une fusion (le premier Échap ne fait que fermer l'infobulle si elle est affichée). Chaque pastille se nomme par sa couleur et ses états (« #DC1E1E, verrouillée »), et chaque action est annoncée dans une région `status`. Tous les textes sont traduits (voir « Langues »).
 
 ![Le panneau Palette d'<pc-editor> : source, nombre de couleurs, pastilles, inspecteur, et les pixels de la couleur survolée mis en évidence dans la vue](docs/pc-palette.png)
 

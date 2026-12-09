@@ -63,7 +63,7 @@ after(async () => {
 
 /** Opens the editor (with a host palette when given) and loads the test sprite; records the errors of the page. */
 async function openEditor({ hostPalette, viewport = { width: 1280, height: 900 } } = {}) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, locale: 'fr-FR' });
   const page = await context.newPage();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors = [];

@@ -56,7 +56,7 @@ describe('history, presets, persistence', () => {
     await new Promise(done => server.listen(0, '127.0.0.1', done));
     url = `http://127.0.0.1:${server.address().port}`;
     browser = await chromium.launch();
-    context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR' });
     page = await open();
   });
 

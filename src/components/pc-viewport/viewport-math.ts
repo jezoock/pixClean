@@ -5,6 +5,7 @@
  * in CSS pixels, from its top-left corner) at `world * zoom + pan`. A zoom of 1 is 100%: one source pixel is one CSS
  * pixel.
  */
+import type { PcTranslator } from '../../i18n';
 
 export interface View {
   /** Screen pixels per world pixel (1 is 100%). */
@@ -157,11 +158,12 @@ export function pairMetrics(a: Point, b: Point): { distance: number; middle: Poi
   return { distance: Math.hypot(b.x - a.x, b.y - a.y), middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
 }
 
-/** A zoom as a percentage label (`100 %`, `12,5 %`). */
-export function formatZoom(zoom: number): string {
+/** A zoom as a percentage label in the language of `tr` (`100 %`, `12,5 %` in French; `12.5%` in English). */
+export function formatZoom(zoom: number, tr: PcTranslator): string {
   const percent = zoom * 100;
-  const text = percent >= 100 ? String(Math.round(percent)) : String(Math.round(percent * 10) / 10).replace('.', ',');
-  return `${text}\u00a0%`;
+  // No thousands separator: `6400 %` reads better than `6 400 %` in a narrow label.
+  const value = tr.number(percent >= 100 ? Math.round(percent) : Math.round(percent * 10) / 10, { maximumFractionDigits: 1, useGrouping: false });
+  return tr.t('format.percent', { value });
 }
 
 /** A grid of source pixels per logical pixel and a phase, as the engine detects it. */

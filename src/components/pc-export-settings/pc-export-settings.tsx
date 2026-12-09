@@ -1,4 +1,4 @@
-import { Component, Event, Host, Method, Prop, State, h } from '@stencil/core';
+import { Component, Event, Host, Method, Prop, State, forceUpdate, h } from '@stencil/core';
 import type { EventEmitter } from '@stencil/core';
 // The dot-stash components this panel renders (see pc-editor.tsx for why they are imported here).
 import 'dot-stash/components/ds-field.js';
@@ -8,15 +8,10 @@ import 'dot-stash/components/ds-toggle-group.js';
 import 'dot-stash/components/ds-trigger.js';
 import { LIMITS, OUTPUT_MODES } from '../../engine';
 import type { OutputMode, OutputOptions, PaletteFormat, ProcessResult } from '../../engine';
-import { OUTPUT_LABELS } from '../settings/settings-state';
+import { getTranslator, onLocalesChange } from '../../i18n';
+import type { PcLocale, PcMessages, PcTranslator } from '../../i18n';
 import { DEFAULT_EXPORT_SETTINGS, PALETTE_FORMATS, buildExportFile, downloadFile, normalizeScale } from '../settings/export-state';
 import type { ExportFile, ExportKind, PngMode } from '../settings/export-state';
-
-const PALETTE_LABELS: Readonly<Record<PaletteFormat, string>> = {
-  gpl: 'GIMP (.gpl)',
-  hex: 'Hex (.hex)',
-  pal: 'JASC (.pal)',
-};
 
 /** The settings of the export, sent with `pcExportSettingsChange`. */
 export interface ExportSettingsDetail {
@@ -44,6 +39,12 @@ export class PcExportSettings {
   /** Base name of the exported files, without extension. */
   @Prop() basename: string = 'pixelclean';
 
+  /** The language of the panel: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it. */
+  @Prop() locale: PcLocale = 'auto';
+
+  /** Messages over those of the language (see `PcMessages`). The editor sets it. */
+  @Prop() messages?: PcMessages;
+
   @State() scale: number = DEFAULT_EXPORT_SETTINGS.scale;
   @State() png: PngMode = DEFAULT_EXPORT_SETTINGS.png;
   @State() paletteFormat: PaletteFormat = 'gpl';
@@ -59,6 +60,21 @@ export class PcExportSettings {
 
   /** A change of the export settings. */
   @Event() pcExportSettingsChange!: EventEmitter<ExportSettingsDetail>;
+
+  private stopLocales?: () => void;
+
+  connectedCallback() {
+    // A language registered or changed in the browser: the messages may have changed.
+    this.stopLocales = onLocalesChange(() => forceUpdate(this));
+  }
+
+  disconnectedCallback() {
+    this.stopLocales?.();
+  }
+
+  private get tr(): PcTranslator {
+    return getTranslator(this.locale, this.messages);
+  }
 
   /** Exports `kind` (`png`, or a palette format) with the current settings, as the buttons do. */
   @Method() async exportFile(kind: ExportKind): Promise<void> {
@@ -78,16 +94,17 @@ export class PcExportSettings {
 
   render() {
     const none = !this.result;
-    const { output } = this;
+    const { output, tr } = this;
     return (
       <Host class="pc-settings">
         {output && (
           <div class="pc-settings__group">
             <div class="pc-settings__field">
-              <span class="pc-settings__label">Taille de l’image rendue</span>
+              <span class="pc-settings__label">{tr.t('export.outputSize')}</span>
               <ds-select
-                key={`output/${output.mode}`}
-                label="Taille de l’image rendue"
+                // Rebuilt when the value or the language changes: its box only follows the choices of the user.
+                key={`output/${output.mode}/${tr.locale}`}
+                label={tr.t('export.outputSize')}
                 mods="sm"
                 default-value={output.mode}
                 onValueChange={(event: CustomEvent<{ selectedOption?: HTMLOptionElement }>) => {
@@ -97,13 +114,13 @@ export class PcExportSettings {
               >
                 {OUTPUT_MODES.map(mode => (
                   <option key={mode} value={mode} selected={mode === output.mode}>
-                    {OUTPUT_LABELS[mode]}
+                    {tr.t(`output.${mode}`)}
                   </option>
                 ))}
               </ds-select>
             </div>
             {output.mode === 'scale' && (
-              <ds-field label="Taille d’une cellule" hint="Pixels rendus par côté de cellule (1 à 64).">
+              <ds-field label={tr.t('export.cellSize')} hint={tr.t('export.cellSizeHint', { min: LIMITS.outputScale.min, max: LIMITS.outputScale.max })}>
                 <input
                   type="number"
                   min={LIMITS.outputScale.min}
@@ -123,7 +140,7 @@ export class PcExportSettings {
           </div>
         )}
 
-        <ds-field label="Échelle" hint="Agrandissement du PNG, au plus proche voisin.">
+        <ds-field label={tr.t('export.scale')} hint={tr.t('export.scaleHint')}>
           <input
             type="number"
             min="1"
@@ -142,11 +159,11 @@ export class PcExportSettings {
         </ds-field>
 
         <div class="pc-settings__field">
-          <span class="pc-settings__label">Type de PNG</span>
+          <span class="pc-settings__label">{tr.t('export.pngType')}</span>
           <ds-toggle-group
             type="radio"
             name="pc-png-mode"
-            label="Type de PNG"
+            label={tr.t('export.pngType')}
             onToggleValueChange={(event: CustomEvent<{ value: string[] }>) => {
               const value = event.detail.value[0] as PngMode | undefined;
               if (value && value !== this.png) {
@@ -156,24 +173,25 @@ export class PcExportSettings {
             }}
           >
             <label class="pc-settings__choice">
-              <ds-toggle value="indexed" label="Indexé (palette)" checked={this.png === 'indexed'}></ds-toggle>
-              <span>Indexé (palette)</span>
+              <ds-toggle value="indexed" label={tr.t('export.pngIndexed')} checked={this.png === 'indexed'}></ds-toggle>
+              <span>{tr.t('export.pngIndexed')}</span>
             </label>
             <label class="pc-settings__choice">
-              <ds-toggle value="rgba" label="RGBA" checked={this.png === 'rgba'}></ds-toggle>
-              <span>RGBA</span>
+              <ds-toggle value="rgba" label={tr.t('export.pngRgba')} checked={this.png === 'rgba'}></ds-toggle>
+              <span>{tr.t('export.pngRgba')}</span>
             </label>
           </ds-toggle-group>
         </div>
 
         <ds-trigger type="button" mods="stl-1,sm" disabled={none} onClick={() => this.run('png')}>
-          Exporter le PNG
+          {tr.t('export.exportPng')}
         </ds-trigger>
 
         <div class="pc-settings__field">
-          <span class="pc-settings__label">Format de palette</span>
+          <span class="pc-settings__label">{tr.t('export.paletteFormat')}</span>
           <ds-select
-            label="Format de palette"
+            key={`palette-format/${tr.locale}`}
+            label={tr.t('export.paletteFormat')}
             mods="sm"
             default-value={this.paletteFormat}
             onValueChange={(event: CustomEvent<{ selectedOption?: HTMLOptionElement }>) => {
@@ -186,14 +204,14 @@ export class PcExportSettings {
           >
             {PALETTE_FORMATS.map(format => (
               <option key={format} value={format} selected={format === this.paletteFormat}>
-                {PALETTE_LABELS[format]}
+                {tr.t(`export.format.${format}`)}
               </option>
             ))}
           </ds-select>
         </div>
 
         <ds-trigger type="button" mods="stl-2,sm" disabled={none} onClick={() => this.run(this.paletteFormat)}>
-          Exporter la palette
+          {tr.t('export.exportPalette')}
         </ds-trigger>
       </Host>
     );
