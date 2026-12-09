@@ -152,7 +152,7 @@ export function diagonalGradient(width: number, height: number, from: Rgb, to: R
   };
 }
 
-/** Pure-buffer port of the canvas demo sprite (`src/demo/sample-sprite.ts`) for tests that run in Node. */
+/** Pure-buffer port of the corrupted sample sprite (`test/browser/sample-sprite.mjs`) for tests that run in Node. */
 const DEMO_ROWS = [
   '............................',
   '...........OOOOOO...........',

@@ -6,6 +6,18 @@ The notes of a version are the body of its GitHub release: the release workflow 
 
 ## [Unreleased]
 
+### Changed
+
+- **Editor**: the sidebar starts with the "Grille & anti-mixels" panel open and the "Palette" and "Export" panels closed.
+
+### Removed
+
+- **Editor**: the "Sprite de test" button of the standalone header. The sample sprite now only lives in the browser tests (`test/browser/sample-sprite.mjs`).
+
+### Fixed
+
+- **Theme**: a collapsed sidebar panel showed the top of its content under its header. The padding of `.ds-panel__content-wrapper` kept that wrapper from collapsing to zero height; it now sits on the panel body inside it.
+
 ## [2.0.0] - 2026-12-08
 
 Full rewrite of PixelClean as a reusable library: a pure engine and Stencil web components built on dot-stash, made to run as a filter inside a host pixel-art editor (web or Tauri 2) or as a standalone app.

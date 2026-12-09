@@ -9,6 +9,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { loadSampleSprite } from './sample-sprite.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../../..');
 const wwwDir = join(root, 'www');
@@ -73,7 +74,7 @@ async function openEditor({ hostPalette, viewport = { width: 1280, height: 900 }
   await page.waitForSelector('pc-editor.hydrated');
   await page.waitForSelector('pc-palette.hydrated');
   if (hostPalette) await page.evaluate(palette => (document.querySelector('pc-editor').hostPalette = palette), hostPalette);
-  await page.getByRole('button', { name: 'Sprite de test' }).click();
+  await loadSampleSprite(page);
   // The engine runs in a worker: wait for the result.
   await page.evaluate(() => document.querySelector('pc-editor').getResult());
   await page.waitForSelector('pc-palette .pc-palette__swatch');

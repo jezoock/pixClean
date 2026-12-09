@@ -68,7 +68,7 @@ export namespace Components {
          */
         "image"?: PcImageInput;
         /**
-          * `standalone` (default): the demo app, with the "Importer", "Sprite de test" and "Exporter PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and "Appliquer" (`pcApply`).
+          * `standalone` (default): the demo app, with the "Importer" and "Exporter PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and "Appliquer" (`pcApply`).
           * @default 'standalone'
          */
         "mode": PcEditorMode;
@@ -472,7 +472,7 @@ declare namespace LocalJSX {
          */
         "image"?: PcImageInput;
         /**
-          * `standalone` (default): the demo app, with the "Importer", "Sprite de test" and "Exporter PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and "Appliquer" (`pcApply`).
+          * `standalone` (default): the demo app, with the "Importer" and "Exporter PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and "Appliquer" (`pcApply`).
           * @default 'standalone'
          */
         "mode"?: PcEditorMode;
