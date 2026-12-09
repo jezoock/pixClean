@@ -1,7 +1,21 @@
 // Type tests of the public API of <pc-editor>, checked by `npm run typecheck` (never run): what a host writes compiles,
 // and the mistakes below are refused (`@ts-expect-error` fails the check when there is no error).
 import '../../src/components';
-import type { EngineOptions, EngineOptionsInput, ExportFile, PcApplyDetail, PcEditorCustomEvent, PcErrorDetail, PcImageInput, PcResultDetail, PixelBuffer } from '../../src/index';
+import { getTranslator, registerLocale } from '../../src/index';
+import type {
+  EngineOptions,
+  EngineOptionsInput,
+  ExportFile,
+  Messages,
+  PcApplyDetail,
+  PcEditorCustomEvent,
+  PcErrorCode,
+  PcErrorDetail,
+  PcImageInput,
+  PcMessages,
+  PcResultDetail,
+  PixelBuffer,
+} from '../../src/index';
 
 declare const editor: HTMLPcEditorElement;
 
@@ -17,6 +31,29 @@ editor.options = { pixelSize: 8, maxColors: 12, palette: { source: 'host' } };
 editor.options = { pixelSize: '8' };
 editor.workerUrl = '/assets/engine.worker.js';
 editor.workerFactory = () => new Worker('/engine.worker.js', { type: 'module' });
+
+// Languages.
+editor.locale = 'auto';
+editor.locale = 'en';
+editor.locale = 'pt-BR';
+editor.messages = { 'editor.apply': 'Use', 'palette.colorCount': { one: '{count} ink', other: '{count} inks' } };
+// @ts-expect-error: not a key of the catalog.
+editor.messages = { 'editor.aply': 'Use' };
+// @ts-expect-error: a plural message needs its `other` form.
+editor.messages = { 'palette.colorCount': { one: '{count} ink' } };
+const german: PcMessages = { 'editor.apply': 'Anwenden' };
+registerLocale('de', german);
+// @ts-expect-error: a complete pack has every key.
+const incomplete: Messages = { 'editor.apply': 'Anwenden' };
+const tr = getTranslator('fr');
+tr.t('editor.apply');
+tr.t('palette.colorCount', { count: 3 });
+// @ts-expect-error: the message has a placeholder: its value is required.
+tr.t('palette.addPicked');
+// @ts-expect-error: not a placeholder of the message.
+tr.t('palette.addPicked', { color: '#fff' });
+// @ts-expect-error: not a key of the catalog.
+tr.t('editor.nope');
 
 // Every kind of image.
 const images: PcImageInput[] = [
@@ -54,10 +91,11 @@ editor.addEventListener('pcCancel', event => {
   return nothing;
 });
 editor.addEventListener('pcError', event => {
-  const { kind, message }: PcErrorDetail = event.detail;
+  const { kind, code, message }: PcErrorDetail = event.detail;
+  const known: PcErrorCode = code;
   // @ts-expect-error: only 'image' or 'engine'.
   const wrong: PcErrorDetail['kind'] = 'network';
-  return [kind, message, wrong];
+  return [kind, known, message, wrong, incomplete];
 });
 // pcExport comes from the export panel inside the editor (it bubbles): its detail is an `ExportFile`.
 editor.addEventListener('pcExport', event => {

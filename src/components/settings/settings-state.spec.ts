@@ -3,6 +3,10 @@ import { DEFAULT_OPTIONS, addPaletteColor, normalizeOptions } from '../../engine
 import type { GridDetection } from '../../engine';
 import { applyGridPatch, debounce, detectionToPatch, formatColorList, parseColorList, pickGridPatch, summarizeDetection } from './settings-state';
 import { dragHasFiles, firstImageFile, optionsForNewImage } from './import-state';
+import { getTranslator } from '../../i18n';
+
+const fr = getTranslator('fr');
+const en = getTranslator('en');
 
 const detection: GridDetection = { pixelSize: 8, pixelSizeX: 8, pixelSizeY: 8, offsetX: 3, offsetY: 2, confidence: 0.923 };
 
@@ -50,8 +54,9 @@ describe('detection', () => {
   });
 
   it('summarizes size, offset and confidence in French', () => {
-    expect(summarizeDetection(detection)).toEqual({ grid: 'Taille 8 px · décalage 3 / 2', confidence: 'Confiance 92 %', low: false });
-    expect(summarizeDetection({ ...detection, pixelSize: 7.5, confidence: 0.3 })).toMatchObject({ grid: 'Taille 7,5 px · décalage 3 / 2', low: true });
+    expect(summarizeDetection(detection, fr)).toEqual({ grid: 'Taille 8 px · décalage 3 / 2', confidence: 'Confiance 92\u00a0%', low: false });
+    expect(summarizeDetection({ ...detection, pixelSize: 7.5, confidence: 0.3 }, fr)).toMatchObject({ grid: 'Taille 7,5 px · décalage 3 / 2', low: true });
+    expect(summarizeDetection({ ...detection, pixelSize: 7.5 }, en)).toMatchObject({ grid: 'Size 7.5 px · offset 3 / 2', confidence: 'Confidence 92%' });
   });
 });
 

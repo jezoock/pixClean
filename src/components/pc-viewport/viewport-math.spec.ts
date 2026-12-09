@@ -23,6 +23,10 @@ import {
   zoomAt,
   zoomByAt,
 } from './viewport-math';
+import { getTranslator } from '../../i18n';
+
+const fr = getTranslator('fr');
+const en = getTranslator('en');
 
 describe('screen and world', () => {
   it('converts both ways', () => {
@@ -100,7 +104,7 @@ describe('fit and 100%', () => {
     expect(view.zoom).toBe(1);
     expect(view.panX).toBe(350);
     expect(view.panY).toBe(275);
-    expect(formatZoom(view.zoom)).toBe('100 %');
+    expect(formatZoom(view.zoom, fr)).toBe('100 %');
   });
 
   it('centres at any zoom', () => {
@@ -254,9 +258,11 @@ describe('panBy and formatZoom', () => {
   });
 
   it('formats a percentage in French', () => {
-    expect(formatZoom(1)).toBe('100 %');
-    expect(formatZoom(0.125)).toBe('12,5 %');
-    expect(formatZoom(8)).toBe('800 %');
+    expect(formatZoom(1, fr)).toBe('100 %');
+    expect(formatZoom(0.125, fr)).toBe('12,5 %');
+    expect(formatZoom(8, fr)).toBe('800 %');
+    expect(formatZoom(0.125, en)).toBe('12.5%');
+    expect(formatZoom(12.5, en)).toBe('1250%');
   });
 });
 

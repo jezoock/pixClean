@@ -102,6 +102,8 @@ Les objets se donnent par **propriétés** JavaScript (pas par attributs) : `edi
 | `workerUrl`     | `worker-url`    | `string`                     | —              | URL du script du worker du moteur (voir [Le moteur dans un worker](#le-moteur-dans-un-worker)).                                                                                                                                                       |
 | `workerFactory` | —               | `() => Worker \| WorkerLike` | —              | Fabrique du worker (l’emporte sur `workerUrl`).                                                                                                                                                                                                       |
 | `headingLevel`  | `heading-level` | `number`                     | `2`            | Niveau des titres des panneaux (`aria-level`), à accorder au plan de la page de l’hôte.                                                                                                                                                               |
+| `locale`        | `locale`        | `PcLocale`                   | `'auto'`       | Langue de l’interface : `'auto'` (la première langue du navigateur que l’éditeur connaît), `'fr'`, `'en'` ou une langue enregistrée. Réactive. Voir [Langues](#langues).                                                                              |
+| `messages`      | —               | `PcMessages`                 | —              | Messages qui remplacent ceux de la langue, pour cet éditeur seulement. Voir [Langues](#langues).                                                                                                                                                      |
 
 **Images acceptées** (`PcImageInput`) : `PixelBuffer` ou `ImageData` (`{ width, height, data }`, RGBA non prémultiplié, copié), `HTMLImageElement` (attendu s’il charge encore), `HTMLCanvasElement`, `OffscreenCanvas`, `ImageBitmap`, `Blob` / `File` (décodé), ou une URL (`string` ou `URL` : `data:`, `blob:`, `http(s):`, ou le protocole d’assets de Tauri ; lue par `fetch`). Une image d’une autre origine doit être servie avec CORS, sinon le canvas est « teinté » et la lecture échoue (`pcError`).
 
@@ -111,15 +113,15 @@ Les objets se donnent par **propriétés** JavaScript (pas par attributs) : `edi
 
 Tous bouillonnent (`bubbles`) et traversent les frontières de shadow root (`composed`).
 
-| Événement         | `detail`         | Quand                                                                                                                                                                                     |
-| ----------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pcChange`        | `EngineOptions`  | Les options changent du fait de l’utilisateur ou de l’éditeur : réglages, palette, nouvelle image (grille détectée), `reset()`.                                                           |
-| `pcResult`        | `PcResultDetail` | Un nouveau résultat du moteur, **avec anti-rebond** (200 ms : le dernier d’une rafale). `{ result: ProcessResult, image: PixelBuffer, options }`. Pour un aperçu en direct chez l’hôte.   |
-| `pcApply`         | `PcApplyDetail`  | « Appliquer » ou `apply()`. `{ image, indices, width, height, palette, options, result }` : l’image nettoyée (RGBA), les indices de palette (`Int16Array`, -1 = transparent), la palette. |
-| `pcCancel`        | —                | « Annuler » : l’hôte ferme le filtre.                                                                                                                                                     |
-| `pcError`         | `PcErrorDetail`  | Une image illisible (`kind: 'image'`) ou une erreur du moteur (`kind: 'engine'`). `{ kind, message, error }`. Le message (en français) est aussi affiché dans un toast.                   |
-| `pcExport`        | `ExportFile`     | Un export du panneau « Export » (comportement inchangé) : **annulable**. Sans `preventDefault()`, le fichier est téléchargé ; l’hôte peut l’annuler et prendre `detail.blob` lui-même.    |
-| `pcOptionsChange` | `EngineOptions`  | Ancien nom de `pcChange`, émis avec lui (compatibilité).                                                                                                                                  |
+| Événement         | `detail`         | Quand                                                                                                                                                                                                                            |
+| ----------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pcChange`        | `EngineOptions`  | Les options changent du fait de l’utilisateur ou de l’éditeur : réglages, palette, nouvelle image (grille détectée), `reset()`.                                                                                                  |
+| `pcResult`        | `PcResultDetail` | Un nouveau résultat du moteur, **avec anti-rebond** (200 ms : le dernier d’une rafale). `{ result: ProcessResult, image: PixelBuffer, options }`. Pour un aperçu en direct chez l’hôte.                                          |
+| `pcApply`         | `PcApplyDetail`  | « Appliquer » ou `apply()`. `{ image, indices, width, height, palette, options, result }` : l’image nettoyée (RGBA), les indices de palette (`Int16Array`, -1 = transparent), la palette.                                        |
+| `pcCancel`        | —                | « Annuler » : l’hôte ferme le filtre.                                                                                                                                                                                            |
+| `pcError`         | `PcErrorDetail`  | Une image illisible (`kind: 'image'`) ou une erreur du moteur (`kind: 'engine'`). `{ kind, code, message, error }` : `code` (`PcErrorCode`) dit quoi ; le message, dans la langue de l’éditeur, est aussi affiché dans un toast. |
+| `pcExport`        | `ExportFile`     | Un export du panneau « Export » (comportement inchangé) : **annulable**. Sans `preventDefault()`, le fichier est téléchargé ; l’hôte peut l’annuler et prendre `detail.blob` lui-même.                                           |
+| `pcOptionsChange` | `EngineOptions`  | Ancien nom de `pcChange`, émis avec lui (compatibilité).                                                                                                                                                                         |
 
 `pcExport` vient de `<pc-export-settings>`, dans l’éditeur : écoutez-le sur `pc-editor` et typez-le `CustomEvent<ExportFile>`.
 
@@ -152,8 +154,54 @@ import type {
   PaletteEntry, // { index, id, rgb, hex, count, source, locked, edited, baseRgb }
   ExportFile, // detail de pcExport
   PcEditorCustomEvent, // l’événement typé d’un listener
+  PcErrorCode, // PcErrorDetail.code : 'image-read' | 'not-an-image' | 'grid-detection' | 'processing' | 'preset-…'
+  PcLocale, // ce que prend `locale`
+  PcMessages, // ce que prennent `messages` et registerLocale()
+  PcMessageKey, // les clés du catalogue
+  Messages, // un pack complet (toutes les clés)
 } from 'pixelclean';
 ```
+
+## Langues
+
+L’interface est traduite en **français** et en **anglais**. L’anglais est la langue de repli : d’une langue inconnue, et de tout message qu’une langue n’a pas.
+
+```html
+<pc-editor locale="fr"></pc-editor>
+```
+
+- `locale="auto"` (défaut) : la première langue de `navigator.languages` que l’éditeur connaît (`fr-CA` donne `fr`), sinon l’anglais. L’éditeur suit l’événement `languagechange` du navigateur.
+- `locale="fr"`, `"en"`, `"en-GB"`… : une balise régionale prend sa langue de base. Une langue inconnue donne l’anglais.
+- La propriété est **réactive** : la changer réaffiche tout l’éditeur (panneaux compris) dans la nouvelle langue, sans toucher aux réglages ni à l’image. Un hôte passe simplement sa propre langue : `editor.locale = app.language`.
+- L’éditeur pose `lang` sur l’élément `pc-editor` (`lang="fr"`) : les technologies d’assistance lisent les textes dans la bonne langue, et les composants dot-stash y prennent leurs règles de pluriel.
+
+**Ajouter une langue** (ou corriger une traduction) : `registerLocale(code, messages)`, exporté par `pixelclean`, enregistre des messages pour toute la page. Les messages absents viennent de la langue de base (`pt` pour `pt-BR`), puis de l’anglais. Les éditeurs déjà affichés se mettent à jour. `enMessages` (le catalogue de référence) sert de modèle :
+
+```ts
+import { enMessages, registerLocale } from 'pixelclean';
+import type { Messages, PcMessages } from 'pixelclean';
+
+// Une langue complète : le type `Messages` refuse une clé manquante ou en trop.
+const de: Messages = { ...enMessages, 'editor.apply': 'Anwenden', 'editor.cancel': 'Abbrechen' /* … */ };
+registerLocale('de', de);
+
+// Ou quelques messages seulement (le reste vient de l’anglais, ou de la langue enregistrée).
+const fixes: PcMessages = { 'editor.apply': 'Valider' };
+registerLocale('fr', fixes);
+editor.locale = 'de';
+```
+
+`unregisterLocale(code)` retire ce qui a été enregistré ; `availableLocales()` liste les langues connues ; `resolveLocale(locale)` dit laquelle sera affichée.
+
+**Pour un seul éditeur**, la propriété `messages` prend le même objet `PcMessages`, par-dessus la langue courante (donnez un nouvel objet pour la changer) :
+
+```ts
+editor.messages = { 'editor.apply': 'Utiliser', 'palette.colorCount': { one: '{count} encre', other: '{count} encres' } };
+```
+
+**Format d’un message** : une chaîne avec des `{nom}` remplacés par leur valeur (les nombres sont formatés pour la langue, `1 234,5` en français), ou, pour un message avec un compte, une chaîne par catégorie de pluriel d’`Intl.PluralRules` (`zero`, `one`, `two`, `few`, `many`, `other` ; `other` est obligatoire et sert de repli) avec `{count}`. Les clés et leurs `{noms}` sont ceux de `enMessages`. Les erreurs de `pcError` ont un `code` stable (`PcErrorCode`) pour un hôte qui affiche ses propres messages.
+
+Le module de traduction est sans dépendance. Les enregistrements sont partagés par toutes les copies du module dans la page (le chargeur paresseux et les éléments autonomes sont deux builds) : `registerLocale()` importé de `pixelclean` vaut aussi pour `pixelclean/components/pc-editor.js`.
 
 ## Exemple : un filtre dans une boîte de dialogue
 

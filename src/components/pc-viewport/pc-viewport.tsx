@@ -1,10 +1,12 @@
-import { Component, Element, Event, Host, Method, Prop, State, Watch, h } from '@stencil/core';
+import { Component, Element, Event, Host, Method, Prop, State, Watch, forceUpdate, h } from '@stencil/core';
 import type { EventEmitter } from '@stencil/core';
 // The dot-stash components the viewport renders (see the note in pc-editor.tsx).
 import 'dot-stash/components/ds-toggle.js';
 import 'dot-stash/components/ds-toggle-group.js';
 import 'dot-stash/components/ds-trigger.js';
 import type { GridParams, PixelBuffer, ProcessResult, Rgb } from '../../engine';
+import { getTranslator, onLocalesChange } from '../../i18n';
+import type { PcLocale, PcMessages, PcTranslator } from '../../i18n';
 import { gridImageOf, pixelBufferToCanvas } from './pixel-buffer';
 import { drawPane } from './viewport-draw';
 import type { DrawColors, DrawLayer } from './viewport-draw';
@@ -56,21 +58,20 @@ export interface ViewChangeDetail {
 
 interface ModeEntry {
   value: ViewMode;
-  label: string;
   needsResult: boolean;
 }
 
 const MODES: readonly ModeEntry[] = [
-  { value: 'split', label: 'Séparé', needsResult: true },
-  { value: 'side', label: 'Côte à côte', needsResult: true },
-  { value: 'result', label: 'Résultat', needsResult: true },
-  { value: 'source', label: 'Source', needsResult: false },
+  { value: 'split', needsResult: true },
+  { value: 'side', needsResult: true },
+  { value: 'result', needsResult: true },
+  { value: 'source', needsResult: false },
 ];
 
 interface Pane {
   id: 'a' | 'b';
   layers: ('source' | 'result')[];
-  captions: { text: string; side: 'start' | 'end' }[];
+  captions: { layer: 'source' | 'result'; side: 'start' | 'end' }[];
 }
 
 interface Hover {
@@ -139,6 +140,12 @@ export class PcViewport {
    */
   @Prop() highlightIndex?: number | null;
 
+  /** The language of the view: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it. */
+  @Prop() locale: PcLocale = 'auto';
+
+  /** Messages over those of the language (see `PcMessages`). The editor sets it. */
+  @Prop() messages?: PcMessages;
+
   /** The colour of the pixel the user clicked (or picked with Enter). */
   @Event() pcPickColor!: EventEmitter<PickColorDetail>;
 
@@ -165,11 +172,18 @@ export class PcViewport {
   private gesture: PanGesture | PinchGesture | null = null;
   private pointerInside = false;
   private splitDrag: { pointerId: number } | null = null;
+  private stopLocales?: () => void;
+
+  private get tr(): PcTranslator {
+    return getTranslator(this.locale, this.messages);
+  }
 
   // ---------------------------------------------------------------------------------------------------------------
   // Lifecycle
 
   connectedCallback() {
+    // A language registered or changed in the browser: the messages may have changed.
+    this.stopLocales = onLocalesChange(() => forceUpdate(this));
     if (typeof ResizeObserver !== 'undefined' && !this.resizeObserver) {
       this.resizeObserver = new ResizeObserver(() => this.measure());
       this.resizeObserver.observe(this.host);
@@ -177,6 +191,7 @@ export class PcViewport {
   }
 
   disconnectedCallback() {
+    this.stopLocales?.();
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
     this.removeKeyListeners();
@@ -270,15 +285,15 @@ export class PcViewport {
             id: 'a',
             layers: ['source', 'result'],
             captions: [
-              { text: 'Source', side: 'start' },
-              { text: 'Résultat', side: 'end' },
+              { layer: 'source', side: 'start' },
+              { layer: 'result', side: 'end' },
             ],
           },
         ];
       case 'side':
         return [
-          { id: 'a', layers: ['source'], captions: [{ text: 'Source', side: 'start' }] },
-          { id: 'b', layers: ['result'], captions: [{ text: 'Résultat', side: 'start' }] },
+          { id: 'a', layers: ['source'], captions: [{ layer: 'source', side: 'start' }] },
+          { id: 'b', layers: ['result'], captions: [{ layer: 'result', side: 'start' }] },
         ];
       case 'result':
         return [{ id: 'a', layers: ['result'], captions: [] }];
@@ -843,16 +858,19 @@ export class PcViewport {
   private renderStatus() {
     const { hover } = this;
     const pixel = hover && this.readPixel(hover);
-    let text = 'Survolez l’image pour lire la couleur d’un pixel.';
+    const { tr } = this;
+    let text = tr.t('viewport.hoverHint');
     let swatch: string | undefined;
     if (pixel) {
       const [r, g, b] = pixel.rgb;
       const hex = `#${[r, g, b].map(value => value.toString(16).padStart(2, '0')).join('')}`;
-      const where = pixel.target === 'source' ? 'Source' : 'Résultat';
-      const unit = pixel.target === 'source' ? 'x' : 'pixel x';
-      const alpha = pixel.alpha === 255 ? '' : pixel.alpha === 0 ? ' · transparent' : ` · alpha ${pixel.alpha}`;
-      const palette = pixel.paletteIndex === undefined ? '' : ` · palette n° ${pixel.paletteIndex + 1}`;
-      text = `${where} · ${unit} ${pixel.x}, y ${pixel.y} · ${hex.toUpperCase()} · rgb(${r}, ${g}, ${b})${alpha}${palette}`;
+      // Coordinates and channels are not formatted as numbers of the language (no thousands separator).
+      const where = tr.t(pixel.target === 'source' ? 'viewport.readout.source' : 'viewport.readout.result', { x: String(pixel.x), y: String(pixel.y) });
+      const parts = [where, hex.toUpperCase(), `rgb(${r}, ${g}, ${b})`];
+      if (pixel.alpha === 0) parts.push(tr.t('viewport.readout.transparent'));
+      else if (pixel.alpha !== 255) parts.push(tr.t('viewport.readout.alpha', { value: String(pixel.alpha) }));
+      if (pixel.paletteIndex !== undefined) parts.push(tr.t('viewport.readout.palette', { index: String(pixel.paletteIndex + 1) }));
+      text = parts.join(' · ');
       swatch = pixel.alpha === 0 ? undefined : `rgb(${r} ${g} ${b})`;
     }
     return (
@@ -869,33 +887,34 @@ export class PcViewport {
     const canShowGrid = !!(this.source && (this.grid || this.result));
     const panes = this.source ? this.panes : [];
     const splitPercent = Math.round(this.split * 100);
-    const zoomLabel = formatZoom(this.view.zoom);
+    const { tr } = this;
+    const zoomLabel = formatZoom(this.view.zoom, tr);
 
     return (
       <Host class={{ 'pc-viewport': true, 'is-empty': !this.source }}>
-        <div class="pc-viewport__toolbar" role="group" aria-label="Contrôles de la vue">
-          <ds-toggle-group class="pc-viewport__modes" type="icon" label="Affichage" onToggleValueChange={this.onModeChange}>
+        <div class="pc-viewport__toolbar" role="group" aria-label={tr.t('viewport.controls')}>
+          <ds-toggle-group class="pc-viewport__modes" type="icon" label={tr.t('viewport.display')} onToggleValueChange={this.onModeChange}>
             {MODES.map(entry => (
               <ds-toggle key={entry.value} type="icon" value={entry.value} checked={mode === entry.value} disabled={!this.source || (entry.needsResult && !hasResult)}>
-                {entry.label}
+                {tr.t(`viewport.mode.${entry.value}`)}
               </ds-toggle>
             ))}
           </ds-toggle-group>
 
-          <div class="pc-viewport__zoom" role="group" aria-label="Zoom">
-            <ds-trigger type="button" mods="stl-3,sm" label="Zoom arrière" disabled={!this.source} onClick={() => this.source && this.zoomStep(-1)}>
+          <div class="pc-viewport__zoom" role="group" aria-label={tr.t('viewport.zoom')}>
+            <ds-trigger type="button" mods="stl-3,sm" label={tr.t('viewport.zoomOut')} disabled={!this.source} onClick={() => this.source && this.zoomStep(-1)}>
               −
             </ds-trigger>
-            <output class="pc-viewport__zoom-value" aria-label={`Niveau de zoom : ${zoomLabel}`}>
+            <output class="pc-viewport__zoom-value" aria-label={tr.t('viewport.zoomLevel', { value: zoomLabel })}>
               {this.source ? zoomLabel : '—'}
             </output>
-            <ds-trigger type="button" mods="stl-3,sm" label="Zoom avant" disabled={!this.source} onClick={() => this.source && this.zoomStep(1)}>
+            <ds-trigger type="button" mods="stl-3,sm" label={tr.t('viewport.zoomIn')} disabled={!this.source} onClick={() => this.source && this.zoomStep(1)}>
               +
             </ds-trigger>
             <ds-trigger
               type="button"
               mods="stl-3,sm"
-              label="Ajuster l’image à la vue"
+              label={tr.t('viewport.fitLabel')}
               disabled={!this.source}
               onClick={() => {
                 if (!this.source) return;
@@ -903,12 +922,12 @@ export class PcViewport {
                 this.notifyViewChange();
               }}
             >
-              Ajuster
+              {tr.t('viewport.fit')}
             </ds-trigger>
             <ds-trigger
               type="button"
               mods="stl-3,sm"
-              label="Taille réelle (100 %)"
+              label={tr.t('viewport.actualSizeLabel')}
               disabled={!this.source}
               onClick={() => {
                 if (!this.source) return;
@@ -921,7 +940,7 @@ export class PcViewport {
           </div>
 
           <ds-toggle class="pc-viewport__grid-toggle" type="icon" checked={this.showGrid} disabled={!canShowGrid} onToggle={this.onGridToggle}>
-            Grille
+            {tr.t('viewport.grid')}
           </ds-toggle>
         </div>
 
@@ -929,7 +948,7 @@ export class PcViewport {
           class={{ 'pc-viewport__stage': true, 'is-panning': this.panning || this.spaceHeld, 'is-pan-ready': this.spaceHeld, 'is-side': mode === 'side' }}
           tabindex={this.source ? 0 : undefined}
           role="group"
-          aria-label="Image. Flèches : déplacer le curseur de pixel. Maj et flèches : déplacer la vue. Entrée : prélever la couleur. Plus, moins, 0 et 1 : zoom."
+          aria-label={tr.t('viewport.stage')}
           onPointerEnter={this.onStagePointerEnter}
           onPointerLeave={() => {
             this.onStagePointerLeave();
@@ -940,7 +959,7 @@ export class PcViewport {
             this.spaceHeld = false;
           }}
         >
-          {!this.source && <p class="pc-viewport__empty">Aucune image. Importez un sprite ou utilisez le sprite de test pour commencer.</p>}
+          {!this.source && <p class="pc-viewport__empty">{tr.t('viewport.empty')}</p>}
           {panes.map(pane => (
             <div
               key={pane.id}
@@ -960,15 +979,15 @@ export class PcViewport {
               <canvas
                 class="pc-viewport__canvas"
                 role="img"
-                aria-label={pane.layers.length === 2 ? 'Source et résultat, séparés' : pane.layers[0] === 'source' ? 'Source' : 'Résultat'}
+                aria-label={pane.layers.length === 2 ? tr.t('viewport.canvas.split') : tr.t(`viewport.caption.${pane.layers[0]}`)}
                 ref={element => {
                   if (element) this.canvases.set(pane.id, element);
                   else this.canvases.delete(pane.id);
                 }}
               ></canvas>
               {pane.captions.map(caption => (
-                <span key={caption.text} class={`pc-viewport__caption --${caption.side}`} aria-hidden="true">
-                  {caption.text}
+                <span key={caption.layer} class={`pc-viewport__caption --${caption.side}`} aria-hidden="true">
+                  {tr.t(`viewport.caption.${caption.layer}`)}
                 </span>
               ))}
               {pane.layers.length === 2 && (
@@ -977,12 +996,15 @@ export class PcViewport {
                   style={{ left: `${this.split * 100}%` }}
                   role="slider"
                   tabindex="0"
-                  aria-label="Séparateur entre la source et le résultat"
+                  aria-label={tr.t('viewport.divider')}
                   aria-orientation="horizontal"
                   aria-valuemin="0"
                   aria-valuemax="100"
                   aria-valuenow={String(splitPercent)}
-                  aria-valuetext={`Source ${splitPercent} %, résultat ${100 - splitPercent} %`}
+                  aria-valuetext={tr.t('viewport.dividerValue', {
+                    source: tr.t('format.percent', { value: splitPercent }),
+                    result: tr.t('format.percent', { value: 100 - splitPercent }),
+                  })}
                   onPointerDown={this.onSplitPointerDown}
                   onPointerMove={this.onSplitPointerMove}
                   onPointerUp={this.onSplitPointerUp}

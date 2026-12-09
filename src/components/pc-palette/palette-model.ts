@@ -14,6 +14,7 @@ import {
   setPaletteColor,
 } from '../../engine';
 import type { EngineOptions, HostColorInput, PaletteEntry, PaletteFormat, PaletteSource, ProcessResult, Rgb } from '../../engine';
+import type { PcTranslator } from '../../i18n';
 
 /** The engine options the palette panel owns: the colour budget and the palette (source, host colours, edits). */
 export type PaletteSettings = Pick<EngineOptions, 'maxColors' | 'palette'>;
@@ -81,13 +82,16 @@ export function readableOn(rgb: Rgb): 'dark' | 'light' {
   return (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000 >= 140 ? 'dark' : 'light';
 }
 
-/** `12,5 %`, with a no-break space; `< 0,1 %` for a tiny share; nothing when there is no pixel at all. */
-export function formatPercent(count: number, total: number): string {
-  if (total <= 0 || count <= 0) return `0\u00a0%`;
+/**
+ * A share of the image in the format of the language: `12,5 %` in French, `12.5%` in English; `< 0,1 %` for a tiny share;
+ * `0 %` when there is no pixel at all. One decimal below 10 %, none above.
+ */
+export function formatPercent(count: number, total: number, tr: PcTranslator): string {
+  if (total <= 0 || count <= 0) return tr.t('format.percent', { value: tr.number(0) });
   const value = (count / total) * 100;
-  if (value < 0.1) return `< 0,1\u00a0%`;
-  const text = value >= 10 ? value.toFixed(0) : value.toFixed(1);
-  return `${text.replace('.', ',')}\u00a0%`;
+  if (value < 0.1) return tr.t('format.percentBelow', { value: tr.number(0.1, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
+  const digits = value >= 10 ? 0 : 1;
+  return tr.t('format.percent', { value: tr.number(value, { minimumFractionDigits: digits, maximumFractionDigits: digits }) });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -158,18 +162,33 @@ export function addColor(settings: PaletteSettings, rgb: Rgb): { settings: Palet
   return { settings: extract(normalizeOptions({ ...options, maxColors: Math.min(LIMITS.maxColors.max, options.maxColors + 1) })), id };
 }
 
-/** Replaces the host palette by the colours of a palette file (`.gpl`, `.hex`, `.pal`). Throws a French message on a bad file. */
+/** Why a palette file was refused: not a palette extension, not a valid file of its format, or no colour in it. */
+export type PaletteImportErrorCode = 'unsupported' | 'invalid' | 'empty';
+
+/** A palette file that cannot be imported. The UI shows a message for its `code` (the `message` is for developers). */
+export class PaletteImportError extends Error {
+  constructor(
+    readonly code: PaletteImportErrorCode,
+    readonly fileName: string,
+    readonly format?: PaletteFormat,
+  ) {
+    super(`Cannot import the palette file "${fileName}": ${code}`);
+    this.name = 'PaletteImportError';
+  }
+}
+
+/** Replaces the host palette by the colours of a palette file (`.gpl`, `.hex`, `.pal`). Throws a `PaletteImportError` on a bad file. */
 export function importPaletteFile(settings: PaletteSettings, fileName: string, text: string): { settings: PaletteSettings; count: number; truncated: boolean } {
   const extension = /\.([^.]+)$/.exec(fileName)?.[1]?.toLowerCase() ?? '';
   const format = PALETTE_FILE_EXTENSIONS[extension];
-  if (!format) throw new Error(`Format non pris en charge : « ${fileName} ». Choisissez un fichier .gpl, .hex ou .pal.`);
+  if (!format) throw new PaletteImportError('unsupported', fileName);
   let colors: Rgb[];
   try {
     colors = parsePalette(format, text).colors;
   } catch {
-    throw new Error(`« ${fileName} » n’est pas une palette ${format.toUpperCase()} valide.`);
+    throw new PaletteImportError('invalid', fileName, format);
   }
-  if (colors.length === 0) throw new Error(`« ${fileName} » ne contient aucune couleur.`);
+  if (colors.length === 0) throw new PaletteImportError('empty', fileName, format);
   const kept = colors.slice(0, LIMITS.hostColors);
   return {
     settings: withHostColors(
@@ -205,7 +224,7 @@ export interface Swatch {
   deletable: boolean;
 }
 
-export function swatchesOf(result: Pick<ProcessResult, 'palette'> | undefined, settings: PaletteSettings): Swatch[] {
+export function swatchesOf(result: Pick<ProcessResult, 'palette'> | undefined, settings: PaletteSettings, tr: PcTranslator): Swatch[] {
   const palette = result?.palette ?? [];
   const total = palette.reduce((sum, entry) => sum + entry.count, 0);
   const most = palette.reduce((max, entry) => Math.max(max, entry.count), 0);
@@ -217,7 +236,7 @@ export function swatchesOf(result: Pick<ProcessResult, 'palette'> | undefined, s
     hex: entry.hex.toUpperCase(),
     rgb: entry.rgb,
     count: entry.count,
-    percent: formatPercent(entry.count, total),
+    percent: formatPercent(entry.count, total, tr),
     weight: most > 0 ? entry.count / most : 0,
     locked: entry.locked,
     edited: entry.edited,
@@ -228,20 +247,26 @@ export function swatchesOf(result: Pick<ProcessResult, 'palette'> | undefined, s
   }));
 }
 
-/** The colour and the states of a swatch, in French: its accessible name (`#DC1E1E, verrouillée, modifiée`). */
-export function swatchName(swatch: Swatch): string {
-  return [swatch.hex, swatch.locked && 'verrouillée', swatch.edited && 'modifiée', swatch.added && 'ajoutée'].filter(Boolean).join(', ');
+/** The colour and the states of a swatch, in the language of `tr`: its accessible name (`#DC1E1E, locked, edited`). */
+export function swatchName(swatch: Swatch, tr: PcTranslator): string {
+  return [swatch.hex, ...swatchStates(swatch, tr)].join(', ');
 }
 
-/** How much of the image a swatch covers, in French (`340 pixels, 12 %`). */
-export function swatchUsage(swatch: Swatch): string {
-  return `${swatch.count} ${swatch.count > 1 ? 'pixels' : 'pixel'}, ${swatch.percent}`;
+/** The states of a swatch, as its accessible name says them (`locked`, `edited`, `added`). */
+function swatchStates(swatch: Swatch, tr: PcTranslator): string[] {
+  return [swatch.locked && tr.t('palette.swatch.locked'), swatch.edited && tr.t('palette.swatch.edited'), swatch.added && tr.t('palette.swatch.added')].filter(
+    (state): state is string => !!state,
+  );
+}
+
+/** How much of the image a swatch covers (`340 pixels, 12%`). */
+export function swatchUsage(swatch: Swatch, tr: PcTranslator): string {
+  return tr.t('palette.usage', { count: swatch.count, percent: swatch.percent });
 }
 
 /** The whole sentence: colour, usage and states. */
-export function describeSwatch(swatch: Swatch): string {
-  const [hex, ...states] = swatchName(swatch).split(', ');
-  return [hex, swatchUsage(swatch), ...states].join(', ');
+export function describeSwatch(swatch: Swatch, tr: PcTranslator): string {
+  return [swatch.hex, swatchUsage(swatch, tr), ...swatchStates(swatch, tr)].join(', ');
 }
 
 /** A colour the user removed or merged: gone from the palette of the result, kept as an edit that can be undone. */

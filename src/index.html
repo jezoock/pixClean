@@ -26,7 +26,24 @@
     </style>
   </head>
   <body>
-    <nav class="demo-nav"><a href="/host.html">Démo d’intégration (mode plugin)</a></nav>
+    <nav class="demo-nav">
+      <a href="/host.html">Démo d’intégration (mode plugin)</a>
+      ·
+      <label for="demo-locale">Langue / Language</label>
+      <select id="demo-locale" data-demo="locale">
+        <option value="auto">Auto (navigateur / browser)</option>
+        <option value="fr">Français</option>
+        <option value="en">English</option>
+      </select>
+    </nav>
     <pc-editor heading-level="2" persist></pc-editor>
+    <script type="module">
+      // The language switch of the demo: the `locale` prop of the editor (`?locale=en` in the URL works too).
+      const editor = document.querySelector('pc-editor');
+      const select = document.querySelector('[data-demo=locale]');
+      const initial = new URLSearchParams(location.search).get('locale');
+      if (initial) select.value = editor.locale = initial;
+      select.addEventListener('change', () => (editor.locale = select.value));
+    </script>
   </body>
 </html>

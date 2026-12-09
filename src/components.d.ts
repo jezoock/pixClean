@@ -9,6 +9,7 @@ import { PcApplyDetail, PcEditorMode, PcErrorDetail, PcImageInput, PcResultDetai
 import { HostPaletteInput, PaletteHighlightDetail, PaletteSettings, PickedColor } from "./components/pc-palette/palette-model";
 import { EngineOptions, EngineOptionsInput, GridDetection, GridParams, OutputOptions, PixelBuffer, ProcessResult } from "./engine";
 import { PcStorage } from "./components/persistence/persistence";
+import { PcLocale, PcMessages } from "./i18n";
 import { ExportFile, ExportKind } from "./components/settings/export-state";
 import { ExportSettingsDetail } from "./components/pc-export-settings/pc-export-settings";
 import { Preset } from "./components/presets/presets";
@@ -19,6 +20,7 @@ export { PcApplyDetail, PcEditorMode, PcErrorDetail, PcImageInput, PcResultDetai
 export { HostPaletteInput, PaletteHighlightDetail, PaletteSettings, PickedColor } from "./components/pc-palette/palette-model";
 export { EngineOptions, EngineOptionsInput, GridDetection, GridParams, OutputOptions, PixelBuffer, ProcessResult } from "./engine";
 export { PcStorage } from "./components/persistence/persistence";
+export { PcLocale, PcMessages } from "./i18n";
 export { ExportFile, ExportKind } from "./components/settings/export-state";
 export { ExportSettingsDetail } from "./components/pc-export-settings/pc-export-settings";
 export { Preset } from "./components/presets/presets";
@@ -47,7 +49,7 @@ export namespace Components {
      */
     interface PcEditor {
         /**
-          * Applies the result, as the "Appliquer" button: waits for the pending work, emits `pcApply` and returns its detail (`undefined` without an image: nothing is emitted).
+          * Applies the result, as the "Apply" button: waits for the pending work, emits `pcApply` and returns its detail (`undefined` without an image: nothing is emitted).
          */
         "apply": () => Promise<PcApplyDetail | undefined>;
         /**
@@ -67,6 +69,15 @@ export namespace Components {
           * The image to clean: a `PixelBuffer` or `ImageData`, an `HTMLImageElement`, `HTMLCanvasElement` or `ImageBitmap`, a `Blob`/`File`, or a URL (see `PcImageInput`). It is copied or decoded, and its grid detected unless `options` gives one. Same as `setImage()`.
          */
         "image"?: PcImageInput;
+        /**
+          * The language of the UI: `'auto'` (default: the first language of the browser that the editor knows, `navigator.languages`), `'fr'`, `'en'`, or a language registered with `registerLocale()`. A regional tag (`'fr-CA'`) takes its base language; an unknown one, English. Changing it renders the editor again in that language; the editor sets its `lang` attribute.
+          * @default 'auto'
+         */
+        "locale": PcLocale;
+        /**
+          * Messages over those of the language, for this editor only: any subset of the catalog (`PcMessages`, keys of `enMessages`), e.g. `{ 'editor.apply': 'Use' }`. Give a new object to change them.
+         */
+        "messages"?: PcMessages;
         /**
           * `standalone` (default): the demo app, with the "Importer", "Sprite de test" and "Exporter PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and "Appliquer" (`pcApply`).
           * @default 'standalone'
@@ -118,6 +129,15 @@ export namespace Components {
          */
         "exportFile": (kind: ExportKind) => Promise<void>;
         /**
+          * The language of the panel: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it.
+          * @default 'auto'
+         */
+        "locale": PcLocale;
+        /**
+          * Messages over those of the language (see `PcMessages`). The editor sets it.
+         */
+        "messages"?: PcMessages;
+        /**
           * The output size options of the engine (`options.output`): the size of the rendered image. Without them, the group is not shown.
          */
         "output"?: OutputOptions;
@@ -142,6 +162,15 @@ export namespace Components {
           * @default false
          */
         "disabled": boolean;
+        /**
+          * The language of the panel: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it.
+          * @default 'auto'
+         */
+        "locale": PcLocale;
+        /**
+          * Messages over those of the language (see `PcMessages`). The editor sets it.
+         */
+        "messages"?: PcMessages;
         /**
           * The options the panel shows (normalized `EngineOptions`).
          */
@@ -178,6 +207,15 @@ export namespace Components {
      * document.
      */
     interface PcPalette {
+        /**
+          * The language of the panel: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it.
+          * @default 'auto'
+         */
+        "locale": PcLocale;
+        /**
+          * Messages over those of the language (see `PcMessages`). The editor sets it.
+         */
+        "messages"?: PcMessages;
         /**
           * What the engine made with `settings`: the palette to show (and the edits it could not apply).
          */
@@ -222,6 +260,15 @@ export namespace Components {
           * Index in `result.palette` of a colour to highlight: the pixels of the result that use it stay as they are and the others are dimmed (`--pc-viewport-dim-color`). `null` or none: no highlight. Only the result is dimmed.
          */
         "highlightIndex"?: number | null;
+        /**
+          * The language of the view: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it.
+          * @default 'auto'
+         */
+        "locale": PcLocale;
+        /**
+          * Messages over those of the language (see `PcMessages`). The editor sets it.
+         */
+        "messages"?: PcMessages;
         /**
           * How the images are shown: `split` (a divider, source on the left, result on the right), `side` (side by side, synchronized), `result` or `source`.
           * @default 'split'
@@ -472,16 +519,25 @@ declare namespace LocalJSX {
          */
         "image"?: PcImageInput;
         /**
+          * The language of the UI: `'auto'` (default: the first language of the browser that the editor knows, `navigator.languages`), `'fr'`, `'en'`, or a language registered with `registerLocale()`. A regional tag (`'fr-CA'`) takes its base language; an unknown one, English. Changing it renders the editor again in that language; the editor sets its `lang` attribute.
+          * @default 'auto'
+         */
+        "locale"?: PcLocale;
+        /**
+          * Messages over those of the language, for this editor only: any subset of the catalog (`PcMessages`, keys of `enMessages`), e.g. `{ 'editor.apply': 'Use' }`. Give a new object to change them.
+         */
+        "messages"?: PcMessages;
+        /**
           * `standalone` (default): the demo app, with the "Importer", "Sprite de test" and "Exporter PNG" actions, paste and drop. `plugin`: inside a host editor, which gives the image: those actions are replaced by "Annuler" (`pcCancel`) and "Appliquer" (`pcApply`).
           * @default 'standalone'
          */
         "mode"?: PcEditorMode;
         /**
-          * "Appliquer" (or `apply()`): the final image, its indices and palette, and the options.
+          * "Apply" (or `apply()`): the final image, its indices and palette, and the options.
          */
         "onPcApply"?: (event: PcEditorCustomEvent<PcApplyDetail>) => void;
         /**
-          * "Annuler": the user gives up; the host closes the editor.
+          * "Cancel": the user gives up; the host closes the editor.
          */
         "onPcCancel"?: (event: PcEditorCustomEvent<void>) => void;
         /**
@@ -534,6 +590,15 @@ declare namespace LocalJSX {
          */
         "basename"?: string;
         /**
+          * The language of the panel: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it.
+          * @default 'auto'
+         */
+        "locale"?: PcLocale;
+        /**
+          * Messages over those of the language (see `PcMessages`). The editor sets it.
+         */
+        "messages"?: PcMessages;
+        /**
           * An export is ready: the detail is the file (`kind`, `filename`, `mime`, `data`, `blob`). Cancelable: when the host calls `preventDefault()`, the component does not download it.
          */
         "onPcExport"?: (event: PcExportSettingsCustomEvent<ExportFile>) => void;
@@ -570,6 +635,15 @@ declare namespace LocalJSX {
           * @default false
          */
         "disabled"?: boolean;
+        /**
+          * The language of the panel: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it.
+          * @default 'auto'
+         */
+        "locale"?: PcLocale;
+        /**
+          * Messages over those of the language (see `PcMessages`). The editor sets it.
+         */
+        "messages"?: PcMessages;
         /**
           * The user asked for an auto-detection of the grid.
          */
@@ -635,6 +709,15 @@ declare namespace LocalJSX {
      */
     interface PcPalette {
         /**
+          * The language of the panel: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it.
+          * @default 'auto'
+         */
+        "locale"?: PcLocale;
+        /**
+          * Messages over those of the language (see `PcMessages`). The editor sets it.
+         */
+        "messages"?: PcMessages;
+        /**
           * The user changed the palette: the new settings to give to the engine.
          */
         "onPcPaletteChange"?: (event: PcPaletteCustomEvent<PaletteSettings>) => void;
@@ -675,6 +758,15 @@ declare namespace LocalJSX {
          */
         "highlightIndex"?: number | null;
         /**
+          * The language of the view: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it.
+          * @default 'auto'
+         */
+        "locale"?: PcLocale;
+        /**
+          * Messages over those of the language (see `PcMessages`). The editor sets it.
+         */
+        "messages"?: PcMessages;
+        /**
           * How the images are shown: `split` (a divider, source on the left, result on the right), `side` (side by side, synchronized), `result` or `source`.
           * @default 'split'
          */
@@ -708,26 +800,33 @@ declare namespace LocalJSX {
         "image": PcImageInput;
         "persist": boolean;
         "workerUrl": string;
+        "locale": PcLocale;
     }
     interface PcExportSettingsAttributes {
         "basename": string;
+        "locale": PcLocale;
     }
     interface PcGridSettingsAttributes {
         "disabled": boolean;
         "presetId": string | null;
         "picking": boolean;
+        "locale": PcLocale;
+    }
+    interface PcPaletteAttributes {
+        "locale": PcLocale;
     }
     interface PcViewportAttributes {
         "mode": ViewMode;
         "showGrid": boolean;
         "highlightIndex": number | null;
+        "locale": PcLocale;
     }
 
     interface IntrinsicElements {
         "pc-editor": Omit<PcEditor, keyof PcEditorAttributes> & { [K in keyof PcEditor & keyof PcEditorAttributes]?: PcEditor[K] } & { [K in keyof PcEditor & keyof PcEditorAttributes as `attr:${K}`]?: PcEditorAttributes[K] } & { [K in keyof PcEditor & keyof PcEditorAttributes as `prop:${K}`]?: PcEditor[K] };
         "pc-export-settings": Omit<PcExportSettings, keyof PcExportSettingsAttributes> & { [K in keyof PcExportSettings & keyof PcExportSettingsAttributes]?: PcExportSettings[K] } & { [K in keyof PcExportSettings & keyof PcExportSettingsAttributes as `attr:${K}`]?: PcExportSettingsAttributes[K] } & { [K in keyof PcExportSettings & keyof PcExportSettingsAttributes as `prop:${K}`]?: PcExportSettings[K] };
         "pc-grid-settings": Omit<PcGridSettings, keyof PcGridSettingsAttributes> & { [K in keyof PcGridSettings & keyof PcGridSettingsAttributes]?: PcGridSettings[K] } & { [K in keyof PcGridSettings & keyof PcGridSettingsAttributes as `attr:${K}`]?: PcGridSettingsAttributes[K] } & { [K in keyof PcGridSettings & keyof PcGridSettingsAttributes as `prop:${K}`]?: PcGridSettings[K] };
-        "pc-palette": PcPalette;
+        "pc-palette": Omit<PcPalette, keyof PcPaletteAttributes> & { [K in keyof PcPalette & keyof PcPaletteAttributes]?: PcPalette[K] } & { [K in keyof PcPalette & keyof PcPaletteAttributes as `attr:${K}`]?: PcPaletteAttributes[K] } & { [K in keyof PcPalette & keyof PcPaletteAttributes as `prop:${K}`]?: PcPalette[K] };
         "pc-viewport": Omit<PcViewport, keyof PcViewportAttributes> & { [K in keyof PcViewport & keyof PcViewportAttributes]?: PcViewport[K] } & { [K in keyof PcViewport & keyof PcViewportAttributes as `attr:${K}`]?: PcViewportAttributes[K] } & { [K in keyof PcViewport & keyof PcViewportAttributes as `prop:${K}`]?: PcViewport[K] };
     }
 }

@@ -49,7 +49,7 @@ after(async () => {
 
 /** Opens a page and records its errors. */
 async function open(url) {
-  const context = await browser.newContext({ viewport: { width: 1400, height: 950 } });
+  const context = await browser.newContext({ viewport: { width: 1400, height: 950 }, locale: 'fr-FR' });
   const page = await context.newPage();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors = [];

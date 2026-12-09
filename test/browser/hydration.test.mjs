@@ -38,7 +38,7 @@ async function serve(dir) {
 
 /** Opens a page and records its errors: console errors, uncaught exceptions, failed requests and HTTP errors. */
 async function openPage(browser, url) {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: 'fr-FR' });
   // Less motion: the transitions of the theme end at once, so the computed colors are the final ones.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors = [];

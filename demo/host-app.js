@@ -101,7 +101,17 @@ const MARKUP = `
   <header class="host__header">
     <h1>Hôte de démonstration</h1>
     <p>Un éditeur de pixel art fictif qui ouvre PixelClean comme filtre (<code>mode="plugin"</code>) : il lui donne l’image du calque et sa palette, et reçoit le résultat par <code>pcApply</code>.</p>
-    <nav><a href="./index.html">Mode autonome</a></nav>
+    <nav>
+      <a href="./index.html">Mode autonome</a>
+      ·
+      <label>Langue du filtre
+        <select data-host="locale">
+          <option value="auto">Auto (navigateur)</option>
+          <option value="fr">Français</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+    </nav>
   </header>
   <main class="host__main">
     <section class="host__card" aria-labelledby="host-layer-title">
@@ -135,6 +145,11 @@ async function start() {
   const modal = document.querySelector('[data-host=modal]');
   const body = document.querySelector('[data-host=modal-body]');
   let editor;
+  // The language of the filter (the `locale` prop): the host passes its own UI language to the plugin.
+  const localeSelect = document.querySelector('[data-host=locale]');
+  localeSelect.addEventListener('change', () => {
+    if (editor) editor.locale = localeSelect.value;
+  });
 
   const close = () => {
     // A new editor for each session: the worker of the old one is released when it leaves the page.
@@ -148,6 +163,7 @@ async function start() {
     editor = document.createElement('pc-editor');
     editor.mode = 'plugin';
     editor.headingLevel = 3;
+    editor.locale = localeSelect.value;
     editor.hostPalette = HOST_PALETTE;
     // The options of the last applied filter: the same grid and palette edits again.
     if (state.options) editor.options = state.options;

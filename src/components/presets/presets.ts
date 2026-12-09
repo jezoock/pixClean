@@ -6,6 +6,8 @@
  */
 import { OPTIONS_VERSION, normalizeOptions } from '../../engine';
 import type { BackgroundMode, ColorMetricName, EngineOptions, OutputMode, PaletteSource, Rgb, SamplingMode } from '../../engine';
+import { BUILTIN_MESSAGES } from '../../i18n';
+import type { PcMessageKey, PcTranslator } from '../../i18n';
 
 export interface PresetOptions {
   /** Version of the options this preset was written with: `normalizeOptions` migrates older ones. */
@@ -97,14 +99,35 @@ export const BUILTIN_PRESETS: readonly Preset[] = Object.freeze([
 
 export const isBuiltinId = (id: string): boolean => id.startsWith('builtin:');
 
+/** The messages of the names of the built-in presets (their `name` is the French one, the one the user presets are checked against). */
+type BuiltinNameKey = Extract<PcMessageKey, `preset.builtin.${string}`>;
+
+const BUILTIN_NAME_KEYS: Readonly<Record<string, BuiltinNameKey>> = {
+  'builtin:screenshot': 'preset.builtin.screenshot',
+  'builtin:ai-sprite': 'preset.builtin.aiSprite',
+  'builtin:faithful': 'preset.builtin.faithful',
+};
+
+/** The name of a preset as the menu shows it: a built-in one in the language of `tr`, a user one as the user named it. */
+export function presetLabel(preset: Pick<Preset, 'id' | 'name'>, tr: PcTranslator): string {
+  const key = BUILTIN_NAME_KEYS[preset.id];
+  return key ? tr.t(key) : preset.name;
+}
+
 /** A name as stored: trimmed, inner whitespace collapsed, at most `MAX_NAME_LENGTH` characters. Empty means invalid. */
 export const cleanName = (name: unknown): string => (typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH).trim() : '');
 
 const sameName = (a: string, b: string): boolean => a.toLocaleLowerCase('fr') === b.toLocaleLowerCase('fr');
 
-/** Whether `name` is taken by a built-in preset or a user preset other than `exceptId` (case-insensitive). */
+/** The names of the built-in presets in every built-in language: a user preset cannot take one of them. */
+const builtinNames = (): string[] => [
+  ...BUILTIN_PRESETS.map(p => p.name),
+  ...Object.values(BUILTIN_MESSAGES).flatMap(pack => Object.values(BUILTIN_NAME_KEYS).map(key => pack[key])),
+];
+
+/** Whether `name` is taken by a built-in preset (in any built-in language) or a user preset other than `exceptId` (case-insensitive). */
 export function nameTaken(name: string, presets: readonly Preset[], exceptId?: string): boolean {
-  return [...BUILTIN_PRESETS, ...presets].some(p => p.id !== exceptId && sameName(p.name, name));
+  return builtinNames().some(builtin => sameName(builtin, name)) || presets.some(p => p.id !== exceptId && sameName(p.name, name));
 }
 
 const nextId = (presets: readonly Preset[]): string => {
@@ -116,12 +139,10 @@ export type PresetError = 'empty' | 'taken' | 'full' | 'unknown';
 
 export type PresetResult = { ok: true; presets: Preset[]; id: string } | { ok: false; error: PresetError };
 
-export const PRESET_ERROR_LABELS: Readonly<Record<PresetError, string>> = {
-  empty: 'Donnez un nom au préréglage.',
-  taken: 'Ce nom est déjà pris.',
-  full: `Au plus ${MAX_USER_PRESETS} préréglages personnels.`,
-  unknown: 'Préréglage introuvable.',
-};
+/** The message of a refusal, in the language of `tr`. */
+export function presetErrorMessage(error: PresetError, tr: PcTranslator): string {
+  return error === 'full' ? tr.t('preset.error.full', { max: MAX_USER_PRESETS }) : tr.t(`preset.error.${error}`);
+}
 
 /** Adds a user preset with the settings of `options`. */
 export function addPreset(presets: readonly Preset[], name: string, options: EngineOptions | PresetOptions): PresetResult {

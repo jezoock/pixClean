@@ -6,6 +6,18 @@ The notes of a version are the body of its GitHub release: the release workflow 
 
 ## [Unreleased]
 
+### Added
+
+- **Languages**: the whole UI is translatable, with French and English packs; English is the fallback of an unknown language and of a missing message. `<pc-editor>` has a `locale` prop (`'auto'`, the default, follows `navigator.languages`; `'fr'`, `'en'` or a registered language), reactive and passed to its panels, and sets `lang` on its element. A host adds or overrides a language for the page with `registerLocale(code, messages)` (also `unregisterLocale`, `availableLocales`, `resolveLocale`, `getTranslator`), or overrides messages of one editor with the `messages` prop. The catalog is typed (`PcMessageKey`, `PcMessages`, `Messages`): a missing key or a wrong placeholder fails the type check. Plurals use `Intl.PluralRules`, numbers `Intl.NumberFormat`. See "Languages" in docs/integration.md.
+- `PcErrorDetail.code` (`PcErrorCode`): what went wrong, for a host that shows its own messages.
+- A language switch on the demo pages.
+
+### Changed
+
+- `pcError` messages are in the language of the editor (they were French).
+- Percentages, the zoom label and the detection summary follow the language (`12,5 %` in French, `12.5%` in English).
+- A palette file that cannot be imported throws a `PaletteImportError` with a `code`; the panel translates it.
+
 ## [2.0.0] - 2026-12-08
 
 Full rewrite of PixelClean as a reusable library: a pure engine and Stencil web components built on dot-stash, made to run as a filter inside a host pixel-art editor (web or Tauri 2) or as a standalone app.
