@@ -252,8 +252,10 @@ describe('quantisation with the OKLab metric', () => {
 });
 
 describe('OKLab performance', () => {
-  it('stays within ~1.5x of redmean for quantisation + assignment', () => {
-    const n = 256;
+  // Timing-based: 12 K-means runs. A smaller image and a generous timeout keep it stable on slow CI runners; the
+  // ratio, which is what is checked, does not depend on either.
+  it('stays within ~1.5x of redmean for quantisation + assignment', { timeout: 30_000 }, () => {
+    const n = 128;
     const pixels = new Uint8ClampedArray(n * n * 4);
     const rand = seededRandom(7);
     for (let i = 0; i < n * n; i++) pixels.set([Math.floor(rand() * 256), Math.floor(rand() * 256), Math.floor(rand() * 256), 255], i * 4);
