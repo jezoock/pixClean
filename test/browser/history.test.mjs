@@ -101,7 +101,7 @@ describe('history, presets, persistence', () => {
   });
 
   it('applies built-in presets and keeps the grid', async () => {
-    await page.getByLabel('Préréglage').selectOption({ label: 'Sprite IA flou' });
+    await page.getByLabel('Préréglage', { exact: true }).selectOption({ label: 'Sprite IA flou' });
     const options = await last();
     assert.equal(options.metric, 'oklab');
     assert.equal(options.maxColors, 16);
@@ -119,19 +119,84 @@ describe('history, presets, persistence', () => {
     );
   });
 
-  it('saves, renames and deletes a user preset, and restores them with the settings after a reload', async () => {
+  const presetDialog = () => page.locator('pc-grid-settings ds-modal[data-dialog^="preset-"]');
+  const presetButton = action => page.locator(`pc-grid-settings [data-action="preset-${action}"]`);
+  const nameField = () => presetDialog().locator('input[type=text]');
+
+  it('has icon buttons with a name and a tooltip beside the menu of presets, and no text buttons', async () => {
+    for (const [action, name] of [
+      ['save', 'Enregistrer comme nouveau préréglage…'],
+      ['rename', 'Renommer le préréglage…'],
+      ['delete', 'Supprimer le préréglage…'],
+    ]) {
+      const button = presetButton(action);
+      assert.equal(await button.getAttribute('aria-label'), name);
+      assert.equal(await button.locator('xpath=ancestor::ds-tooltip').locator('[slot=message]').textContent(), name);
+      assert.equal(await button.locator('ds-icon').count(), 1);
+      // On the line of the menu.
+      const row = await page.locator('pc-grid-settings .pc-settings__preset-select').boundingBox();
+      const box = await button.boundingBox();
+      assert.ok(box.y >= row.y - 4 && box.y + box.height <= row.y + row.height + 4, `${action} is on the line of the select`);
+    }
+    // A built-in preset (or none) cannot be renamed or deleted.
+    assert.equal(await presetButton('save').getAttribute('aria-disabled'), null);
+    assert.equal(await presetButton('rename').getAttribute('aria-disabled'), 'true');
+    assert.equal(await presetButton('delete').getAttribute('aria-disabled'), 'true');
+    assert.equal(await page.getByRole('button', { name: /^(Enregistrer sous|Renommer|Supprimer)$/ }).count(), 0);
+  });
+
+  it('saves, renames and deletes a user preset in dialogs, and restores them with the settings after a reload', async () => {
     await page.getByLabel('Distance des couleurs').selectOption('oklab');
-    await page.getByRole('button', { name: 'Enregistrer sous…' }).click();
-    await page.locator('pc-grid-settings .pc-settings__naming input').fill('Mon réglage');
-    await page.locator('pc-grid-settings .pc-settings__naming input').press('Enter');
+
+    // Save: a modal with a name field, focused; nothing is saved with an empty name, and Escape cancels.
+    await presetButton('save').click();
+    await presetDialog().waitFor();
+    assert.equal(await presetDialog().getAttribute('shown'), '');
+    assert.equal(await presetDialog().locator('[role=dialog]').getAttribute('aria-modal'), 'true');
+    assert.equal(await presetDialog().locator('[role=dialog]').getAttribute('aria-labelledby'), await presetDialog().locator('h2').getAttribute('id'));
+    await eventually(
+      () => page.evaluate(() => document.activeElement?.matches('ds-modal input[type=text]')),
+      focused => focused === true,
+      'the name field has the focus',
+    );
+    await page.keyboard.press('Enter');
+    await presetDialog().locator('.pc-dialog__error', { hasText: 'Donnez un nom' }).waitFor();
+    await page.keyboard.press('Escape');
+    await presetDialog().waitFor({ state: 'detached' });
+    // The focus goes back to the button that opened the dialog.
+    await eventually(
+      () => page.evaluate(() => document.activeElement?.getAttribute('data-action')),
+      action => action === 'preset-save',
+      'the focus returned to the button',
+    );
+    assert.match(await presetLabel(page), /Personnalisé/);
+
+    // Save with a name: Enter submits.
+    await presetButton('save').click();
+    await nameField().fill('Mon réglage');
+    await nameField().press('Enter');
+    await presetDialog().waitFor({ state: 'detached' });
     await eventually(
       () => presetLabel(page),
       label => /Mon réglage \(perso\)/.test(label),
       'the saved preset is selected',
     );
-    await page.getByRole('button', { name: 'Renommer' }).click();
-    await page.locator('pc-grid-settings .pc-settings__naming input').fill('Renommé');
-    await page.locator('pc-grid-settings .pc-settings__naming input').press('Enter');
+
+    // A name that is taken is refused in the dialog, which stays open.
+    await presetButton('save').click();
+    await nameField().fill('Mon réglage');
+    await nameField().press('Enter');
+    await presetDialog().locator('.pc-dialog__error', { hasText: 'déjà pris' }).waitFor();
+    assert.equal(await presetDialog().count(), 1);
+    await presetDialog().getByText('Annuler', { exact: true }).click();
+    await presetDialog().waitFor({ state: 'detached' });
+
+    // Rename: the field starts with the current name.
+    await presetButton('rename').click();
+    await presetDialog().waitFor();
+    assert.equal(await nameField().inputValue(), 'Mon réglage');
+    await nameField().fill('Renommé');
+    await presetDialog().getByText('Renommer', { exact: true }).click();
     await eventually(
       () => presetLabel(page),
       label => /Renommé/.test(label),
@@ -151,13 +216,22 @@ describe('history, presets, persistence', () => {
     assert.equal(await reloaded.locator('pc-grid-settings [data-select=metric] select').inputValue(), 'oklab');
     await reloaded.close();
 
-    await page.getByRole('button', { name: 'Supprimer' }).click();
-    await page.getByRole('button', { name: 'Confirmer la suppression' }).click();
+    // Delete: a confirmation; cancelling keeps the preset, confirming removes it.
+    await presetButton('delete').click();
+    await presetDialog().waitFor();
+    assert.match(await presetDialog().locator('.pc-dialog__message').textContent(), /Renommé/);
+    await page.keyboard.press('Escape');
+    await presetDialog().waitFor({ state: 'detached' });
+    assert.match(await presetLabel(page), /Renommé/);
+    await presetButton('delete').click();
+    await presetDialog().getByText('Supprimer', { exact: true }).click();
     await eventually(
-      () => page.getByRole('button', { name: 'Renommer' }).count(),
-      count => count === 0,
+      () => presetButton('rename').getAttribute('aria-disabled'),
+      disabled => disabled === 'true',
       'the preset is deleted',
     );
+    assert.equal(await presetDialog().count(), 0);
+    assert.match(await presetLabel(page), /Personnalisé/);
   });
 
   it('survives a storage that throws', async () => {

@@ -11,6 +11,10 @@ import 'dot-stash/components/ds-trigger.js';
 import type { PaletteSource, ProcessResult, Rgb } from '../../engine';
 import { getTranslator, onLocalesChange } from '../../i18n';
 import type { PcLocale, PcMessages, PcTranslator } from '../../i18n';
+import { Dialog, focusDialog } from '../dialog/dialog';
+import { PALETTE_FORMATS, buildExportFile, downloadFile } from '../settings/export-state';
+import type { ExportFile } from '../settings/export-state';
+import type { PaletteFormat } from '../../engine';
 import {
   PaletteImportError,
   RANGE_MIN,
@@ -41,7 +45,10 @@ import {
 import type { PaletteHighlightDetail, PaletteSettings, PickedColor, Swatch } from './palette-model';
 
 /** What the next render moves the keyboard focus to (the element it acts on is only there after the render). */
-type PendingFocus = 'swatch' | 'hex';
+type PendingFocus = 'swatch';
+
+/** The dialog that is open: a colour to add or to edit (`hex` is the one it starts with), or the confirmation of an action. */
+type PaletteDialog = { kind: 'add'; hex: string } | { kind: 'edit' | 'delete' | 'reset'; id: string } | { kind: 'resetAll' };
 
 const SOURCES: readonly { value: PaletteSource; needsHost: boolean }[] = [
   { value: 'auto', needsHost: false },
@@ -67,6 +74,10 @@ interface ImportFailure {
  * `pcPaletteHighlight`, so that the view can show where the colour is used; `selectPicked()` selects the swatch of a pixel
  * picked in the view.
  *
+ * The questions of the panel are dialogs (`ds-modal`, see `../dialog/dialog.tsx`): the colour to add, the new value of a
+ * colour, and the confirmation of a deletion or of a reset. The panel also exports the palette as a file (`.gpl`, `.hex`
+ * or `.pal`), below the button that undoes the edits.
+ *
  * Keyboard: Tab reaches the grid of swatches; the arrow keys, Home and End move between swatches; Enter or Space selects
  * one (or, while merging, chooses the colour to merge into); Escape stops a merge (the first Escape only closes the bubble of
  * the swatch when it is shown: that is how ds-tooltip dismisses its message).
@@ -88,6 +99,9 @@ export class PcPalette {
   /** What the engine made with `settings`: the palette to show (and the edits it could not apply). */
   @Prop() result?: ProcessResult;
 
+  /** Base name of the exported palette files, without extension. */
+  @Prop() basename: string = 'pixelclean';
+
   /** The language of the panel: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it. */
   @Prop() locale: PcLocale = 'auto';
 
@@ -100,7 +114,19 @@ export class PcPalette {
   /** The pointer or the focus is on a swatch (`id`), or left it (`null`): the view can show where that colour is used. */
   @Event() pcPaletteHighlight!: EventEmitter<PaletteHighlightDetail>;
 
+  /**
+   * A palette file is ready: the detail is the file (`kind`, `filename`, `mime`, `data`, `blob`). Cancelable: when the host
+   * calls `preventDefault()`, the component does not download it.
+   */
+  @Event({ cancelable: true }) pcExport!: EventEmitter<ExportFile>;
+
   @State() selectedId: string | null = null;
+  /** The dialog that is open, if any. */
+  @State() dialog: PaletteDialog | null = null;
+  /** The colour dialog was asked a colour that is not one: shown under its field. */
+  @State() colorError = false;
+  /** The format of the exported palette file. */
+  @State() paletteFormat: PaletteFormat = 'gpl';
   /** The entry being merged into another one: the next swatch chosen is the destination. */
   @State() mergeFromId: string | null = null;
   /** A colour picked in the image that is not in the palette, which "Ajouter" adds. */
@@ -115,6 +141,11 @@ export class PcPalette {
   private highlightId: string | null = null;
   private pendingFocus: PendingFocus | null = null;
   private fileInput?: HTMLInputElement;
+  /** The fields of the colour dialog (read when it is confirmed, kept in step with each other as the user types). */
+  private hexInput?: HTMLInputElement;
+  private pickerInput?: HTMLInputElement;
+  /** The next render moves the focus into the dialog: to its field (the colour), or to its cancel button (a confirmation). */
+  private focusDialogOn: 'field' | 'cancel' | null = null;
   private rangeElement?: HTMLDsRangeElement;
   private gridElement?: HTMLElement;
 
@@ -138,7 +169,11 @@ export class PcPalette {
     // The range follows the value of its input, which a script set (the budget went up with an added colour).
     void this.rangeElement?.refresh();
     this.syncSourceSelect();
-    this.applyPendingFocus(10);
+    this.applyPendingFocus();
+    if (this.focusDialogOn && this.dialog) {
+      focusDialog(this.host, `palette-${this.dialog.kind}`, this.focusDialogOn);
+      this.focusDialogOn = null;
+    }
   }
 
   /**
@@ -146,38 +181,20 @@ export class PcPalette {
    * otherwise (the host sets its palette, a file is imported), the select is made to say so.
    */
   private syncSourceSelect() {
-    const select = this.host.querySelector<HTMLSelectElement>('ds-select select');
+    const select = this.host.querySelector<HTMLSelectElement>('ds-select[data-source] select');
     if (!select) return;
     if (select.value !== this.settings.palette.source) select.value = this.settings.palette.source;
     const label = select.selectedOptions[0]?.textContent;
-    const shown = this.host.querySelector('ds-select .ds-select__label')?.textContent;
+    const shown = this.host.querySelector('ds-select[data-source] .ds-select__label')?.textContent;
     // The same `change` as the user's: the box reads the selected option (`onSource` ignores it, nothing changed).
     if (label && shown !== undefined && shown !== label) select.dispatchEvent(new CustomEvent('change', { bubbles: true }));
   }
 
-  /**
-   * Moves the focus where the last action asked for. The hex field is inside a `ds-field`, which puts it in place and
-   * shows it only after its own render: it is tried again on the next frames until it has the focus.
-   */
-  private applyPendingFocus(retries: number) {
-    const focus = this.pendingFocus;
-    if (!focus) return;
-    if (focus === 'swatch') {
-      this.pendingFocus = null;
-      this.focusSwatch(this.selectedId ?? undefined);
-      return;
-    }
-    const input = this.host.querySelector<HTMLInputElement>('.pc-palette__hex');
-    // The field may not take the focus yet (a ds-field is hidden until it is hydrated): it is tried again then.
-    if (input?.isConnected && input.closest('.ds-field')) input.focus();
-    if (input && document.activeElement === input) {
-      this.pendingFocus = null;
-      input.select();
-    } else if (retries > 0) {
-      requestAnimationFrame(() => this.applyPendingFocus(retries - 1));
-    } else {
-      this.pendingFocus = null;
-    }
+  /** Moves the focus where the last action asked for: the selected swatch (or the first one). */
+  private applyPendingFocus() {
+    if (!this.pendingFocus) return;
+    this.pendingFocus = null;
+    this.focusSwatch(this.selectedId ?? undefined);
   }
 
   @Watch('result')
@@ -185,6 +202,8 @@ export class PcPalette {
     const palette = this.result?.palette ?? [];
     this.selectedId = keepSelection(palette, this.selectedId);
     if (this.mergeFromId && !palette.some(e => e.id === this.mergeFromId)) this.mergeFromId = null;
+    // The colour a dialog is about is gone (the host changed the palette): the question has no object any more.
+    if (this.dialog && 'id' in this.dialog && !palette.some(e => e.id === (this.dialog as { id: string }).id)) this.closeDialog();
     // The highlighted entry may be gone (deleted, merged): the view must not keep dimming for it.
     if (this.highlightId && !palette.some(e => e.id === this.highlightId)) this.setHighlight(null);
   }
@@ -356,42 +375,25 @@ export class PcPalette {
   // ---------------------------------------------------------------------------------------------------------------
   // Actions on the selected colour
 
-  private recolorSelected(rgb: Rgb) {
-    const swatch = this.selected;
-    if (!swatch || toHex(rgb) === swatch.hex) return;
-    this.commit(recolor(this.settings, swatch.entry, rgb));
-  }
-
-  private readonly onHexChange = (event: Event) => {
-    const input = event.target as HTMLInputElement;
-    const rgb = parseHexColor(input.value);
-    input.setCustomValidity(rgb ? '' : this.tr.t('palette.hexInvalid'));
-    void input.closest('ds-field')?.refresh();
-    if (rgb) this.recolorSelected(rgb);
-  };
-
-  private readonly onColorInput = (event: Event) => {
-    const rgb = parseHexColor((event.target as HTMLInputElement).value);
-    if (rgb) this.recolorSelected(rgb);
-  };
-
   private toggleLock() {
     const swatch = this.selected;
     if (!swatch) return;
     this.commit(setLocked(this.settings, swatch.entry, !swatch.locked), this.tr.t(swatch.locked ? 'palette.announce.unlocked' : 'palette.announce.locked', { hex: swatch.hex }));
   }
 
-  private deleteSelected() {
-    const swatch = this.selected;
+  private deleteColor(id: string) {
+    const swatch = this.swatches.find(s => s.id === id);
     if (!swatch || !swatch.deletable) return;
     this.selectedId = null;
     this.pendingFocus = 'swatch';
     this.commit(removeEntry(this.settings, swatch.entry), this.tr.t('palette.announce.deleted', { hex: swatch.hex }));
   }
 
-  private resetSelected() {
-    const swatch = this.selected;
+  private resetColor(id: string) {
+    const swatch = this.swatches.find(s => s.id === id);
     if (!swatch) return;
+    // The button that asked is disabled once the colour has no edit: the focus goes to the grid.
+    this.pendingFocus = 'swatch';
     this.commit(resetEntry(this.settings, swatch.id), this.tr.t('palette.announce.reset', { hex: swatch.hex }));
   }
 
@@ -403,14 +405,186 @@ export class PcPalette {
     this.announce(this.tr.t('palette.merging', { hex: swatch.hex }));
   }
 
+  // ---------------------------------------------------------------------------------------------------------------
+  // Dialogs
+
+  private openDialog(dialog: PaletteDialog) {
+    this.dialog = dialog;
+    this.colorError = false;
+    this.focusDialogOn = dialog.kind === 'add' || dialog.kind === 'edit' ? 'field' : 'cancel';
+  }
+
+  private closeDialog() {
+    this.dialog = null;
+    this.colorError = false;
+  }
+
+  /** "Ajouter": asks for the colour. It starts from the picked colour, else the selected one, else a mid grey. */
   private addNewColor() {
-    // The picked colour, else a copy of the selected one, else a mid grey.
     const rgb = this.pickedRgb ?? this.selected?.rgb ?? ([128, 128, 128] as Rgb);
-    const { settings, id } = addColor(this.settings, rgb);
-    this.pickedRgb = null;
-    this.selectedId = id;
-    this.pendingFocus = 'hex';
-    this.commit(settings, this.tr.t('palette.announce.added', { hex: toHex(rgb) }));
+    this.openDialog({ kind: 'add', hex: toHex(rgb) });
+  }
+
+  /** The user confirmed the colour dialog: the colour of its field, added or given to the colour being edited. */
+  private submitColor() {
+    const dialog = this.dialog;
+    const rgb = parseHexColor(this.hexInput?.value ?? '');
+    if (!rgb || (dialog?.kind !== 'add' && dialog?.kind !== 'edit')) {
+      this.colorError = true;
+      this.focusDialogOn = 'field';
+      return;
+    }
+    this.closeDialog();
+    if (dialog.kind === 'add') {
+      const { settings, id } = addColor(this.settings, rgb);
+      this.pickedRgb = null;
+      this.selectedId = id;
+      this.pendingFocus = 'swatch';
+      this.commit(settings, this.tr.t('palette.announce.added', { hex: toHex(rgb) }));
+      return;
+    }
+    const swatch = this.swatches.find(s => s.id === dialog.id);
+    if (swatch && toHex(rgb) !== swatch.hex) this.commit(recolor(this.settings, swatch.entry, rgb));
+  }
+
+  /** The text and the picker of the colour dialog show the same colour: whichever the user changed gives it to the other. */
+  private readonly onHexInput = () => {
+    const rgb = parseHexColor(this.hexInput?.value ?? '');
+    if (rgb && this.pickerInput) this.pickerInput.value = toHex(rgb).toLowerCase();
+    this.colorError = false;
+  };
+
+  private readonly onPickerInput = () => {
+    if (this.hexInput && this.pickerInput) this.hexInput.value = this.pickerInput.value.toUpperCase();
+    this.colorError = false;
+  };
+
+  private renderDialog() {
+    const { dialog, tr } = this;
+    if (!dialog) return null;
+    const common = { name: `palette-${dialog.kind}`, cancelLabel: tr.t('palette.cancel'), onCancel: () => this.closeDialog() };
+    if (dialog.kind === 'add' || dialog.kind === 'edit') {
+      const edit = dialog.kind === 'edit';
+      const swatch = dialog.kind === 'edit' ? this.swatches.find(s => s.id === dialog.id) : undefined;
+      if (dialog.kind === 'edit' && !swatch) return null;
+      const hex = dialog.kind === 'add' ? dialog.hex : (swatch?.hex ?? '');
+      return (
+        <Dialog
+          {...common}
+          heading={edit ? tr.t('palette.editTitle', { hex }) : tr.t('palette.addTitle')}
+          confirmLabel={edit ? tr.t('palette.editConfirm') : tr.t('palette.addConfirm')}
+          onConfirm={() => this.submitColor()}
+        >
+          <div class="pc-palette__edit">
+            <ds-field label={tr.t('palette.hexField')} class="pc-palette__hex-field">
+              <input
+                class="pc-palette__hex"
+                type="text"
+                value={hex}
+                maxlength={7}
+                spellcheck={false}
+                autocomplete="off"
+                autocapitalize="characters"
+                aria-invalid={this.colorError ? 'true' : undefined}
+                ref={element => (this.hexInput = element)}
+                onInput={this.onHexInput}
+              />
+            </ds-field>
+            <input
+              class="pc-palette__picker"
+              type="color"
+              value={hex.toLowerCase()}
+              aria-label={tr.t('palette.picker')}
+              ref={element => (this.pickerInput = element)}
+              onInput={this.onPickerInput}
+            />
+          </div>
+          {this.colorError && (
+            <p class="pc-dialog__error" role="alert">
+              {tr.t('palette.hexInvalid')}
+            </p>
+          )}
+        </Dialog>
+      );
+    }
+    if (dialog.kind === 'resetAll') {
+      return (
+        <Dialog
+          {...common}
+          heading={tr.t('palette.resetAllTitle')}
+          message={tr.t('palette.resetAllMessage')}
+          danger
+          confirmLabel={tr.t('palette.resetAllConfirm')}
+          onConfirm={() => {
+            this.closeDialog();
+            this.resetAll();
+          }}
+        />
+      );
+    }
+    const swatch = this.swatches.find(s => s.id === dialog.id);
+    if (!swatch) return null;
+    const id = dialog.id;
+    const deleting = dialog.kind === 'delete';
+    return (
+      <Dialog
+        {...common}
+        heading={tr.t(deleting ? 'palette.deleteTitle' : 'palette.resetTitle', { hex: swatch.hex })}
+        message={tr.t(deleting ? 'palette.deleteMessage' : 'palette.resetMessage')}
+        danger
+        confirmLabel={tr.t(deleting ? 'palette.deleteConfirm' : 'palette.resetConfirm')}
+        onConfirm={() => {
+          this.closeDialog();
+          if (deleting) this.deleteColor(id);
+          else this.resetColor(id);
+        }}
+      />
+    );
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Export
+
+  /** Builds the palette file with the colours of the result (as edited) and downloads it, unless the host takes it. */
+  private exportPalette() {
+    if (!this.result) return;
+    const file = buildExportFile(this.result, this.paletteFormat, { scale: 1, png: 'indexed' }, this.basename);
+    const proceed = this.pcExport.emit(file);
+    if (!proceed.defaultPrevented) downloadFile(file);
+  }
+
+  private renderExport() {
+    const { tr } = this;
+    return (
+      <div class="pc-palette__export">
+        <div class="pc-palette__heading">
+          <span class="pc-palette__title">{tr.t('palette.export')}</span>
+        </div>
+        <label class="pc-palette__field">
+          <span class="pc-palette__label">{tr.t('export.paletteFormat')}</span>
+          <ds-select
+            // Rebuilt when the language changes: its box only follows the choices of the user.
+            key={`palette-format/${tr.locale}`}
+            label={tr.t('export.paletteFormat')}
+            mods="sm"
+            default-value={this.paletteFormat}
+            onValueChange={(event: CustomEvent<{ selectedOption?: HTMLOptionElement }>) => {
+              const value = event.detail.selectedOption?.value as PaletteFormat | undefined;
+              if (value && PALETTE_FORMATS.includes(value)) this.paletteFormat = value;
+            }}
+          >
+            {PALETTE_FORMATS.map(format => (
+              <option key={format} value={format} selected={format === this.paletteFormat}>
+                {tr.t(`export.format.${format}`)}
+              </option>
+            ))}
+          </ds-select>
+        </label>
+        <ds-trigger type="button" mods="stl-2,sm" disabled={!this.result} onClick={() => this.exportPalette()}>
+          {tr.t('export.exportPalette')}
+        </ds-trigger>
+      </div>
+    );
   }
 
   private restore(id: string, hex: string) {
@@ -419,6 +593,8 @@ export class PcPalette {
 
   private resetAll() {
     this.mergeFromId = null;
+    // The button that asked is gone once the edits are: the focus goes to the grid.
+    this.pendingFocus = 'swatch';
     this.commit(withoutEdits(this.settings), this.tr.t('palette.announce.resetAll'));
   }
 
@@ -440,7 +616,7 @@ export class PcPalette {
     return [
       <label class="pc-palette__field">
         <span class="pc-palette__label">{tr.t('palette.sourceLabel')}</span>
-        <ds-select label={tr.t('palette.sourceLabel')} onChange={this.onSource}>
+        <ds-select data-source label={tr.t('palette.sourceLabel')} onChange={this.onSource}>
           {SOURCES.map(source => (
             <option key={source.value} value={source.value} selected={palette.source === source.value} disabled={source.needsHost && hostCount === 0}>
               {sourceLabel(source.value)}
@@ -587,36 +763,16 @@ export class PcPalette {
           </div>
         </div>
 
-        <div class="pc-palette__edit">
-          <ds-field label={tr.t('palette.hexField')} class="pc-palette__hex-field">
-            <input
-              key={swatch.hex}
-              class="pc-palette__hex"
-              type="text"
-              value={swatch.hex}
-              maxlength={7}
-              spellcheck={false}
-              autocomplete="off"
-              autocapitalize="characters"
-              onChange={this.onHexChange}
-            />
-          </ds-field>
-          <input
-            key={`picker-${swatch.hex}`}
-            class="pc-palette__picker"
-            type="color"
-            value={swatch.hex.toLowerCase()}
-            aria-label={tr.t('palette.picker')}
-            onInput={this.onColorInput}
-          />
-        </div>
-
         <div class="pc-palette__actions" role="group" aria-label={tr.t('palette.actions')}>
+          <ds-trigger type="button" mods="stl-2,sm" data-action="edit" onClick={() => this.openDialog({ kind: 'edit', id: swatch.id })}>
+            <span class="pc-palette__icon --edit" aria-hidden="true" />
+            {tr.t('palette.edit')}
+          </ds-trigger>
           <ds-trigger type="button" mods="stl-3,sm" onClick={() => this.toggleLock()} aria-pressed={swatch.locked ? 'true' : 'false'}>
             <span class={{ 'pc-palette__icon': true, '--lock': true }} aria-hidden="true" />
             {swatch.locked ? tr.t('palette.unlock') : tr.t('palette.lock')}
           </ds-trigger>
-          <ds-trigger type="button" mods="stl-3,sm" disabled={!swatch.resettable} onClick={() => this.resetSelected()}>
+          <ds-trigger type="button" mods="stl-3,sm" disabled={!swatch.resettable} onClick={() => this.openDialog({ kind: 'reset', id: swatch.id })}>
             <span class="pc-palette__icon --reset" aria-hidden="true" />
             {tr.t('palette.reset')}
           </ds-trigger>
@@ -624,7 +780,7 @@ export class PcPalette {
             <span class="pc-palette__icon --merge" aria-hidden="true" />
             {tr.t('palette.merge')}
           </ds-trigger>
-          <ds-trigger type="button" mods="stl-3,sm,danger" disabled={!swatch.deletable} onClick={() => this.deleteSelected()}>
+          <ds-trigger type="button" mods="stl-3,sm,danger" disabled={!swatch.deletable} onClick={() => this.openDialog({ kind: 'delete', id: swatch.id })}>
             <span class="pc-palette__icon --delete" aria-hidden="true" />
             {tr.t('palette.delete')}
           </ds-trigger>
@@ -679,40 +835,39 @@ export class PcPalette {
           {selected && this.renderInspector(selected)}
         </div>
 
-        {(retired.length > 0 || pending > 0 || hasEdits) && (
-          <div class="pc-palette__section">
-            {retired.length > 0 && (
-              <div class="pc-palette__retired">
-                <div class="pc-palette__heading">
-                  <span class="pc-palette__title">{tr.t('palette.retired')}</span>
-                  <ds-badge count={retired.length} label={tr.t('palette.retiredCount', { count: retired.length })} />
-                </div>
-                <ul class="pc-palette__retired-list">
-                  {retired.map(color => (
-                    <li key={color.id} class="pc-palette__retired-item">
-                      <span class="pc-palette__chip --small" style={{ '--pc-palette-swatch': color.hex }} aria-hidden="true" />
-                      <span class="pc-palette__retired-text">
-                        <strong>{color.hex}</strong>
-                        <span>
-                          {color.kind === 'merged' ? (color.into ? tr.t('palette.mergedInto', { hex: color.into.hex }) : tr.t('palette.merged')) : tr.t('palette.deleted')}
-                        </span>
-                      </span>
-                      <ds-trigger type="button" mods="stl-3,xs" label={tr.t('palette.restoreLabel', { hex: color.hex })} onClick={() => this.restore(color.id, color.hex)}>
-                        {tr.t('palette.restore')}
-                      </ds-trigger>
-                    </li>
-                  ))}
-                </ul>
+        <div class="pc-palette__section">
+          {retired.length > 0 && (
+            <div class="pc-palette__retired">
+              <div class="pc-palette__heading">
+                <span class="pc-palette__title">{tr.t('palette.retired')}</span>
+                <ds-badge count={retired.length} label={tr.t('palette.retiredCount', { count: retired.length })} />
               </div>
-            )}
-            {pending > 0 && <p class="pc-palette__hint">{tr.t('palette.pending', { count: pending })}</p>}
-            {hasEdits && (
-              <ds-trigger type="button" mods="stl-3,sm" onClick={() => this.resetAll()}>
-                {tr.t('palette.resetAll')}
-              </ds-trigger>
-            )}
-          </div>
-        )}
+              <ul class="pc-palette__retired-list">
+                {retired.map(color => (
+                  <li key={color.id} class="pc-palette__retired-item">
+                    <span class="pc-palette__chip --small" style={{ '--pc-palette-swatch': color.hex }} aria-hidden="true" />
+                    <span class="pc-palette__retired-text">
+                      <strong>{color.hex}</strong>
+                      <span>{color.kind === 'merged' ? (color.into ? tr.t('palette.mergedInto', { hex: color.into.hex }) : tr.t('palette.merged')) : tr.t('palette.deleted')}</span>
+                    </span>
+                    <ds-trigger type="button" mods="stl-3,xs" label={tr.t('palette.restoreLabel', { hex: color.hex })} onClick={() => this.restore(color.id, color.hex)}>
+                      {tr.t('palette.restore')}
+                    </ds-trigger>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {pending > 0 && <p class="pc-palette__hint">{tr.t('palette.pending', { count: pending })}</p>}
+          {hasEdits && (
+            <ds-trigger type="button" mods="stl-3,sm" data-action="reset-all" onClick={() => this.openDialog({ kind: 'resetAll' })}>
+              {tr.t('palette.resetAll')}
+            </ds-trigger>
+          )}
+          {this.renderExport()}
+        </div>
+
+        {this.renderDialog()}
 
         <p class="ds-visually-hidden" role="status" aria-live="polite">
           {this.announcement}

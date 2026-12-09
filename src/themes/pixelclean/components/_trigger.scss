@@ -126,6 +126,27 @@ pc-editor {
       @include -colors((ds-color(text, strong), ds-color(primary, base), ds-color(highlight, base)));
     }
 
+    // A button with an icon only (`mods="icon"`): a square, whatever its size.
+    &.--icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: ds-spacing(2);
+      line-height: 1;
+    }
+
+    // A destructive action (`mods="danger"`): the red of the errors on hover; `solid`, always: the confirmation of a deletion.
+    &.--danger:not([disabled]):hover,
+    &.--danger.--solid:not([disabled]) {
+      --ds-trigger-border-color: #{ds-color(status, error)};
+      --ds-trigger-color: #{ds-color(status, error)};
+    }
+
+    &.--danger.--solid:not([disabled]) {
+      --ds-trigger-color: #{ds-color(text, on-primary)};
+      --ds-trigger-background: #{ds-color(status, error)};
+    }
+
     &[disabled] {
       cursor: not-allowed;
       opacity: 0.5;

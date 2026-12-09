@@ -2,6 +2,7 @@ import { Component, Element, Event, Host, Prop, State, forceUpdate, h } from '@s
 import type { EventEmitter } from '@stencil/core';
 // The dot-stash components this panel renders (see pc-editor.tsx for why they are imported here).
 import 'dot-stash/components/ds-field.js';
+import 'dot-stash/components/ds-icon.js';
 import 'dot-stash/components/ds-range.js';
 import 'dot-stash/components/ds-select.js';
 import 'dot-stash/components/ds-toggle.js';
@@ -11,6 +12,7 @@ import { BACKGROUND_MODES, COLOR_METRIC_NAMES, SAMPLING_MODES } from '../../engi
 import type { BackgroundMode, ColorMetricName, EngineOptions, GridDetection, SamplingMode } from '../../engine';
 import { getTranslator, onLocalesChange } from '../../i18n';
 import type { PcLocale, PcMessages, PcTranslator } from '../../i18n';
+import { Dialog, focusDialog } from '../dialog/dialog';
 import { BUILTIN_PRESETS, addPreset, isBuiltinId, presetErrorMessage, presetLabel, renamePreset } from '../presets/presets';
 import type { Preset, PresetError } from '../presets/presets';
 import { formatColorList, parseColorList, summarizeDetection } from '../settings/settings-state';
@@ -91,17 +93,16 @@ export class PcGridSettings {
   /** The user starts (`true`) or cancels (`false`) picking the background point in the view. */
   @Event() pcBackgroundPick!: EventEmitter<boolean>;
 
-  /** Naming a preset: a new one (`save`) or the selected one (`rename`). */
-  @State() naming: 'save' | 'rename' | null = null;
+  /** The dialog that is open: the name of a new preset (`save`), the new name of the selected one (`rename`), or its deletion (`delete`). */
+  @State() dialog: 'save' | 'rename' | 'delete' | null = null;
   /** The refusal of the name field, shown under it. */
   @State() nameError: PresetError | null = null;
-  @State() confirmDelete = false;
 
   private nameInput?: HTMLInputElement;
   /** The select the user just changed: it is rebuilt with its new value (see `select`), so it gets the focus back. */
   private refocus: string | null = null;
-  /** The name field was just opened: the next render fills it and focuses it. */
-  private focusName: 'save' | 'rename' | null = null;
+  /** The next render moves the focus into the dialog: to its field (the name), or to its cancel button (a deletion). */
+  private focusDialogOn: 'field' | 'cancel' | null = null;
   private stopLocales?: () => void;
 
   connectedCallback() {
@@ -122,11 +123,9 @@ export class PcGridSettings {
       this.host.querySelector<HTMLSelectElement>(`[data-select="${this.refocus}"] select`)?.focus();
       this.refocus = null;
     }
-    if (this.focusName && this.nameInput) {
-      this.nameInput.value = this.focusName === 'rename' ? (this.userPreset?.name ?? '') : '';
-      this.nameInput.focus();
-      this.nameInput.select();
-      this.focusName = null;
+    if (this.focusDialogOn && this.dialog) {
+      focusDialog(this.host, `preset-${this.dialog}`, this.focusDialogOn);
+      this.focusDialogOn = null;
     }
   }
 
@@ -192,30 +191,99 @@ export class PcGridSettings {
     return preset && !isBuiltinId(preset.id) ? preset : undefined;
   }
 
-  private startNaming(mode: 'save' | 'rename') {
-    this.naming = mode;
+  private openDialog(dialog: 'save' | 'rename' | 'delete') {
+    this.dialog = dialog;
     this.nameError = null;
-    this.confirmDelete = false;
-    this.focusName = mode;
+    this.focusDialogOn = dialog === 'delete' ? 'cancel' : 'field';
   }
 
-  private stopNaming() {
-    this.naming = null;
+  private closeDialog() {
+    this.dialog = null;
     this.nameError = null;
   }
 
   private submitName() {
     const name = this.nameInput?.value ?? '';
     const user = this.presets.filter(p => !isBuiltinId(p.id));
-    // The same checks as the editor's, so that the message shows here and the panel stays open on a refusal.
-    const verdict = this.naming === 'rename' && this.userPreset ? renamePreset(user, this.userPreset.id, name) : addPreset(user, name, this.options);
+    // The same checks as the editor's, so that the message shows here and the dialog stays open on a refusal.
+    const verdict = this.dialog === 'rename' && this.userPreset ? renamePreset(user, this.userPreset.id, name) : addPreset(user, name, this.options);
     if (!verdict.ok) {
       this.nameError = verdict.error;
+      this.focusDialogOn = 'field';
       return;
     }
-    if (this.naming === 'rename' && this.userPreset) this.pcPresetRename.emit({ id: this.userPreset.id, name });
+    if (this.dialog === 'rename' && this.userPreset) this.pcPresetRename.emit({ id: this.userPreset.id, name });
     else this.pcPresetSave.emit(name);
-    this.stopNaming();
+    this.closeDialog();
+  }
+
+  private confirmDeletion() {
+    const user = this.userPreset;
+    this.closeDialog();
+    if (!user) return;
+    // The deleted preset leaves the menu, and the buttons of a preset go: the focus goes to the menu.
+    this.refocus = 'preset';
+    this.pcPresetDelete.emit(user.id);
+  }
+
+  /** A button with an icon only: named for assistive technologies (`label`), and by a tooltip for the pointer and the keyboard. */
+  private iconButton(icon: string, label: string, action: 'save' | 'rename' | 'delete', disabled = false) {
+    return (
+      <ds-tooltip has-arrow position={'top-right' as HTMLDsTooltipElement['position']}>
+        <ds-trigger type="button" mods="stl-3,sm,icon" label={label} disabled={disabled} data-action={`preset-${action}`} onClick={() => this.openDialog(action)}>
+          <ds-icon type={icon}></ds-icon>
+        </ds-trigger>
+        <span slot="message">{label}</span>
+      </ds-tooltip>
+    );
+  }
+
+  private renderDialog() {
+    const { dialog, tr } = this;
+    if (!dialog) return null;
+    const common = { name: `preset-${dialog}`, cancelLabel: tr.t('grid.cancel'), onCancel: () => this.closeDialog() };
+    if (dialog === 'delete') {
+      const user = this.userPreset;
+      if (!user) return null;
+      return (
+        <Dialog
+          {...common}
+          heading={tr.t('grid.deleteTitle')}
+          message={tr.t('grid.deleteMessage', { name: user.name })}
+          danger
+          confirmLabel={tr.t('grid.deleteConfirm')}
+          onConfirm={() => this.confirmDeletion()}
+        />
+      );
+    }
+    const rename = dialog === 'rename';
+    return (
+      <Dialog
+        {...common}
+        heading={tr.t(rename ? 'grid.renameTitle' : 'grid.saveTitle')}
+        confirmLabel={tr.t(rename ? 'grid.renameConfirm' : 'grid.save')}
+        onConfirm={() => this.submitName()}
+      >
+        <ds-field label={rename ? tr.t('grid.newName') : tr.t('grid.presetName')} hint={rename ? undefined : tr.t('grid.presetNameHint')}>
+          <input
+            type="text"
+            maxLength={40}
+            autocomplete="off"
+            value={rename ? (this.userPreset?.name ?? '') : ''}
+            aria-invalid={this.nameError ? 'true' : undefined}
+            ref={element => (this.nameInput = element)}
+            onInput={() => {
+              if (this.nameError) this.nameError = null;
+            }}
+          />
+        </ds-field>
+        {this.nameError && (
+          <p class="pc-dialog__error" role="alert">
+            {presetErrorMessage(this.nameError, tr)}
+          </p>
+        )}
+      </Dialog>
+    );
   }
 
   private renderPresets() {
@@ -229,69 +297,18 @@ export class PcGridSettings {
       <div class="pc-settings__presets">
         <div class="pc-settings__field">
           <span class="pc-settings__label">{tr.t('grid.preset')}</span>
-          {this.select('preset', tr.t('grid.preset'), presetId ?? '', entries, value => {
-            this.confirmDelete = false;
-            if (value) this.pcPresetApply.emit(value);
-          })}
-        </div>
-        <div class="pc-settings__actions">
-          <ds-trigger type="button" mods="stl-3,sm" onClick={() => this.startNaming('save')}>
-            {tr.t('grid.saveAs')}
-          </ds-trigger>
-          {user && (
-            <ds-trigger type="button" mods="stl-3,sm" onClick={() => this.startNaming('rename')}>
-              {tr.t('grid.rename')}
-            </ds-trigger>
-          )}
-          {user && (
-            <ds-trigger
-              type="button"
-              mods="stl-3,sm"
-              onClick={() => {
-                if (this.confirmDelete) {
-                  this.confirmDelete = false;
-                  this.pcPresetDelete.emit(user.id);
-                } else this.confirmDelete = true;
-              }}
-            >
-              {this.confirmDelete ? tr.t('grid.confirmDelete') : tr.t('grid.delete')}
-            </ds-trigger>
-          )}
-        </div>
-        {this.naming && (
-          <div class="pc-settings__naming">
-            <ds-field label={this.naming === 'rename' ? tr.t('grid.newName') : tr.t('grid.presetName')} hint={tr.t('grid.presetNameHint')}>
-              <input
-                type="text"
-                maxLength={40}
-                autocomplete="off"
-                ref={element => (this.nameInput = element)}
-                onKeyDown={(event: KeyboardEvent) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    this.submitName();
-                  } else if (event.key === 'Escape') {
-                    event.stopPropagation();
-                    this.stopNaming();
-                  }
-                }}
-              />
-            </ds-field>
-            {this.nameError && (
-              <p class="pc-settings__error" role="alert">
-                {presetErrorMessage(this.nameError, tr)}
-              </p>
-            )}
-            <div class="pc-settings__actions">
-              <ds-trigger type="button" mods="stl-1,sm" onClick={() => this.submitName()}>
-                {tr.t('grid.save')}
-              </ds-trigger>
-              <ds-trigger type="button" mods="stl-3,sm" onClick={() => this.stopNaming()}>
-                {tr.t('grid.cancel')}
-              </ds-trigger>
+          <div class="pc-settings__preset-row">
+            <div class="pc-settings__preset-select">
+              {this.select('preset', tr.t('grid.preset'), presetId ?? '', entries, value => {
+                if (value) this.pcPresetApply.emit(value);
+              })}
             </div>
+            {this.iconButton('save', tr.t('grid.saveAs'), 'save')}
+            {this.iconButton('edit', tr.t('grid.rename'), 'rename', !user)}
+            {this.iconButton('delete', tr.t('grid.delete'), 'delete', !user)}
           </div>
-        )}
+        </div>
+        {this.renderDialog()}
       </div>
     );
   }

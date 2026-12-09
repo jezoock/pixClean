@@ -16,6 +16,8 @@
 // the dark tokens. The .ds-button skin of ds-trigger first, as in the default theme.
 @use './components/trigger';
 @use './components/field';
+@use './components/icon';
+@use './components/modal';
 @use './components/loader';
 @use './components/badge';
 @use './components/panel';

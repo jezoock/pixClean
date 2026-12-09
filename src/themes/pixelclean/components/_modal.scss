@@ -1,0 +1,81 @@
+@use '../tokens' as *;
+
+// ds-modal and the dialogs of the editor (src/components/dialog): a dimmed backdrop over the editor and a raised dialog box
+// with the dark controls inside. A shown modal covers the page of the host, as any modal dialog does.
+// Custom properties: see the readme of ds-modal in dot-stash.
+
+pc-editor {
+  ds-modal {
+    --ds-modal-z-index: 1000;
+    --ds-modal-max-width: 26rem;
+    --ds-modal-margin: #{ds-spacing(4)};
+    --ds-modal-backdrop: #{ds-color(shadow, strong)};
+    --ds-modal-background: #{ds-color(surface, raised)};
+    --ds-modal-color: #{ds-color(text, base)};
+    --ds-modal-padding: #{ds-spacing(5)};
+    --ds-modal-radius: #{ds-radius(md)};
+    --ds-modal-shadow: 0 12px 40px #{ds-color(shadow, strong)};
+  }
+
+  .ds-lightbox {
+    background-color: var(--ds-modal-backdrop);
+
+    & > .ds-lightbox__container {
+      padding: var(--ds-modal-margin);
+
+      & > .ds-modal {
+        padding: var(--ds-modal-padding);
+        border: 1px solid ds-color(border, control);
+        border-radius: var(--ds-modal-radius);
+        background-color: var(--ds-modal-background);
+        color: var(--ds-modal-color);
+        box-shadow: var(--ds-modal-shadow);
+
+        // The dialog is focusable (the focus goes to it when it holds nothing else): no ring around the whole box.
+        &:focus {
+          outline: none;
+        }
+
+        // The padding is the space under the content: not the margin of its last element.
+        & > .ds-modal__content > :last-child {
+          margin-bottom: 0;
+        }
+      }
+    }
+  }
+
+  .pc-dialog__title {
+    margin: 0 0 ds-spacing(2);
+    color: ds-color(text, strong);
+    font-family: ds-font-family(title);
+    font-size: ds-token(font-size, 400);
+    font-weight: ds-font-weight(title);
+    line-height: 1.3;
+  }
+
+  .pc-dialog__message {
+    margin: 0 0 ds-spacing(4);
+    color: ds-color(text, label);
+    font-size: ds-token(font-size, 200);
+  }
+
+  .pc-dialog__body {
+    display: flex;
+    flex-direction: column;
+    gap: ds-spacing(3);
+  }
+
+  .pc-dialog__error {
+    margin: 0;
+    color: ds-color(status, error);
+    font-size: ds-token(font-size, 100);
+  }
+
+  .pc-dialog__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: ds-spacing(2);
+    margin-top: ds-spacing(2);
+  }
+}

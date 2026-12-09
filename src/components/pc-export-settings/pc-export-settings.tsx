@@ -7,23 +7,23 @@ import 'dot-stash/components/ds-toggle.js';
 import 'dot-stash/components/ds-toggle-group.js';
 import 'dot-stash/components/ds-trigger.js';
 import { LIMITS, OUTPUT_MODES } from '../../engine';
-import type { OutputMode, OutputOptions, PaletteFormat, ProcessResult } from '../../engine';
+import type { OutputMode, OutputOptions, ProcessResult } from '../../engine';
 import { getTranslator, onLocalesChange } from '../../i18n';
 import type { PcLocale, PcMessages, PcTranslator } from '../../i18n';
-import { DEFAULT_EXPORT_SETTINGS, PALETTE_FORMATS, buildExportFile, downloadFile, normalizeScale } from '../settings/export-state';
+import { DEFAULT_EXPORT_SETTINGS, buildExportFile, downloadFile, normalizeScale } from '../settings/export-state';
 import type { ExportFile, ExportKind, PngMode } from '../settings/export-state';
 
 /** The settings of the export, sent with `pcExportSettingsChange`. */
 export interface ExportSettingsDetail {
   scale: number;
   png: PngMode;
-  paletteFormat: PaletteFormat;
 }
 
 /**
- * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
- * file with the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the
- * host cancels the event (`preventDefault()`) to take the file itself.
+ * The "Export" panel: output size, scale factor, indexed or RGBA PNG. A click on the export button builds the file with
+ * the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the host
+ * cancels the event (`preventDefault()`) to take the file itself. The palette files (`.gpl`, `.hex`, `.pal`) are
+ * exported from the palette panel (`<pc-palette>`), which emits `pcExport` the same way.
  */
 @Component({
   tag: 'pc-export-settings',
@@ -47,7 +47,6 @@ export class PcExportSettings {
 
   @State() scale: number = DEFAULT_EXPORT_SETTINGS.scale;
   @State() png: PngMode = DEFAULT_EXPORT_SETTINGS.png;
-  @State() paletteFormat: PaletteFormat = 'gpl';
 
   /**
    * An export is ready: the detail is the file (`kind`, `filename`, `mime`, `data`, `blob`). Cancelable: when the host
@@ -76,13 +75,13 @@ export class PcExportSettings {
     return getTranslator(this.locale, this.messages);
   }
 
-  /** Exports `kind` (`png`, or a palette format) with the current settings, as the buttons do. */
+  /** Exports `kind` (`png`, or a palette format) with the current settings, as the button does. */
   @Method() async exportFile(kind: ExportKind): Promise<void> {
     this.run(kind);
   }
 
   private settingsChanged() {
-    this.pcExportSettingsChange.emit({ scale: this.scale, png: this.png, paletteFormat: this.paletteFormat });
+    this.pcExportSettingsChange.emit({ scale: this.scale, png: this.png });
   }
 
   private run(kind: ExportKind) {
@@ -185,33 +184,6 @@ export class PcExportSettings {
 
         <ds-trigger type="button" mods="stl-1,sm" disabled={none} onClick={() => this.run('png')}>
           {tr.t('export.exportPng')}
-        </ds-trigger>
-
-        <div class="pc-settings__field">
-          <span class="pc-settings__label">{tr.t('export.paletteFormat')}</span>
-          <ds-select
-            key={`palette-format/${tr.locale}`}
-            label={tr.t('export.paletteFormat')}
-            mods="sm"
-            default-value={this.paletteFormat}
-            onValueChange={(event: CustomEvent<{ selectedOption?: HTMLOptionElement }>) => {
-              const value = event.detail.selectedOption?.value as PaletteFormat | undefined;
-              if (value && PALETTE_FORMATS.includes(value)) {
-                this.paletteFormat = value;
-                this.settingsChanged();
-              }
-            }}
-          >
-            {PALETTE_FORMATS.map(format => (
-              <option key={format} value={format} selected={format === this.paletteFormat}>
-                {tr.t(`export.format.${format}`)}
-              </option>
-            ))}
-          </ds-select>
-        </div>
-
-        <ds-trigger type="button" mods="stl-2,sm" disabled={none} onClick={() => this.run(this.paletteFormat)}>
-          {tr.t('export.exportPalette')}
         </ds-trigger>
       </Host>
     );

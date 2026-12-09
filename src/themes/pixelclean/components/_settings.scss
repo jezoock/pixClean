@@ -42,6 +42,30 @@ pc-editor {
     border-top: 1px solid ds-color(border, control);
   }
 
+  // The menu of presets, and the icon buttons beside it (save as, rename, delete).
+  .pc-settings__preset-row {
+    display: flex;
+    gap: ds-spacing(2);
+    align-items: center;
+  }
+
+  .pc-settings__preset-select {
+    flex: 1 1 0;
+    min-width: 0;
+
+    // A long name is cut, not wrapped: the row keeps the height of the buttons.
+    .ds-select__label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  // The tooltip of an icon button is as wide as its text.
+  .pc-settings__preset-row ds-tooltip {
+    --ds-tooltip-width: max-content;
+  }
+
   .pc-settings__actions {
     display: flex;
     flex-wrap: wrap;

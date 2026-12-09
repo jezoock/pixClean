@@ -188,11 +188,16 @@ pc-editor {
       &.--add {
         @include ds-icon(plus, $alt: '');
       }
+
+      &.--edit {
+        @include ds-icon(pencil, $alt: '');
+      }
     }
 
-    .ds-button.--danger:not([disabled]):hover {
-      --ds-trigger-border-color: #{ds-color(status, error)};
-      --ds-trigger-color: #{ds-color(status, error)};
+    // The export of the palette, under the other actions of the panel: set apart by a line.
+    .pc-palette__export {
+      padding-top: ds-spacing(3);
+      border-top: 1px solid var(--pc-palette-border-color);
     }
 
     .pc-palette__retired-item {

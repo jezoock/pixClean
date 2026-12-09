@@ -570,6 +570,8 @@ export class PcEditor {
   // The keyboard shortcuts are for the editor only: the listener is on the element, not on the window.
   private readonly onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
+    // A dialog is open: its keys are its own (Ctrl+Z in a button of the dialog must not undo behind it).
+    if ((event.target as HTMLElement | null)?.closest?.('ds-modal')) return;
     if (event.key === 'Escape' && this.picking) {
       event.preventDefault();
       this.stopPicking();
