@@ -3,6 +3,50 @@
 // It uses the public API only (props, events, methods of <pc-editor>), and runs the same from the lazy loader (www/) and
 // from the custom elements bundled by Vite (demo/): the page defines the elements before it loads this module.
 
+/** The words of the host page, in the two languages of the demo (the editor has its own, set by its `locale` prop). */
+const WORDS = {
+  fr: {
+    title: 'PixelClean — démo d’intégration',
+    heading: 'Hôte de démonstration',
+    intro:
+      'Un éditeur de pixel art fictif qui ouvre PixelClean comme filtre (<code>mode="plugin"</code>) : il lui donne l’image du calque et sa palette, et reçoit le résultat par <code>pcApply</code>.',
+    standalone: 'Mode autonome',
+    language: 'Langue / Language',
+    auto: 'Auto (navigateur / browser)',
+    layer: 'Calque',
+    palette: 'Palette de l’hôte',
+    open: 'Filtre PixelClean…',
+    result: 'Résultat appliqué',
+    none: 'Aucun filtre appliqué.',
+    events: 'Événements',
+    dialog: 'Filtre PixelClean',
+    summary: (width, height, count) => `${width} × ${height} pixels, ${count} couleurs`,
+    applied: (width, height, count) => `pcApply : ${width} × ${height}, ${count} couleurs`,
+    error: message => `pcError : ${message}`,
+    closed: 'fermé sans appliquer',
+  },
+  en: {
+    title: 'PixelClean — integration demo',
+    heading: 'Demo host',
+    intro:
+      'A make-believe pixel-art editor that opens PixelClean as a filter (<code>mode="plugin"</code>): it gives it the image of the layer and its palette, and gets the result back through <code>pcApply</code>.',
+    standalone: 'Standalone mode',
+    language: 'Langue / Language',
+    auto: 'Auto (navigateur / browser)',
+    layer: 'Layer',
+    palette: 'Host palette',
+    open: 'PixelClean filter…',
+    result: 'Applied result',
+    none: 'No filter applied.',
+    events: 'Events',
+    dialog: 'PixelClean filter',
+    summary: (width, height, count) => `${width} × ${height} pixels, ${count} colors`,
+    applied: (width, height, count) => `pcApply: ${width} × ${height}, ${count} colors`,
+    error: message => `pcError: ${message}`,
+    closed: 'closed without applying',
+  },
+};
+
 /** The palette of the host, with its own ids: the editor uses it as the default palette and gives the ids back. */
 const HOST_PALETTE = [
   { id: 'ink', rgb: [26, 28, 44] },
@@ -90,23 +134,33 @@ function swatches(list, colors) {
 // What the tests read: the events the host got.
 const state = (window.hostDemo = { applied: [], cancelled: 0, changes: 0, results: 0, errors: [], options: undefined });
 
-function log(text) {
+/** The language of the host page: the choice of the select, or the one of the browser. */
+let words = WORDS.en;
+/** What the summary of the result shows (kept to say it again in another language). */
+let lastSummary;
+
+/** Writes a line of the log, in the current language (`say` makes the line from the words). */
+function log(say) {
   const item = document.createElement('li');
-  item.textContent = text;
+  item.textContent = say(words);
   document.querySelector('[data-host=log]').prepend(item);
+}
+
+function showSummary() {
+  document.querySelector('[data-host=summary]').textContent = lastSummary ? words.summary(...lastSummary) : words.none;
 }
 
 /** The page of the host: its layer, its palette, the result of the filter, and the dialog the filter opens in. */
 const MARKUP = `
   <header class="host__header">
-    <h1>Hôte de démonstration</h1>
-    <p>Un éditeur de pixel art fictif qui ouvre PixelClean comme filtre (<code>mode="plugin"</code>) : il lui donne l’image du calque et sa palette, et reçoit le résultat par <code>pcApply</code>.</p>
-    <nav>
-      <a href="./index.html">Mode autonome</a>
+    <h1 data-t="heading"></h1>
+    <p data-t-html="intro"></p>
+    <nav class="host__nav">
+      <a href="./index.html" data-t="standalone"></a>
       ·
-      <label>Langue du filtre
+      <label><span data-t="language"></span>
         <select data-host="locale">
-          <option value="auto">Auto (navigateur)</option>
+          <option value="auto" data-t="auto"></option>
           <option value="fr">Français</option>
           <option value="en">English</option>
         </select>
@@ -115,22 +169,22 @@ const MARKUP = `
   </header>
   <main class="host__main">
     <section class="host__card" aria-labelledby="host-layer-title">
-      <h2 id="host-layer-title">Calque</h2>
+      <h2 id="host-layer-title" data-t="layer"></h2>
       <div class="host__image" data-host="layer"></div>
-      <h3>Palette de l’hôte</h3>
+      <h3 data-t="palette"></h3>
       <ul class="host__swatches" data-host="palette"></ul>
-      <ds-trigger type="button" mods="stl-1" data-host="open">Filtre PixelClean…</ds-trigger>
+      <ds-trigger type="button" mods="stl-1" data-host="open"><span data-t="open"></span></ds-trigger>
     </section>
     <section class="host__card" aria-labelledby="host-result-title">
-      <h2 id="host-result-title">Résultat appliqué</h2>
+      <h2 id="host-result-title" data-t="result"></h2>
       <div class="host__image"><canvas data-host="result" width="0" height="0"></canvas></div>
-      <p data-host="summary">Aucun filtre appliqué.</p>
+      <p data-host="summary"></p>
       <ul class="host__swatches" data-host="result-palette"></ul>
-      <h3>Événements</h3>
+      <h3 data-t="events"></h3>
       <ol class="host__log" data-host="log"></ol>
     </section>
   </main>
-  <ds-modal data-host="modal" label="Filtre PixelClean">
+  <ds-modal data-host="modal">
     <div class="host__dialog" data-host="modal-body"></div>
   </ds-modal>
 `;
@@ -145,11 +199,26 @@ async function start() {
   const modal = document.querySelector('[data-host=modal]');
   const body = document.querySelector('[data-host=modal-body]');
   let editor;
-  // The language of the filter (the `locale` prop): the host passes its own UI language to the plugin.
+  // The language of the page and of the filter (the `locale` prop): the host passes its own UI language to the plugin.
+  // `?locale=en` in the URL works too.
   const localeSelect = document.querySelector('[data-host=locale]');
-  localeSelect.addEventListener('change', () => {
+  const apply = () => {
+    const wanted = localeSelect.value === 'auto' ? (navigator.languages?.[0] ?? 'en') : localeSelect.value;
+    const lang = wanted.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+    words = WORDS[lang];
+    document.documentElement.lang = lang;
+    document.title = words.title;
+    document.querySelectorAll('[data-t]').forEach(element => (element.textContent = words[element.dataset.t]));
+    document.querySelectorAll('[data-t-html]').forEach(element => (element.innerHTML = words[element.dataset.tHtml]));
+    modal.label = words.dialog;
+    showSummary();
     if (editor) editor.locale = localeSelect.value;
-  });
+  };
+  const initial = new URLSearchParams(location.search).get('locale');
+  if (initial) localeSelect.value = initial;
+  if (!localeSelect.value) localeSelect.value = 'auto';
+  localeSelect.addEventListener('change', apply);
+  apply();
 
   const close = () => {
     // A new editor for each session: the worker of the old one is released when it leaves the page.
@@ -172,7 +241,7 @@ async function start() {
     editor.addEventListener('pcResult', () => state.results++);
     editor.addEventListener('pcError', event => {
       state.errors.push(event.detail.message);
-      log(`pcError : ${event.detail.message}`);
+      log(say => say.error(event.detail.message));
     });
     editor.addEventListener('pcApply', event => {
       const { image, width, height, palette, options } = event.detail;
@@ -180,13 +249,14 @@ async function start() {
       state.options = options;
       drawBuffer(document.querySelector('[data-host=result]'), image);
       swatches(document.querySelector('[data-host=result-palette]'), palette);
-      document.querySelector('[data-host=summary]').textContent = `${width} × ${height} pixels, ${palette.length} couleurs`;
-      log(`pcApply : ${width} × ${height}, ${palette.length} couleurs`);
+      lastSummary = [width, height, palette.length];
+      showSummary();
+      log(say => say.applied(width, height, palette.length));
       close();
     });
     editor.addEventListener('pcCancel', () => {
       state.cancelled++;
-      log('pcCancel');
+      log(() => 'pcCancel');
       close();
     });
     body.replaceChildren(editor);
@@ -197,7 +267,7 @@ async function start() {
   modal.addEventListener('modalClose', () => {
     if (!editor) return;
     state.cancelled++;
-    log('fermé sans appliquer');
+    log(say => say.closed);
     close();
   });
   document.documentElement.dataset.hostReady = 'true';

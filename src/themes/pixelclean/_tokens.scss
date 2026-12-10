@@ -48,10 +48,12 @@
       checked: #6c8cff,
       disabled: #4b5575,
       track: #2c3144,
-      track-disabled: #202433,
+      track-disabled: #1a1d29,
+      // The outline of a switch track: 3:1 at least on the raised panels (WCAG 1.4.11), also when it is disabled.
+      track-border: #6b7599,
       knob: #98a2b8,
       knob-checked: #6c8cff,
-      knob-disabled: #363c54,
+      knob-disabled: #4b5575,
     ),
     shadow: (
       base: rgb(0 0 0 / 35%),

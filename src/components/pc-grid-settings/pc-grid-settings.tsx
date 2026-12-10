@@ -587,6 +587,14 @@ export class PcGridSettings {
               {summary.low && <span>{tr.t('grid.detection.low')}</span>}
             </p>
           )}
+          {summary?.low && options.grid.recompute !== 'multipass' && (
+            <div class="pc-settings__suggestion" data-testid="multipass-suggestion">
+              <span>{tr.t('grid.detection.suggestMultipass')}</span>
+              <ds-trigger type="button" mods="stl-2,sm" disabled={this.disabled} onClick={() => this.changeGrid({ recompute: 'multipass' })}>
+                {tr.t('grid.detection.tryMultipass')}
+              </ds-trigger>
+            </div>
+          )}
         </div>
 
         {this.numberField(tr.t('grid.pixelSize'), 'pixelSize', 1, 'px')}

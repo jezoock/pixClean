@@ -23,6 +23,9 @@ The notes of a version are the body of its GitHub release: the release workflow 
 - **End-to-end acceptance pass** of the standalone demo (`scripts/e2e/`): realistic fixtures (`make-fixtures.mjs`: a 48 x 48 sprite upscaled with source pixels of 6 to 8 px, blurred, noised and run through a JPEG-like pass, and a clean x8 one; checked in under `test/fixtures/e2e/`) and a Playwright driver (`run-e2e.mjs`) that goes through the editor in French and English, measures the multi-pass quality and the 512 x 512 timing, and saves the screenshots (`docs/screenshots/2.1.0/`). A browser test (`test/browser/demo.test.mjs`) builds the demo and checks its persistence and its language switch.
 - **Multi-pass quality measurement**: `scripts/e2e/measure-multipass.mjs` (engine only, no browser) gives, for the e2e fixtures, every mode and tolerance, the grid size, the distance of its edges to the true ones, the share of cells with the right colour, the mixed cells (reported and recounted) and the 512 x 512 timing. `src/engine/multipass-fixtures.spec.ts` checks them.
 
+- **Grid panel, multi-pass suggestion**: when the grid detection has a low confidence ("Image probablement pas en pixel art"), the panel adds a short message and a button "Essayer le mode multi-passes" / "Try multi-pass mode" that sets `grid.recompute` to `multipass` and shows its settings. It is not shown while the multi-pass mode is on.
+- **Demos**: `demo/host.html` (and `src/host.html`) is in French and English, with the same language switch as the standalone demo; its words, its title and the `locale` of the filter follow it (`?locale=en` works too).
+
 ### Changed
 
 - **Engine, multi-pass lines** (`grid.recompute: 'multipass'`, not released yet): the lines of each axis are now chosen together, by dynamic programming over the colour edges of the source, instead of moving, splitting and merging the uniform lines one by one. A pixel votes for the steepest colour step around it when the colours on both sides differ, so the blur fringe, noise and JPEG blocks no longer move lines or add false ones; columns are half a period to 1.5 periods wide, with a mild preference for widths near the period where the source shows no edge. Stretches without any edge (a transparent margin) get the fewest cells no wider than the widest real cell, evenly spaced. Each pass labels the pixels again and uses the period each axis shows, until a pass confirms the lines. On the e2e fixtures (source pixels of 6 to 8 px, blurred, noised, JPEG), the grid is 48 x 48 instead of 51 x 49 and its edges are within 2 px of the true ones (0.16 px on average), from any starting pixel size within about 10 %. Free cells move their edges onto the edges of their own band of pixels.
@@ -39,12 +42,16 @@ The notes of a version are the body of its GitHub release: the release workflow 
 - Percentages, the zoom label and the detection summary follow the language (`12,5 %` in French, `12.5%` in English).
 - A palette file that cannot be imported throws a `PaletteImportError` with a `code`; the panel translates it.
 
+- **Theme, switches**: the track of a `ds-toggle` switch is outlined (3:1 at least on the panel, also when disabled, and primary when checked), so a switch no longer looks like a lone knob with a gap before its label; it keeps its width in a flex row. New colours `input.track-border`; `track-disabled` and `knob-disabled` adjusted.
+- **Demos**: the language bar of the demo pages is in the dark look of the editor.
+
 ### Removed
 
 - **Editor**: the "Sprite de test" button of the standalone header. The sample sprite now only lives in the browser tests (`test/browser/sample-sprite.mjs`).
 
 ### Fixed
 
+- **Palette, focus**: after adding a colour the focus is on the new swatch (it went to the first one, whose tooltip covered the "Ajouter une couleur" button); after editing a colour it is on the edited swatch; after deleting one it is on the swatch that takes its place, or on the Add button when none is left. The swatch that takes the focus from the code shows no tooltip.
 - **Engine, `uncleanCells`** is counted on the final geometry, after `preserve-ratio` and with the labels of that geometry, so it is exactly what `countUncleanCells` recounts on `result.grid` (the status line showed 191 to 192 mixed cells where a recount found 246).
 - **Demo**: the standalone demo did not set `persist`, so the last settings and the user presets were lost on reload (only the dev page remembered them). The demo editor now has `persist`.
 - **Multi-pass, "Passes maximum" help**: the text said the value bounds the passes, but with free cells the status shows the passes of the irregular grid plus those of the cells (each step is bounded by the value: `6` can show `10 passes`). The help (fr, en) now says so.

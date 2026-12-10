@@ -131,7 +131,56 @@ const confirm = async (page, kind) => {
   await settle(page);
 };
 
+/** Whether the element on top at the centre of the Add button is the button itself (no tooltip or bubble covers it). */
+const addButtonUncovered = page =>
+  page.evaluate(() => {
+    const button = document.querySelector('pc-palette [data-action="add"]');
+    // The panel may have scrolled to the swatch: bring the button into view (this keeps the focus), then see what is on it.
+    button.scrollIntoView({ block: 'center' });
+    const box = button.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return button.contains(top);
+  });
+/** The accessible name of the element that has the focus. */
+const focusedLabel = page => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent.trim());
+
 describe('<pc-palette> in the editor', () => {
+  it('keeps the focus on the colour it acts on: the added one, the edited one, the next one after a delete', async () => {
+    const { page, context, errors } = await openEditor();
+    // Added: the focus is on the new swatch, and no tooltip covers the Add button.
+    await trigger(page, 'Ajouter une couleur').click();
+    await dialog(page, 'add').waitFor();
+    await setHex(page, '#00ffff');
+    await dialog(page, 'add').waitFor({ state: 'detached' });
+    await focusIn(page, '.pc-palette__swatch[aria-label^="#00FFFF"]');
+    await settle(page);
+    assert.match(await focusedLabel(page), /^#00FFFF, ajoutée/);
+    assert.equal(await addButtonUncovered(page), true);
+    // Edited: the focus returns to the same swatch, with its new colour.
+    await editSelected(page, '#ff00ff');
+    await focusIn(page, '.pc-palette__swatch[aria-label^="#FF00FF"]');
+    assert.equal(await addButtonUncovered(page), true);
+    // Deleted (a swatch in the middle): the focus goes to the swatch that took its place.
+    await select(page, 4);
+    const before = await hexes(page);
+    await trigger(page, 'Supprimer').click();
+    await confirm(page, 'delete');
+    await focusIn(page, '.pc-palette__swatch');
+    const after = await hexes(page);
+    assert.equal(after.length, before.length - 1);
+    assert.equal((await focusedLabel(page)).split(',')[0], after[4]);
+    assert.equal(await addButtonUncovered(page), true);
+    // Deleted (the last swatch): the focus goes to the new last one.
+    await select(page, 15);
+    await trigger(page, 'Supprimer').click();
+    await confirm(page, 'delete');
+    await focusIn(page, '.pc-palette__swatch');
+    const rest = await hexes(page);
+    assert.equal((await focusedLabel(page)).split(',')[0], rest.at(-1));
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
   it('fills the palette region with the colours of the image, with French labels and no error', async () => {
     const { page, context, errors } = await openEditor();
     const region = page.locator('pc-editor [data-region="palette"]');
@@ -274,8 +323,8 @@ describe('<pc-palette> in the editor', () => {
     assert.equal(await page.locator('pc-palette .pc-palette__inspector ds-badge', { hasText: 'Modifiée' }).count(), 1);
     // The result really uses it.
     assert.equal(await page.evaluate(() => document.querySelector('pc-viewport').result.palette.some(entry => entry.hex.toLowerCase() === '#ff0066')), true);
-    // The focus went back to the button that opened the dialog.
-    await focusIn(page, '[data-action="edit"]');
+    // The focus went to the edited swatch.
+    await focusIn(page, '.pc-palette__swatch[aria-label^="#FF0066"]');
     // Reset asks first: Escape keeps the edit, the confirm button resets.
     await trigger(page, 'Réinitialiser').click();
     await dialog(page, 'reset').waitFor();
