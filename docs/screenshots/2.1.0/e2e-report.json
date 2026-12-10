@@ -70,7 +70,7 @@
       "lang": "fr",
       "name": "uniform grid on the non-uniform image has mixed cells (baseline)",
       "ok": true,
-      "detail": "388"
+      "detail": "313"
     },
     {
       "lang": "fr",
@@ -88,31 +88,31 @@
       "lang": "fr",
       "name": "multi-pass lines/keep-all: status line has passes, size and mixed-cell parts",
       "ok": true,
-      "detail": "[\"6 passes\",\"191 cellules encore mélangées\",\"Grille 51 × 49\"]"
+      "detail": "[\"2 passes\",\"1 cellule encore mélangée\",\"Grille 48 × 48\"]"
     },
     {
       "lang": "fr",
       "name": "multi-pass lines/keep-all: status passes = result passes",
       "ok": true,
-      "detail": "6 passes vs 6"
+      "detail": "2 passes vs 2"
     },
     {
       "lang": "fr",
       "name": "multi-pass lines/keep-all: status size = grid",
       "ok": true,
-      "detail": "Grille 51 × 49 vs 51x49"
+      "detail": "Grille 48 × 48 vs 48x48"
     },
     {
       "lang": "fr",
       "name": "multi-pass lines/keep-all: status mixed cells = engine count",
       "ok": true,
-      "detail": "191 cellules encore mélangées vs 191"
+      "detail": "1 cellule encore mélangée vs 1"
     },
     {
       "lang": "fr",
       "name": "multi-pass lines/keep-all: inserted cols/rows reported",
       "ok": true,
-      "detail": "[\"6 passes\",\"191 cellules encore mélangées\",\"Grille 51 × 49\"] inserted 0/0"
+      "detail": "[\"2 passes\",\"1 cellule encore mélangée\",\"Grille 48 × 48\"] inserted 0/0"
     },
     {
       "lang": "fr",
@@ -124,31 +124,31 @@
       "lang": "fr",
       "name": "multi-pass cells/keep-all: status line has passes, size and mixed-cell parts",
       "ok": true,
-      "detail": "[\"10 passes\",\"124 cellules encore mélangées\",\"Grille 51 × 49\"]"
+      "detail": "[\"4 passes\",\"Aucune cellule mélangée\",\"Grille 48 × 48\"]"
     },
     {
       "lang": "fr",
       "name": "multi-pass cells/keep-all: status passes = result passes",
       "ok": true,
-      "detail": "10 passes vs 10"
+      "detail": "4 passes vs 4"
     },
     {
       "lang": "fr",
       "name": "multi-pass cells/keep-all: status size = grid",
       "ok": true,
-      "detail": "Grille 51 × 49 vs 51x49"
+      "detail": "Grille 48 × 48 vs 48x48"
     },
     {
       "lang": "fr",
       "name": "multi-pass cells/keep-all: status mixed cells = engine count",
       "ok": true,
-      "detail": "124 cellules encore mélangées vs 124"
+      "detail": "Aucune cellule mélangée vs 0"
     },
     {
       "lang": "fr",
       "name": "multi-pass cells/keep-all: inserted cols/rows reported",
       "ok": true,
-      "detail": "[\"10 passes\",\"124 cellules encore mélangées\",\"Grille 51 × 49\"] inserted 0/0"
+      "detail": "[\"4 passes\",\"Aucune cellule mélangée\",\"Grille 48 × 48\"] inserted 0/0"
     },
     {
       "lang": "fr",
@@ -160,37 +160,37 @@
       "lang": "fr",
       "name": "multi-pass lines/preserve-ratio: status line has passes, size and mixed-cell parts",
       "ok": true,
-      "detail": "[\"6 passes\",\"193 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"]"
+      "detail": "[\"2 passes\",\"1 cellule encore mélangée\",\"Grille 48 × 49\",\"1 ligne insérée\"]"
     },
     {
       "lang": "fr",
       "name": "multi-pass lines/preserve-ratio: status passes = result passes",
       "ok": true,
-      "detail": "6 passes vs 6"
+      "detail": "2 passes vs 2"
     },
     {
       "lang": "fr",
       "name": "multi-pass lines/preserve-ratio: status size = grid",
       "ok": true,
-      "detail": "Grille 51 × 52 vs 51x52"
+      "detail": "Grille 48 × 49 vs 48x49"
     },
     {
       "lang": "fr",
       "name": "multi-pass lines/preserve-ratio: status mixed cells = engine count",
       "ok": true,
-      "detail": "193 cellules encore mélangées vs 193"
+      "detail": "1 cellule encore mélangée vs 1"
     },
     {
       "lang": "fr",
       "name": "multi-pass lines/preserve-ratio: inserted cols/rows reported",
       "ok": true,
-      "detail": "[\"6 passes\",\"193 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"] inserted 0/3"
+      "detail": "[\"2 passes\",\"1 cellule encore mélangée\",\"Grille 48 × 49\",\"1 ligne insérée\"] inserted 0/1"
     },
     {
       "lang": "fr",
       "name": "multi-pass lines/preserve-ratio: inserted text counts",
       "ok": true,
-      "detail": "[\"6 passes\",\"193 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"]"
+      "detail": "[\"2 passes\",\"1 cellule encore mélangée\",\"Grille 48 × 49\",\"1 ligne insérée\"]"
     },
     {
       "lang": "fr",
@@ -202,37 +202,37 @@
       "lang": "fr",
       "name": "multi-pass cells/preserve-ratio: status line has passes, size and mixed-cell parts",
       "ok": true,
-      "detail": "[\"10 passes\",\"124 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"]"
+      "detail": "[\"4 passes\",\"Aucune cellule mélangée\",\"Grille 48 × 49\",\"1 ligne insérée\"]"
     },
     {
       "lang": "fr",
       "name": "multi-pass cells/preserve-ratio: status passes = result passes",
       "ok": true,
-      "detail": "10 passes vs 10"
+      "detail": "4 passes vs 4"
     },
     {
       "lang": "fr",
       "name": "multi-pass cells/preserve-ratio: status size = grid",
       "ok": true,
-      "detail": "Grille 51 × 52 vs 51x52"
+      "detail": "Grille 48 × 49 vs 48x49"
     },
     {
       "lang": "fr",
       "name": "multi-pass cells/preserve-ratio: status mixed cells = engine count",
       "ok": true,
-      "detail": "124 cellules encore mélangées vs 124"
+      "detail": "Aucune cellule mélangée vs 0"
     },
     {
       "lang": "fr",
       "name": "multi-pass cells/preserve-ratio: inserted cols/rows reported",
       "ok": true,
-      "detail": "[\"10 passes\",\"124 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"] inserted 0/3"
+      "detail": "[\"4 passes\",\"Aucune cellule mélangée\",\"Grille 48 × 49\",\"1 ligne insérée\"] inserted 0/1"
     },
     {
       "lang": "fr",
       "name": "multi-pass cells/preserve-ratio: inserted text counts",
       "ok": true,
-      "detail": "[\"10 passes\",\"124 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"]"
+      "detail": "[\"4 passes\",\"Aucune cellule mélangée\",\"Grille 48 × 49\",\"1 ligne insérée\"]"
     },
     {
       "lang": "fr",
@@ -460,7 +460,7 @@
       "lang": "fr",
       "name": "added swatch is labelled \"added\"",
       "ok": true,
-      "detail": "#4BAF50 | #1A162A | #267441 | #81D76D | #1D392D | #FCCC3C | #FAFBF4 | #FDF090 | #4D8C51 | #FFE777 | #DE3A3C | #403C3A | #D1D1D0 | #4F73E5 | #FE8574 | #4C142C | #FF00AA, ajoutée"
+      "detail": "#4BAF4F | #1A162B | #267441 | #81D76D | #FCCC3A | #1E392D | #FBFBF4 | #FDED8B | #DE3A3C | #4A8E51 | #4F73E5 | #D3D3D3 | #47443F | #FE8574 | #708F4D | #4C142C | #FF00AA, ajoutée"
     },
     {
       "lang": "fr",
@@ -478,7 +478,7 @@
       "lang": "fr",
       "name": "colour edited",
       "ok": true,
-      "detail": "#4BAF50 | #1A162A | #267441 | #81D76D | #1D392D | #FCCC3C | #FAFBF4 | #FDF090 | #4D8C51 | #FFE777 | #DE3A3C | #403C3A | #D1D1D0 | #4F73E5 | #FE8574 | #4C142C | #00CCAA, ajoutée"
+      "detail": "#4BAF4F | #1A162B | #267441 | #81D76D | #FCCC3A | #1E392D | #FBFBF4 | #FDED8B | #DE3A3C | #4A8E51 | #4F73E5 | #D3D3D3 | #47443F | #FE8574 | #708F4D | #4C142C | #00CCAA, ajoutée"
     },
     {
       "lang": "fr",
@@ -508,7 +508,7 @@
       "lang": "fr",
       "name": "export section is under the \"undo all\" button",
       "ok": true,
-      "detail": "742.765625 > 703.265625"
+      "detail": "964.765625 > 925.265625"
     },
     {
       "lang": "fr",
@@ -538,7 +538,7 @@
       "lang": "fr",
       "name": "palette export hex: content",
       "ok": true,
-      "detail": "4baf50\n1a162a\n267441\n81d76d\n1d392d\nfccc3"
+      "detail": "4baf4f\n1a162b\n267441\n81d76d\nfccc3a\n1e392"
     },
     {
       "lang": "fr",
@@ -550,7 +550,7 @@
       "lang": "fr",
       "name": "palette export pal: content",
       "ok": true,
-      "detail": "JASC-PAL\r\n0100\r\n16\r\n75 175 80\r\n26 22 42\r"
+      "detail": "JASC-PAL\r\n0100\r\n16\r\n75 175 79\r\n26 22 43\r"
     },
     {
       "lang": "fr",
@@ -562,7 +562,7 @@
       "lang": "fr",
       "name": "PNG export: size = grid size",
       "ok": true,
-      "detail": "51x49 vs 51x49"
+      "detail": "48x48 vs 48x48"
     },
     {
       "lang": "fr",
@@ -730,7 +730,7 @@
       "lang": "en",
       "name": "uniform grid on the non-uniform image has mixed cells (baseline)",
       "ok": true,
-      "detail": "388"
+      "detail": "313"
     },
     {
       "lang": "en",
@@ -748,31 +748,31 @@
       "lang": "en",
       "name": "multi-pass lines/keep-all: status line has passes, size and mixed-cell parts",
       "ok": true,
-      "detail": "[\"6 passes\",\"191 cells still mixed\",\"Grid 51 × 49\"]"
+      "detail": "[\"2 passes\",\"1 cell still mixed\",\"Grid 48 × 48\"]"
     },
     {
       "lang": "en",
       "name": "multi-pass lines/keep-all: status passes = result passes",
       "ok": true,
-      "detail": "6 passes vs 6"
+      "detail": "2 passes vs 2"
     },
     {
       "lang": "en",
       "name": "multi-pass lines/keep-all: status size = grid",
       "ok": true,
-      "detail": "Grid 51 × 49 vs 51x49"
+      "detail": "Grid 48 × 48 vs 48x48"
     },
     {
       "lang": "en",
       "name": "multi-pass lines/keep-all: status mixed cells = engine count",
       "ok": true,
-      "detail": "191 cells still mixed vs 191"
+      "detail": "1 cell still mixed vs 1"
     },
     {
       "lang": "en",
       "name": "multi-pass lines/keep-all: inserted cols/rows reported",
       "ok": true,
-      "detail": "[\"6 passes\",\"191 cells still mixed\",\"Grid 51 × 49\"] inserted 0/0"
+      "detail": "[\"2 passes\",\"1 cell still mixed\",\"Grid 48 × 48\"] inserted 0/0"
     },
     {
       "lang": "en",
@@ -784,31 +784,31 @@
       "lang": "en",
       "name": "multi-pass cells/keep-all: status line has passes, size and mixed-cell parts",
       "ok": true,
-      "detail": "[\"10 passes\",\"124 cells still mixed\",\"Grid 51 × 49\"]"
+      "detail": "[\"4 passes\",\"No mixed cell\",\"Grid 48 × 48\"]"
     },
     {
       "lang": "en",
       "name": "multi-pass cells/keep-all: status passes = result passes",
       "ok": true,
-      "detail": "10 passes vs 10"
+      "detail": "4 passes vs 4"
     },
     {
       "lang": "en",
       "name": "multi-pass cells/keep-all: status size = grid",
       "ok": true,
-      "detail": "Grid 51 × 49 vs 51x49"
+      "detail": "Grid 48 × 48 vs 48x48"
     },
     {
       "lang": "en",
       "name": "multi-pass cells/keep-all: status mixed cells = engine count",
       "ok": true,
-      "detail": "124 cells still mixed vs 124"
+      "detail": "No mixed cell vs 0"
     },
     {
       "lang": "en",
       "name": "multi-pass cells/keep-all: inserted cols/rows reported",
       "ok": true,
-      "detail": "[\"10 passes\",\"124 cells still mixed\",\"Grid 51 × 49\"] inserted 0/0"
+      "detail": "[\"4 passes\",\"No mixed cell\",\"Grid 48 × 48\"] inserted 0/0"
     },
     {
       "lang": "en",
@@ -820,37 +820,37 @@
       "lang": "en",
       "name": "multi-pass lines/preserve-ratio: status line has passes, size and mixed-cell parts",
       "ok": true,
-      "detail": "[\"6 passes\",\"193 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"]"
+      "detail": "[\"2 passes\",\"1 cell still mixed\",\"Grid 48 × 49\",\"1 row inserted\"]"
     },
     {
       "lang": "en",
       "name": "multi-pass lines/preserve-ratio: status passes = result passes",
       "ok": true,
-      "detail": "6 passes vs 6"
+      "detail": "2 passes vs 2"
     },
     {
       "lang": "en",
       "name": "multi-pass lines/preserve-ratio: status size = grid",
       "ok": true,
-      "detail": "Grid 51 × 52 vs 51x52"
+      "detail": "Grid 48 × 49 vs 48x49"
     },
     {
       "lang": "en",
       "name": "multi-pass lines/preserve-ratio: status mixed cells = engine count",
       "ok": true,
-      "detail": "193 cells still mixed vs 193"
+      "detail": "1 cell still mixed vs 1"
     },
     {
       "lang": "en",
       "name": "multi-pass lines/preserve-ratio: inserted cols/rows reported",
       "ok": true,
-      "detail": "[\"6 passes\",\"193 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"] inserted 0/3"
+      "detail": "[\"2 passes\",\"1 cell still mixed\",\"Grid 48 × 49\",\"1 row inserted\"] inserted 0/1"
     },
     {
       "lang": "en",
       "name": "multi-pass lines/preserve-ratio: inserted text counts",
       "ok": true,
-      "detail": "[\"6 passes\",\"193 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"]"
+      "detail": "[\"2 passes\",\"1 cell still mixed\",\"Grid 48 × 49\",\"1 row inserted\"]"
     },
     {
       "lang": "en",
@@ -862,37 +862,37 @@
       "lang": "en",
       "name": "multi-pass cells/preserve-ratio: status line has passes, size and mixed-cell parts",
       "ok": true,
-      "detail": "[\"10 passes\",\"124 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"]"
+      "detail": "[\"4 passes\",\"No mixed cell\",\"Grid 48 × 49\",\"1 row inserted\"]"
     },
     {
       "lang": "en",
       "name": "multi-pass cells/preserve-ratio: status passes = result passes",
       "ok": true,
-      "detail": "10 passes vs 10"
+      "detail": "4 passes vs 4"
     },
     {
       "lang": "en",
       "name": "multi-pass cells/preserve-ratio: status size = grid",
       "ok": true,
-      "detail": "Grid 51 × 52 vs 51x52"
+      "detail": "Grid 48 × 49 vs 48x49"
     },
     {
       "lang": "en",
       "name": "multi-pass cells/preserve-ratio: status mixed cells = engine count",
       "ok": true,
-      "detail": "124 cells still mixed vs 124"
+      "detail": "No mixed cell vs 0"
     },
     {
       "lang": "en",
       "name": "multi-pass cells/preserve-ratio: inserted cols/rows reported",
       "ok": true,
-      "detail": "[\"10 passes\",\"124 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"] inserted 0/3"
+      "detail": "[\"4 passes\",\"No mixed cell\",\"Grid 48 × 49\",\"1 row inserted\"] inserted 0/1"
     },
     {
       "lang": "en",
       "name": "multi-pass cells/preserve-ratio: inserted text counts",
       "ok": true,
-      "detail": "[\"10 passes\",\"124 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"]"
+      "detail": "[\"4 passes\",\"No mixed cell\",\"Grid 48 × 49\",\"1 row inserted\"]"
     },
     {
       "lang": "en",
@@ -1120,7 +1120,7 @@
       "lang": "en",
       "name": "added swatch is labelled \"added\"",
       "ok": true,
-      "detail": "#4BAF50 | #1A162A | #267441 | #81D76D | #1D392D | #FCCC3C | #FAFBF4 | #FDF090 | #4D8C51 | #FFE777 | #DE3A3C | #403C3A | #D1D1D0 | #4F73E5 | #FE8574 | #4C142C | #FF00AA, added"
+      "detail": "#4BAF4F | #1A162B | #267441 | #81D76D | #FCCC3A | #1E392D | #FBFBF4 | #FDED8B | #DE3A3C | #4A8E51 | #4F73E5 | #D3D3D3 | #47443F | #FE8574 | #708F4D | #4C142C | #FF00AA, added"
     },
     {
       "lang": "en",
@@ -1138,7 +1138,7 @@
       "lang": "en",
       "name": "colour edited",
       "ok": true,
-      "detail": "#4BAF50 | #1A162A | #267441 | #81D76D | #1D392D | #FCCC3C | #FAFBF4 | #FDF090 | #4D8C51 | #FFE777 | #DE3A3C | #403C3A | #D1D1D0 | #4F73E5 | #FE8574 | #4C142C | #00CCAA, added"
+      "detail": "#4BAF4F | #1A162B | #267441 | #81D76D | #FCCC3A | #1E392D | #FBFBF4 | #FDED8B | #DE3A3C | #4A8E51 | #4F73E5 | #D3D3D3 | #47443F | #FE8574 | #708F4D | #4C142C | #00CCAA, added"
     },
     {
       "lang": "en",
@@ -1168,7 +1168,7 @@
       "lang": "en",
       "name": "export section is under the \"undo all\" button",
       "ok": true,
-      "detail": "742.984375 > 703.484375"
+      "detail": "910.984375 > 871.484375"
     },
     {
       "lang": "en",
@@ -1198,7 +1198,7 @@
       "lang": "en",
       "name": "palette export hex: content",
       "ok": true,
-      "detail": "4baf50\n1a162a\n267441\n81d76d\n1d392d\nfccc3"
+      "detail": "4baf4f\n1a162b\n267441\n81d76d\nfccc3a\n1e392"
     },
     {
       "lang": "en",
@@ -1210,7 +1210,7 @@
       "lang": "en",
       "name": "palette export pal: content",
       "ok": true,
-      "detail": "JASC-PAL\r\n0100\r\n16\r\n75 175 80\r\n26 22 42\r"
+      "detail": "JASC-PAL\r\n0100\r\n16\r\n75 175 79\r\n26 22 43\r"
     },
     {
       "lang": "en",
@@ -1222,7 +1222,7 @@
       "lang": "en",
       "name": "PNG export: size = grid size",
       "ok": true,
-      "detail": "51x49 vs 51x49"
+      "detail": "48x48 vs 48x48"
     },
     {
       "lang": "en",
@@ -1324,7 +1324,7 @@
       "lang": "engine",
       "name": "multi-pass (free cells) leaves fewer mixed cells than the uniform grid on the degraded image",
       "ok": true,
-      "detail": "[388,180]"
+      "detail": "[313,0]"
     },
     {
       "lang": "engine",
@@ -1342,7 +1342,7 @@
       "lang": "perf",
       "name": "multi-pass on 512x512 stays under 2 s in the browser (median)",
       "ok": true,
-      "detail": "131 ms"
+      "detail": "82 ms"
     },
     {
       "lang": "",
@@ -1375,8 +1375,8 @@
       "viewport.readout.alpha"
     ],
     "visibleStringCount": {
-      "fr": 176,
-      "en": 176
+      "fr": 172,
+      "en": 172
     },
     "imageRestoredAfterReload": false,
     "sweep": [
@@ -1387,7 +1387,7 @@
         "grid": "47x48",
         "passes": 0,
         "mixedReported": null,
-        "mixedRecount": 388,
+        "mixedRecount": 313,
         "cells": 2256,
         "xEdges": {
           "recall": 0.574,
@@ -1403,267 +1403,267 @@
         "image": "degraded (blur+noise+JPEG)",
         "tolerance": 0.95,
         "mode": "lines",
-        "grid": "51x49",
-        "passes": 6,
-        "mixedReported": 192,
-        "mixedRecount": 246,
-        "cells": 2499,
+        "grid": "48x48",
+        "passes": 3,
+        "mixedReported": 1,
+        "mixedRecount": 1,
+        "cells": 2304,
         "xEdges": {
-          "recall": 0.894,
-          "spurious": 8
+          "recall": 1,
+          "spurious": 0
         },
         "yEdges": {
-          "recall": 0.851,
-          "spurious": 8
+          "recall": 0.979,
+          "spurious": 1
         },
-        "accuracy": null
+        "accuracy": 0.9991
       },
       {
         "image": "degraded (blur+noise+JPEG)",
         "tolerance": 0.95,
         "mode": "cells",
-        "grid": "51x49",
-        "passes": 10,
-        "mixedReported": 124,
-        "mixedRecount": 180,
-        "cells": 2499,
-        "xEdges": {
-          "recall": 0.894,
-          "spurious": 8
-        },
-        "yEdges": {
-          "recall": 0.851,
-          "spurious": 8
-        },
-        "accuracy": null
-      },
-      {
-        "image": "degraded (blur+noise+JPEG)",
-        "tolerance": 0.85,
-        "mode": "uniform",
-        "grid": "47x48",
-        "passes": 0,
-        "mixedReported": null,
-        "mixedRecount": 230,
-        "cells": 2256,
-        "xEdges": {
-          "recall": 0.574,
-          "spurious": 19
-        },
-        "yEdges": {
-          "recall": 0.723,
-          "spurious": 13
-        },
-        "accuracy": null
-      },
-      {
-        "image": "degraded (blur+noise+JPEG)",
-        "tolerance": 0.85,
-        "mode": "lines",
-        "grid": "50x49",
-        "passes": 6,
-        "mixedReported": 88,
-        "mixedRecount": 125,
-        "cells": 2450,
-        "xEdges": {
-          "recall": 0.894,
-          "spurious": 7
-        },
-        "yEdges": {
-          "recall": 0.851,
-          "spurious": 8
-        },
-        "accuracy": null
-      },
-      {
-        "image": "degraded (blur+noise+JPEG)",
-        "tolerance": 0.85,
-        "mode": "cells",
-        "grid": "50x49",
-        "passes": 10,
-        "mixedReported": 13,
-        "mixedRecount": 71,
-        "cells": 2450,
-        "xEdges": {
-          "recall": 0.894,
-          "spurious": 7
-        },
-        "yEdges": {
-          "recall": 0.851,
-          "spurious": 8
-        },
-        "accuracy": null
-      },
-      {
-        "image": "degraded (blur+noise+JPEG)",
-        "tolerance": 0.75,
-        "mode": "uniform",
-        "grid": "47x48",
-        "passes": 0,
-        "mixedReported": null,
-        "mixedRecount": 182,
-        "cells": 2256,
-        "xEdges": {
-          "recall": 0.574,
-          "spurious": 19
-        },
-        "yEdges": {
-          "recall": 0.723,
-          "spurious": 13
-        },
-        "accuracy": null
-      },
-      {
-        "image": "degraded (blur+noise+JPEG)",
-        "tolerance": 0.75,
-        "mode": "lines",
-        "grid": "49x49",
-        "passes": 6,
-        "mixedReported": 37,
-        "mixedRecount": 44,
-        "cells": 2401,
-        "xEdges": {
-          "recall": 0.894,
-          "spurious": 6
-        },
-        "yEdges": {
-          "recall": 0.851,
-          "spurious": 8
-        },
-        "accuracy": null
-      },
-      {
-        "image": "degraded (blur+noise+JPEG)",
-        "tolerance": 0.75,
-        "mode": "cells",
-        "grid": "49x49",
-        "passes": 10,
-        "mixedReported": 6,
-        "mixedRecount": 25,
-        "cells": 2401,
-        "xEdges": {
-          "recall": 0.894,
-          "spurious": 6
-        },
-        "yEdges": {
-          "recall": 0.851,
-          "spurious": 8
-        },
-        "accuracy": null
-      },
-      {
-        "image": "soft (blur only)",
-        "tolerance": 0.95,
-        "mode": "uniform",
-        "grid": "48x50",
-        "passes": 0,
-        "mixedReported": null,
-        "mixedRecount": 324,
-        "cells": 2400,
-        "xEdges": {
-          "recall": 0.851,
-          "spurious": 8
-        },
-        "yEdges": {
-          "recall": 0.596,
-          "spurious": 21
-        },
-        "accuracy": null
-      },
-      {
-        "image": "soft (blur only)",
-        "tolerance": 0.95,
-        "mode": "lines",
-        "grid": "49x49",
-        "passes": 4,
-        "mixedReported": 54,
-        "mixedRecount": 54,
-        "cells": 2401,
-        "xEdges": {
-          "recall": 0.936,
-          "spurious": 4
-        },
-        "yEdges": {
-          "recall": 0.809,
-          "spurious": 10
-        },
-        "accuracy": null
-      },
-      {
-        "image": "soft (blur only)",
-        "tolerance": 0.95,
-        "mode": "cells",
-        "grid": "49x49",
-        "passes": 7,
-        "mixedReported": 30,
-        "mixedRecount": 30,
-        "cells": 2401,
-        "xEdges": {
-          "recall": 0.936,
-          "spurious": 4
-        },
-        "yEdges": {
-          "recall": 0.809,
-          "spurious": 10
-        },
-        "accuracy": null
-      },
-      {
-        "image": "soft (blur only)",
-        "tolerance": 0.85,
-        "mode": "uniform",
-        "grid": "48x50",
-        "passes": 0,
-        "mixedReported": null,
-        "mixedRecount": 187,
-        "cells": 2400,
-        "xEdges": {
-          "recall": 0.851,
-          "spurious": 8
-        },
-        "yEdges": {
-          "recall": 0.596,
-          "spurious": 21
-        },
-        "accuracy": null
-      },
-      {
-        "image": "soft (blur only)",
-        "tolerance": 0.85,
-        "mode": "lines",
-        "grid": "48x49",
-        "passes": 4,
-        "mixedReported": 20,
-        "mixedRecount": 20,
-        "cells": 2352,
-        "xEdges": {
-          "recall": 0.936,
-          "spurious": 3
-        },
-        "yEdges": {
-          "recall": 0.809,
-          "spurious": 10
-        },
-        "accuracy": null
-      },
-      {
-        "image": "soft (blur only)",
-        "tolerance": 0.85,
-        "mode": "cells",
-        "grid": "48x49",
-        "passes": 7,
+        "grid": "48x48",
+        "passes": 5,
         "mixedReported": 0,
         "mixedRecount": 0,
-        "cells": 2352,
+        "cells": 2304,
         "xEdges": {
-          "recall": 0.936,
-          "spurious": 3
+          "recall": 1,
+          "spurious": 0
         },
         "yEdges": {
-          "recall": 0.809,
-          "spurious": 10
+          "recall": 0.979,
+          "spurious": 1
+        },
+        "accuracy": 0.9991
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.85,
+        "mode": "uniform",
+        "grid": "47x48",
+        "passes": 0,
+        "mixedReported": null,
+        "mixedRecount": 163,
+        "cells": 2256,
+        "xEdges": {
+          "recall": 0.574,
+          "spurious": 19
+        },
+        "yEdges": {
+          "recall": 0.723,
+          "spurious": 13
         },
         "accuracy": null
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.85,
+        "mode": "lines",
+        "grid": "48x48",
+        "passes": 3,
+        "mixedReported": 0,
+        "mixedRecount": 0,
+        "cells": 2304,
+        "xEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "yEdges": {
+          "recall": 0.979,
+          "spurious": 1
+        },
+        "accuracy": 0.9991
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.85,
+        "mode": "cells",
+        "grid": "48x48",
+        "passes": 3,
+        "mixedReported": 0,
+        "mixedRecount": 0,
+        "cells": 2304,
+        "xEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "yEdges": {
+          "recall": 0.979,
+          "spurious": 1
+        },
+        "accuracy": 0.9991
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.75,
+        "mode": "uniform",
+        "grid": "47x48",
+        "passes": 0,
+        "mixedReported": null,
+        "mixedRecount": 89,
+        "cells": 2256,
+        "xEdges": {
+          "recall": 0.574,
+          "spurious": 19
+        },
+        "yEdges": {
+          "recall": 0.723,
+          "spurious": 13
+        },
+        "accuracy": null
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.75,
+        "mode": "lines",
+        "grid": "48x48",
+        "passes": 3,
+        "mixedReported": 0,
+        "mixedRecount": 0,
+        "cells": 2304,
+        "xEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "yEdges": {
+          "recall": 0.979,
+          "spurious": 1
+        },
+        "accuracy": 0.9991
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.75,
+        "mode": "cells",
+        "grid": "48x48",
+        "passes": 3,
+        "mixedReported": 0,
+        "mixedRecount": 0,
+        "cells": 2304,
+        "xEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "yEdges": {
+          "recall": 0.979,
+          "spurious": 1
+        },
+        "accuracy": 0.9991
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.95,
+        "mode": "uniform",
+        "grid": "48x50",
+        "passes": 0,
+        "mixedReported": null,
+        "mixedRecount": 306,
+        "cells": 2400,
+        "xEdges": {
+          "recall": 0.851,
+          "spurious": 8
+        },
+        "yEdges": {
+          "recall": 0.596,
+          "spurious": 21
+        },
+        "accuracy": null
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.95,
+        "mode": "lines",
+        "grid": "48x48",
+        "passes": 3,
+        "mixedReported": 0,
+        "mixedRecount": 0,
+        "cells": 2304,
+        "xEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "yEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "accuracy": 0.9996
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.95,
+        "mode": "cells",
+        "grid": "48x48",
+        "passes": 3,
+        "mixedReported": 0,
+        "mixedRecount": 0,
+        "cells": 2304,
+        "xEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "yEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "accuracy": 0.9996
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.85,
+        "mode": "uniform",
+        "grid": "48x50",
+        "passes": 0,
+        "mixedReported": null,
+        "mixedRecount": 160,
+        "cells": 2400,
+        "xEdges": {
+          "recall": 0.851,
+          "spurious": 8
+        },
+        "yEdges": {
+          "recall": 0.596,
+          "spurious": 21
+        },
+        "accuracy": null
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.85,
+        "mode": "lines",
+        "grid": "48x48",
+        "passes": 3,
+        "mixedReported": 0,
+        "mixedRecount": 0,
+        "cells": 2304,
+        "xEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "yEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "accuracy": 0.9996
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.85,
+        "mode": "cells",
+        "grid": "48x48",
+        "passes": 3,
+        "mixedReported": 0,
+        "mixedRecount": 0,
+        "cells": 2304,
+        "xEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "yEdges": {
+          "recall": 1,
+          "spurious": 0
+        },
+        "accuracy": 0.9996
       },
       {
         "image": "soft (blur only)",
@@ -1672,7 +1672,7 @@
         "grid": "48x50",
         "passes": 0,
         "mixedReported": null,
-        "mixedRecount": 143,
+        "mixedRecount": 84,
         "cells": 2400,
         "xEdges": {
           "recall": 0.851,
@@ -1689,93 +1689,93 @@
         "tolerance": 0.75,
         "mode": "lines",
         "grid": "48x48",
-        "passes": 4,
+        "passes": 3,
         "mixedReported": 0,
         "mixedRecount": 0,
         "cells": 2304,
         "xEdges": {
-          "recall": 0.936,
-          "spurious": 3
+          "recall": 1,
+          "spurious": 0
         },
         "yEdges": {
-          "recall": 0.809,
-          "spurious": 9
+          "recall": 1,
+          "spurious": 0
         },
-        "accuracy": 0.8724
+        "accuracy": 0.9996
       },
       {
         "image": "soft (blur only)",
         "tolerance": 0.75,
         "mode": "cells",
         "grid": "48x48",
-        "passes": 4,
+        "passes": 3,
         "mixedReported": 0,
         "mixedRecount": 0,
         "cells": 2304,
         "xEdges": {
-          "recall": 0.936,
-          "spurious": 3
+          "recall": 1,
+          "spurious": 0
         },
         "yEdges": {
-          "recall": 0.809,
-          "spurious": 9
+          "recall": 1,
+          "spurious": 0
         },
-        "accuracy": 0.8724
+        "accuracy": 0.9996
       }
     ],
     "performance512": {
       "browserMs": {
-        "setImage": 122.69999999995343,
+        "setImage": 91.89999999999418,
         "uniform": {
-          "median": 17,
-          "min": 12,
-          "max": 37
+          "median": 21,
+          "min": 11,
+          "max": 33
         },
         "multipass lines keep-all": {
-          "median": 94,
-          "min": 78,
-          "max": 108
+          "median": 71,
+          "min": 66,
+          "max": 160
         },
         "multipass lines preserve-ratio": {
-          "median": 78,
-          "min": 67,
-          "max": 106
+          "median": 73,
+          "min": 61,
+          "max": 78
         },
         "multipass cells keep-all": {
-          "median": 131,
-          "min": 80,
-          "max": 161
+          "median": 71,
+          "min": 58,
+          "max": 79
         },
         "multipass cells preserve-ratio, 32 passes, 99%": {
-          "median": 96,
-          "min": 84,
-          "max": 121
+          "median": 82,
+          "min": 80,
+          "max": 93
         }
       },
       "engineNodeMs": {
         "uniform": {
-          "median": 10,
-          "min": 9,
-          "max": 10
+          "median": 7,
+          "min": 6,
+          "max": 14
         },
         "multipass lines keep-all": {
-          "median": 144,
-          "min": 93,
-          "max": 147
+          "median": 72,
+          "min": 70,
+          "max": 77
         },
         "multipass cells preserve-ratio, 32 passes, 99%": {
-          "median": 96,
-          "min": 94,
-          "max": 103
+          "median": 78,
+          "min": 62,
+          "max": 81
         }
       }
     },
-    "shotsTotalBytes": 1128807
+    "shotsTotalBytes": 1117940
   },
   "shots": [
     {
       "file": "docs/screenshots/2.1.0/fr-01-initial.png",
-      "bytes": 192252
+      "bytes": 196087
     },
     {
       "file": "docs/screenshots/2.1.0/fr-04-uniform-overlay-zoom.png",
@@ -1783,15 +1783,15 @@
     },
     {
       "file": "docs/screenshots/2.1.0/fr-05-multipass-lines-overlay-zoom.png",
-      "bytes": 32631
+      "bytes": 31980
     },
     {
       "file": "docs/screenshots/2.1.0/fr-05b-multipass-settings-status.png",
-      "bytes": 67809
+      "bytes": 66463
     },
     {
       "file": "docs/screenshots/2.1.0/fr-05c-multipass-cells-preserve-overlay-zoom.png",
-      "bytes": 38971
+      "bytes": 32259
     },
     {
       "file": "docs/screenshots/2.1.0/fr-06-accordions-collapsed.png",
@@ -1799,15 +1799,15 @@
     },
     {
       "file": "docs/screenshots/2.1.0/fr-07-preset-save-modal.png",
-      "bytes": 69485
+      "bytes": 68689
     },
     {
       "file": "docs/screenshots/2.1.0/fr-08-palette-export.png",
-      "bytes": 136779
+      "bytes": 136962
     },
     {
       "file": "docs/screenshots/2.1.0/en-01-initial.png",
-      "bytes": 178456
+      "bytes": 182742
     },
     {
       "file": "docs/screenshots/2.1.0/en-04-uniform-overlay-zoom.png",
@@ -1815,15 +1815,15 @@
     },
     {
       "file": "docs/screenshots/2.1.0/en-05-multipass-lines-overlay-zoom.png",
-      "bytes": 32631
+      "bytes": 31980
     },
     {
       "file": "docs/screenshots/2.1.0/en-05b-multipass-settings-status.png",
-      "bytes": 65185
+      "bytes": 64353
     },
     {
       "file": "docs/screenshots/2.1.0/en-05c-multipass-cells-preserve-overlay-zoom.png",
-      "bytes": 38971
+      "bytes": 32259
     },
     {
       "file": "docs/screenshots/2.1.0/en-06-accordions-collapsed.png",
@@ -1831,11 +1831,11 @@
     },
     {
       "file": "docs/screenshots/2.1.0/en-07-preset-save-modal.png",
-      "bytes": 65440
+      "bytes": 64601
     },
     {
       "file": "docs/screenshots/2.1.0/en-08-palette-export.png",
-      "bytes": 121040
+      "bytes": 120408
     }
   ],
   "quality": {
@@ -1847,7 +1847,7 @@
     },
     "fr.nonuniform.uniform": {
       "grid": "47x48",
-      "uncleanCells": 388,
+      "uncleanCells": 313,
       "cells": 2256,
       "xEdges": {
         "recall": 0.574,
@@ -1860,97 +1860,97 @@
       "accuracy": null
     },
     "fr.nonuniform.multipass.lines/keep-all": {
-      "grid": "51x49",
-      "passes": 6,
-      "uncleanCells": 191,
-      "uncleanCellsRecount": 246,
-      "cells": 2499,
+      "grid": "48x48",
+      "passes": 2,
+      "uncleanCells": 1,
+      "uncleanCellsRecount": 1,
+      "cells": 2304,
       "insertedColumns": 0,
       "insertedRows": 0,
       "xEdges": {
-        "recall": 0.894,
-        "spurious": 8
+        "recall": 1,
+        "spurious": 0
       },
       "yEdges": {
-        "recall": 0.851,
-        "spurious": 8
+        "recall": 0.979,
+        "spurious": 1
       },
-      "accuracy": null,
+      "accuracy": 0.9991,
       "status": [
-        "6 passes",
-        "191 cellules encore mélangées",
-        "Grille 51 × 49"
+        "2 passes",
+        "1 cellule encore mélangée",
+        "Grille 48 × 48"
       ]
     },
     "fr.nonuniform.multipass.cells/keep-all": {
-      "grid": "51x49",
-      "passes": 10,
-      "uncleanCells": 124,
-      "uncleanCellsRecount": 180,
-      "cells": 2499,
+      "grid": "48x48",
+      "passes": 4,
+      "uncleanCells": 0,
+      "uncleanCellsRecount": 0,
+      "cells": 2304,
       "insertedColumns": 0,
       "insertedRows": 0,
       "xEdges": {
-        "recall": 0.894,
-        "spurious": 8
+        "recall": 1,
+        "spurious": 0
       },
       "yEdges": {
-        "recall": 0.851,
-        "spurious": 8
+        "recall": 0.979,
+        "spurious": 1
       },
-      "accuracy": null,
+      "accuracy": 0.9991,
       "status": [
-        "10 passes",
-        "124 cellules encore mélangées",
-        "Grille 51 × 49"
+        "4 passes",
+        "Aucune cellule mélangée",
+        "Grille 48 × 48"
       ]
     },
     "fr.nonuniform.multipass.lines/preserve-ratio": {
-      "grid": "51x52",
-      "passes": 6,
-      "uncleanCells": 193,
-      "uncleanCellsRecount": 247,
-      "cells": 2652,
+      "grid": "48x49",
+      "passes": 2,
+      "uncleanCells": 1,
+      "uncleanCellsRecount": 1,
+      "cells": 2352,
       "insertedColumns": 0,
-      "insertedRows": 3,
+      "insertedRows": 1,
       "xEdges": {
-        "recall": 0.894,
-        "spurious": 8
+        "recall": 1,
+        "spurious": 0
       },
       "yEdges": {
-        "recall": 0.872,
-        "spurious": 10
+        "recall": 0.979,
+        "spurious": 2
       },
       "accuracy": null,
       "status": [
-        "6 passes",
-        "193 cellules encore mélangées",
-        "Grille 51 × 52",
-        "3 lignes insérées"
+        "2 passes",
+        "1 cellule encore mélangée",
+        "Grille 48 × 49",
+        "1 ligne insérée"
       ]
     },
     "fr.nonuniform.multipass.cells/preserve-ratio": {
-      "grid": "51x52",
-      "passes": 10,
-      "uncleanCells": 124,
-      "uncleanCellsRecount": 181,
-      "cells": 2652,
+      "grid": "48x49",
+      "passes": 4,
+      "uncleanCells": 0,
+      "uncleanCellsRecount": 0,
+      "cells": 2352,
       "insertedColumns": 0,
-      "insertedRows": 3,
+      "insertedRows": 1,
       "xEdges": {
-        "recall": 0.894,
-        "spurious": 8
+        "recall": 1,
+        "spurious": 0
       },
       "yEdges": {
-        "recall": 0.872,
-        "spurious": 10
+        "recall": 0.979,
+        "spurious": 2
       },
       "accuracy": null,
       "status": [
-        "10 passes",
-        "124 cellules encore mélangées",
-        "Grille 51 × 52",
-        "3 lignes insérées"
+        "4 passes",
+        "Aucune cellule mélangée",
+        "Grille 48 × 49",
+        "1 ligne insérée"
       ]
     },
     "fr.uniform8": {
@@ -1968,7 +1968,7 @@
     },
     "en.nonuniform.uniform": {
       "grid": "47x48",
-      "uncleanCells": 388,
+      "uncleanCells": 313,
       "cells": 2256,
       "xEdges": {
         "recall": 0.574,
@@ -1981,97 +1981,97 @@
       "accuracy": null
     },
     "en.nonuniform.multipass.lines/keep-all": {
-      "grid": "51x49",
-      "passes": 6,
-      "uncleanCells": 191,
-      "uncleanCellsRecount": 246,
-      "cells": 2499,
+      "grid": "48x48",
+      "passes": 2,
+      "uncleanCells": 1,
+      "uncleanCellsRecount": 1,
+      "cells": 2304,
       "insertedColumns": 0,
       "insertedRows": 0,
       "xEdges": {
-        "recall": 0.894,
-        "spurious": 8
+        "recall": 1,
+        "spurious": 0
       },
       "yEdges": {
-        "recall": 0.851,
-        "spurious": 8
+        "recall": 0.979,
+        "spurious": 1
       },
-      "accuracy": null,
+      "accuracy": 0.9991,
       "status": [
-        "6 passes",
-        "191 cells still mixed",
-        "Grid 51 × 49"
+        "2 passes",
+        "1 cell still mixed",
+        "Grid 48 × 48"
       ]
     },
     "en.nonuniform.multipass.cells/keep-all": {
-      "grid": "51x49",
-      "passes": 10,
-      "uncleanCells": 124,
-      "uncleanCellsRecount": 180,
-      "cells": 2499,
+      "grid": "48x48",
+      "passes": 4,
+      "uncleanCells": 0,
+      "uncleanCellsRecount": 0,
+      "cells": 2304,
       "insertedColumns": 0,
       "insertedRows": 0,
       "xEdges": {
-        "recall": 0.894,
-        "spurious": 8
+        "recall": 1,
+        "spurious": 0
       },
       "yEdges": {
-        "recall": 0.851,
-        "spurious": 8
+        "recall": 0.979,
+        "spurious": 1
       },
-      "accuracy": null,
+      "accuracy": 0.9991,
       "status": [
-        "10 passes",
-        "124 cells still mixed",
-        "Grid 51 × 49"
+        "4 passes",
+        "No mixed cell",
+        "Grid 48 × 48"
       ]
     },
     "en.nonuniform.multipass.lines/preserve-ratio": {
-      "grid": "51x52",
-      "passes": 6,
-      "uncleanCells": 193,
-      "uncleanCellsRecount": 247,
-      "cells": 2652,
+      "grid": "48x49",
+      "passes": 2,
+      "uncleanCells": 1,
+      "uncleanCellsRecount": 1,
+      "cells": 2352,
       "insertedColumns": 0,
-      "insertedRows": 3,
+      "insertedRows": 1,
       "xEdges": {
-        "recall": 0.894,
-        "spurious": 8
+        "recall": 1,
+        "spurious": 0
       },
       "yEdges": {
-        "recall": 0.872,
-        "spurious": 10
+        "recall": 0.979,
+        "spurious": 2
       },
       "accuracy": null,
       "status": [
-        "6 passes",
-        "193 cells still mixed",
-        "Grid 51 × 52",
-        "3 rows inserted"
+        "2 passes",
+        "1 cell still mixed",
+        "Grid 48 × 49",
+        "1 row inserted"
       ]
     },
     "en.nonuniform.multipass.cells/preserve-ratio": {
-      "grid": "51x52",
-      "passes": 10,
-      "uncleanCells": 124,
-      "uncleanCellsRecount": 181,
-      "cells": 2652,
+      "grid": "48x49",
+      "passes": 4,
+      "uncleanCells": 0,
+      "uncleanCellsRecount": 0,
+      "cells": 2352,
       "insertedColumns": 0,
-      "insertedRows": 3,
+      "insertedRows": 1,
       "xEdges": {
-        "recall": 0.894,
-        "spurious": 8
+        "recall": 1,
+        "spurious": 0
       },
       "yEdges": {
-        "recall": 0.872,
-        "spurious": 10
+        "recall": 0.979,
+        "spurious": 2
       },
       "accuracy": null,
       "status": [
-        "10 passes",
-        "124 cells still mixed",
-        "Grid 51 × 52",
-        "3 rows inserted"
+        "4 passes",
+        "No mixed cell",
+        "Grid 48 × 49",
+        "1 row inserted"
       ]
     },
     "en.uniform8": {

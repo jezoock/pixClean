@@ -1,6 +1,6 @@
 {
   "name": "pixelclean",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "PixelClean — a pixel art cleaner (grid detection, anti-mixel sampling, palette reduction) as a light-DOM web component, <pc-editor>, built with Stencil and dot-stash.",
