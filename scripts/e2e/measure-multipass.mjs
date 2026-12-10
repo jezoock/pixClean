@@ -11,9 +11,10 @@
 //   other set;
 // - exact: share of the 48 x 48 cells whose colour is the truth's (nearest truth colour, transparency included), when
 //   the grid (without inserted lines) is 48 x 48;
-// - centre: the same, read at the centre of every true cell, for a grid of any size;
+// - centre: the same, read at the centre of every true cell, for a grid of any size (the clean x8 sprite has the same
+//   48 x 48 map, with cells of 8 px);
 // - mixed: `uncleanCells` (multi-pass) and the recount of `countUncleanCells` on the returned geometry (all modes);
-// - ms: time of one run.
+// - ms: median time of 5 runs.
 // Then the median time of 7 runs on a 512 x 512 resampling of the JPEG fixture (period 512 / 48).
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -99,13 +100,13 @@ function exactAccuracy(core) {
   return good / truth.size ** 2;
 }
 
-function centreAccuracy(r) {
+function centreAccuracy(r, edges) {
   const cellOf = (bounds, v) => Math.max(0, Math.min(bounds.length - 2, bounds.findIndex(b => b > v) - 1));
   let good = 0;
   for (let y = 0; y < truth.size; y++)
     for (let x = 0; x < truth.size; x++) {
-      const gx = cellOf(r.grid.xs, (truth.xs[x] + truth.xs[x + 1]) / 2);
-      const gy = cellOf(r.grid.ys, (truth.ys[y] + truth.ys[y + 1]) / 2);
+      const gx = cellOf(r.grid.xs, (edges.xs[x] + edges.xs[x + 1]) / 2);
+      const gy = cellOf(r.grid.ys, (edges.ys[y] + edges.ys[y + 1]) / 2);
       if (letterOf(r.image.data, (gy * r.gridWidth + gx) * 4) === truth.map[y][x]) good++;
     }
   return good / truth.size ** 2;
@@ -124,12 +125,16 @@ for (const { name, source, edges } of fixtures) {
       ['lines preserve-ratio', { recompute: 'multipass', multipass: { adapt: 'lines', tolerance, extra: 'preserve-ratio' } }],
       ['cells preserve-ratio', { recompute: 'multipass', multipass: { adapt: 'cells', tolerance, extra: 'preserve-ratio' } }],
     ]) {
-      const start = performance.now();
-      const r = processPixelArt(source, { pixelSize, offsetX, offsetY, grid });
-      const ms = performance.now() - start;
+      const times = [];
+      let r;
+      for (let i = 0; i < 5; i++) {
+        const start = performance.now();
+        r = processPixelArt(source, { pixelSize, offsetX, offsetY, grid });
+        times.push(performance.now() - start);
+      }
+      times.sort((a, b) => a - b);
       const core = withoutInserted(r);
       const error = edgeError(core.xs, core.ys, edges);
-      const sprite = edges === truth;
       rows.push({
         fixture: name,
         tolerance,
@@ -138,12 +143,12 @@ for (const { name, source, edges } of fixtures) {
         inserted: `${r.grid.insertedColumns.length}/${r.grid.insertedRows.length}`,
         edgeMean: Number(error.mean.toFixed(2)),
         edgeMax: error.max,
-        exact: sprite ? percent(exactAccuracy(core)) : 'n/a',
-        centre: sprite ? percent(centreAccuracy(r)) : 'n/a',
+        exact: percent(exactAccuracy(core)),
+        centre: percent(centreAccuracy(r, edges)),
         reported: r.grid.uncleanCells,
         recount: countUncleanCells(source, r.grid, tolerance, metric, 128),
         passes: r.grid.passes,
-        ms: Math.round(ms),
+        ms: Math.round(times[2]),
       });
     }
   }
