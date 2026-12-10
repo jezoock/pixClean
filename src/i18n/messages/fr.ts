@@ -93,7 +93,8 @@ export const fr: Messages = {
   'grid.cleanTolerance': 'Tolérance de propreté',
   'grid.cleanToleranceHint': 'Une cellule est propre quand au moins cette part de ses pixels est d’une seule couleur. Baissez-la pour les images floues ou bruitées.',
   'grid.maxPasses': 'Passes maximum',
-  'grid.maxPassesHint': 'Nombre maximal de passes d’affinage (1 à 32) : le calcul s’arrête avant dès que plus rien ne bouge.',
+  'grid.maxPassesHint':
+    'Nombre maximal de passes de chaque étape d’affinage (1 à 32) : la grille irrégulière, puis les cellules libres (le total affiché peut donc être plus élevé). Le calcul s’arrête avant dès que plus rien ne bouge.',
   'grid.extra': 'Pixels en trop',
   'grid.extraHint':
     'Quand l’affinage coupe ou fusionne des colonnes ou des lignes, la grille change de taille. Tout garder : toutes les colonnes et lignes restent, l’image peut être étirée. Conserver le ratio : des colonnes ou lignes voisines sont dupliquées pour garder les proportions de la source.',

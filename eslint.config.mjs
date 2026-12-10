@@ -45,8 +45,8 @@ export default defineConfig(
     },
   },
   {
-    // The browser tests also run functions in the page (page.evaluate()), and the fixtures are pages.
-    files: ['test/browser/**/*.{js,mjs,ts}'],
+    // The browser tests and the e2e driver also run functions in the page (page.evaluate()), and the fixtures are pages.
+    files: ['test/browser/**/*.{js,mjs,ts}', 'scripts/e2e/run-e2e.mjs'],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },
     },

@@ -104,7 +104,8 @@ export const en = {
   'grid.cleanTolerance': 'Cleanliness tolerance',
   'grid.cleanToleranceHint': 'A cell is clean when at least this share of its pixels have one colour. Lower it for blurred or noisy images.',
   'grid.maxPasses': 'Maximum passes',
-  'grid.maxPassesHint': 'Upper bound of the refinement passes (1 to 32): it stops earlier once nothing moves.',
+  'grid.maxPassesHint':
+    'Upper bound of the passes of each refinement step (1 to 32): the irregular grid, then the free cells (the total shown can be higher). It stops earlier once nothing moves.',
   'grid.extra': 'Extra pixels',
   'grid.extraHint':
     'When refining splits or merges columns or rows, the grid changes size. Keep all: every column and row stays, the image may be stretched. Preserve the ratio: neighbouring columns or rows are duplicated so that the proportions of the source are kept.',
