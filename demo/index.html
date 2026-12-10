@@ -10,13 +10,45 @@
       body {
         height: 100%;
         margin: 0;
+        background: #11131a;
       }
 
+      /* The bar of the demo: the language switch, in the dark look of the editor (a host page styles its own bar). */
       .demo-nav {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        box-sizing: border-box;
         height: 2rem;
         padding: 0 1rem;
-        line-height: 2rem;
+        border-bottom: 1px solid #2c3144;
+        background: #0b0e17;
+        color: #c7cee0;
         font-family: system-ui, sans-serif;
+        font-size: 0.8125rem;
+      }
+
+      .demo-nav a {
+        color: #839eff;
+      }
+
+      .demo-nav a:hover {
+        color: #a9bbff;
+      }
+
+      .demo-nav select {
+        padding: 0.125rem 0.375rem;
+        border: 1px solid #5a6488;
+        border-radius: 0.25rem;
+        background: #181b25;
+        color: #eef1f8;
+        font: inherit;
+      }
+
+      .demo-nav select:focus-visible,
+      .demo-nav a:focus-visible {
+        outline: 2px solid #6c8cff;
+        outline-offset: 2px;
       }
 
       pc-editor {

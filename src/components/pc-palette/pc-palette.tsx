@@ -44,8 +44,15 @@ import {
 } from './palette-model';
 import type { PaletteHighlightDetail, PaletteSettings, PickedColor, Swatch } from './palette-model';
 
-/** What the next render moves the keyboard focus to (the element it acts on is only there after the render). */
-type PendingFocus = 'swatch';
+/**
+ * What a render moves the keyboard focus to once the element is there (an added colour only exists when the engine has
+ * answered, a deleted one is gone then): the selected swatch (or the first), a given swatch, or the swatch that took the
+ * place of a deleted one (the last when it was the last, the Add button when none is left).
+ */
+type PendingFocus = { kind: 'selected' } | { kind: 'swatch'; id: string; until: number } | { kind: 'after-delete'; index: number; count: number; until: number };
+
+/** How long (ms) a focus request waits for the engine result it depends on. */
+const FOCUS_WAIT = 3000;
 
 /** The dialog that is open: a colour to add or to edit (`hex` is the one it starts with), or the confirmation of an action. */
 type PaletteDialog = { kind: 'add'; hex: string } | { kind: 'edit' | 'delete' | 'reset'; id: string } | { kind: 'resetAll' };
@@ -190,11 +197,53 @@ export class PcPalette {
     if (label && shown !== undefined && shown !== label) select.dispatchEvent(new CustomEvent('change', { bubbles: true }));
   }
 
-  /** Moves the focus where the last action asked for: the selected swatch (or the first one). */
+  /** Moves the focus where the last action asked for, as soon as its target is rendered (else after the next render). */
   private applyPendingFocus() {
-    if (!this.pendingFocus) return;
+    const pending = this.pendingFocus;
+    if (!pending) return;
+    const buttons = this.swatchButtons();
+    if (pending.kind === 'selected') {
+      this.pendingFocus = null;
+      this.focusSwatch(this.selectedId ?? undefined);
+      return;
+    }
+    if (Date.now() > pending.until) {
+      this.pendingFocus = null;
+      return;
+    }
+    if (pending.kind === 'swatch') {
+      const button = buttons.find(b => b.dataset.swatch === pending.id);
+      if (!button) return;
+      this.pendingFocus = null;
+      this.focusQuietly(button);
+      return;
+    }
+    // The colour is not gone yet: the engine has not answered.
+    if (buttons.length >= pending.count) return;
     this.pendingFocus = null;
-    this.focusSwatch(this.selectedId ?? undefined);
+    const next = buttons[Math.min(pending.index, buttons.length - 1)];
+    this.focusQuietly(next ?? this.host.querySelector<HTMLElement>('[data-action="add"]'));
+  }
+
+  /**
+   * Focuses an element without leaving a tooltip open: the bubble of a swatch that took the focus would cover the controls
+   * above it (the Add button), and the swatch is named by its label anyway. A dialog that has just closed gives the focus
+   * back to its opener a moment later: while the focus is still in the panel (or nowhere), it is set again, for a few frames.
+   */
+  private focusQuietly(element: HTMLElement | null | undefined, frames = 6) {
+    if (!element) return;
+    element.focus();
+    dismissTooltips(this.host);
+    if (frames <= 0) return;
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active === element || !element.isConnected) return;
+      if (active === document.body || (active && this.host.contains(active))) this.focusQuietly(element, frames - 1);
+    });
+  }
+
+  private swatchButtons(): HTMLButtonElement[] {
+    return Array.from(this.gridElement?.querySelectorAll<HTMLButtonElement>('[data-swatch]') ?? []);
   }
 
   @Watch('result')
@@ -266,7 +315,7 @@ export class PcPalette {
   }
 
   private focusSwatch(id?: string) {
-    const buttons = Array.from(this.gridElement?.querySelectorAll<HTMLButtonElement>('[data-swatch]') ?? []);
+    const buttons = this.swatchButtons();
     (buttons.find(b => b.dataset.swatch === id) ?? buttons[0])?.focus();
   }
 
@@ -332,7 +381,7 @@ export class PcPalette {
       this.mergeFromId = null;
       if (from.id !== swatch.id) {
         this.selectedId = swatch.id;
-        this.pendingFocus = 'swatch';
+        this.pendingFocus = { kind: 'selected' };
         this.commit(mergeEntries(this.settings, from.entry, swatch.entry), this.tr.t('palette.announce.mergedInto', { from: from.hex, to: swatch.hex }));
       } else {
         this.announce(this.tr.t('palette.announce.mergeCancelled'));
@@ -385,7 +434,7 @@ export class PcPalette {
     const swatch = this.swatches.find(s => s.id === id);
     if (!swatch || !swatch.deletable) return;
     this.selectedId = null;
-    this.pendingFocus = 'swatch';
+    this.pendingFocus = { kind: 'after-delete', index: this.swatches.findIndex(s => s.id === id), count: this.swatches.length, until: Date.now() + FOCUS_WAIT };
     this.commit(removeEntry(this.settings, swatch.entry), this.tr.t('palette.announce.deleted', { hex: swatch.hex }));
   }
 
@@ -393,7 +442,7 @@ export class PcPalette {
     const swatch = this.swatches.find(s => s.id === id);
     if (!swatch) return;
     // The button that asked is disabled once the colour has no edit: the focus goes to the grid.
-    this.pendingFocus = 'swatch';
+    this.pendingFocus = { kind: 'selected' };
     this.commit(resetEntry(this.settings, swatch.id), this.tr.t('palette.announce.reset', { hex: swatch.hex }));
   }
 
@@ -401,7 +450,7 @@ export class PcPalette {
     const swatch = this.selected;
     if (!swatch) return;
     this.mergeFromId = swatch.id;
-    this.pendingFocus = 'swatch';
+    this.pendingFocus = { kind: 'selected' };
     this.announce(this.tr.t('palette.merging', { hex: swatch.hex }));
   }
 
@@ -440,11 +489,13 @@ export class PcPalette {
       const { settings, id } = addColor(this.settings, rgb);
       this.pickedRgb = null;
       this.selectedId = id;
-      this.pendingFocus = 'swatch';
+      this.pendingFocus = { kind: 'swatch', id, until: Date.now() + FOCUS_WAIT };
       this.commit(settings, this.tr.t('palette.announce.added', { hex: toHex(rgb) }));
       return;
     }
     const swatch = this.swatches.find(s => s.id === dialog.id);
+    // The focus goes to the edited swatch (not to the first one, nor to the button that opened the dialog).
+    if (swatch) this.pendingFocus = { kind: 'swatch', id: swatch.id, until: Date.now() + FOCUS_WAIT };
     if (swatch && toHex(rgb) !== swatch.hex) this.commit(recolor(this.settings, swatch.entry, rgb));
   }
 
@@ -595,7 +646,7 @@ export class PcPalette {
   private resetAll() {
     this.mergeFromId = null;
     // The button that asked is gone once the edits are: the focus goes to the grid.
-    this.pendingFocus = 'swatch';
+    this.pendingFocus = { kind: 'selected' };
     this.commit(withoutEdits(this.settings), this.tr.t('palette.announce.resetAll'));
   }
 
@@ -810,7 +861,7 @@ export class PcPalette {
             <span class="pc-palette__title">{tr.t('palette.colors')}</span>
             <ds-badge type="info" count={swatches.length} max="999" label={tr.t('palette.colorCount', { count: swatches.length })} />
             <span class="pc-palette__spacer" />
-            <ds-trigger type="button" mods="stl-2,sm" disabled={this.settings.maxColors >= 256} onClick={() => this.addNewColor()}>
+            <ds-trigger type="button" mods="stl-2,sm" data-action="add" disabled={this.settings.maxColors >= 256} onClick={() => this.addNewColor()}>
               <span class="pc-palette__icon --add" aria-hidden="true" />
               {added ? tr.t('palette.addPicked', { hex: added }) : tr.t('palette.add')}
             </ds-trigger>

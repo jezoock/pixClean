@@ -69,6 +69,8 @@ export const en = {
   'grid.detection.grid': 'Size {size} px · offset {x} / {y}',
   'grid.detection.confidence': 'Confidence {value}',
   'grid.detection.low': 'Probably not pixel art: check the grid.',
+  'grid.detection.suggestMultipass': 'Several passes follow the grid better on an image resized unevenly.',
+  'grid.detection.tryMultipass': 'Try multi-pass mode',
   'grid.pixelSize': 'Pixel size',
   'grid.offsetX': 'Offset X',
   'grid.offsetY': 'Offset Y',

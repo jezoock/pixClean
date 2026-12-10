@@ -117,7 +117,45 @@ async function hostFlow(url) {
   await context.close();
 }
 
+/** The host page in both languages: its own words and the `locale` of the filter follow the language switch. */
+async function hostLanguages(url) {
+  const { page, context, errors } = await open(`${url}/host.html?locale=en`);
+  await page.waitForSelector('html[data-host-ready]');
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+  assert.match(await page.title(), /integration demo/);
+  assert.equal(await page.locator('[data-host=open]').textContent(), 'PixelClean filter…');
+  assert.equal(await page.locator('[data-host=summary]').textContent(), 'No filter applied.');
+  await page.click('[data-host=open]');
+  await page.waitForSelector('ds-modal pc-editor.hydrated');
+  assert.equal(await page.evaluate(() => document.querySelector('pc-editor').locale), 'en');
+  assert.deepEqual(await actions(page), ['Undo', 'Redo', 'Cancel', 'Apply']);
+  await page.evaluate(() => document.querySelector('pc-editor').getResult());
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await page.waitForFunction(() => window.hostDemo.applied.length === 1);
+  assert.match(await page.locator('[data-host=summary]').textContent(), /^16 × 16 pixels, \d+ colors$/);
+  // Switching the language translates the page, including the summary of the result already shown.
+  await page.locator('[data-host=locale]').selectOption('fr');
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'fr');
+  assert.match(await page.title(), /démo d’intégration/);
+  assert.equal(await page.locator('[data-host=open]').textContent(), 'Filtre PixelClean…');
+  assert.match(await page.locator('[data-host=summary]').textContent(), /^16 × 16 pixels, \d+ couleurs$/);
+  await page.click('[data-host=open]');
+  await page.waitForSelector('ds-modal pc-editor.hydrated');
+  assert.equal(await page.evaluate(() => document.querySelector('pc-editor').locale), 'fr');
+  // And a filter that is open follows it.
+  await page.locator('[data-host=locale]').selectOption('en', { force: true });
+  await page.waitForFunction(() => document.querySelector('pc-editor').getAttribute('lang') === 'en');
+  assert.deepEqual(errors, []);
+  await context.close();
+}
+
 describe('the demo app', () => {
+  it('translates the host page and passes its language to the filter (www/host.html)', async () => {
+    const { server, url } = await serve(wwwDir);
+    servers.push(server);
+    await hostLanguages(url);
+  });
+
   it('opens the editor as a plugin in a ds-modal and gets the result back, from the lazy loader (www/host.html)', async () => {
     const { server, url } = await serve(wwwDir);
     servers.push(server);

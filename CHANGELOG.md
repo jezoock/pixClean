@@ -22,6 +22,9 @@ The notes of a version are the body of its GitHub release: the release workflow 
 - **Worker**: `result.grid.cells` (an `Int32Array`) is transferred instead of copied.
 - **End-to-end acceptance pass** of the standalone demo (`scripts/e2e/`): realistic fixtures (`make-fixtures.mjs`: a 48 x 48 sprite upscaled with source pixels of 6 to 8 px, blurred, noised and run through a JPEG-like pass, and a clean x8 one; checked in under `test/fixtures/e2e/`) and a Playwright driver (`run-e2e.mjs`) that goes through the editor in French and English, measures the multi-pass quality and the 512 x 512 timing, and saves the screenshots (`docs/screenshots/2.1.0/`). A browser test (`test/browser/demo.test.mjs`) builds the demo and checks its persistence and its language switch.
 
+- **Grid panel, multi-pass suggestion**: when the grid detection has a low confidence ("Image probablement pas en pixel art"), the panel adds a short message and a button "Essayer le mode multi-passes" / "Try multi-pass mode" that sets `grid.recompute` to `multipass` and shows its settings. It is not shown while the multi-pass mode is on.
+- **Demos**: `demo/host.html` (and `src/host.html`) is in French and English, with the same language switch as the standalone demo; its words, its title and the `locale` of the filter follow it (`?locale=en` works too).
+
 ### Changed
 
 - **Presets**: the text buttons "Enregistrer sous…", "Renommer" and "Supprimer" are icon buttons (save as, rename, delete) on the line of the preset menu, each with an accessible name and a tooltip. Saving and renaming ask for the name in a dialog (a field, the refusals shown in it, Enter submits, Escape cancels) and deleting asks for a confirmation in a dialog. Rename and delete stay disabled for a built-in preset. The `grid.saveAs`, `grid.rename` and `grid.delete` messages are now the labels of those buttons; `grid.confirmDelete` is replaced by the `grid.*Title`, `grid.deleteMessage`, `grid.renameConfirm` and `grid.deleteConfirm` messages.
@@ -35,12 +38,16 @@ The notes of a version are the body of its GitHub release: the release workflow 
 - Percentages, the zoom label and the detection summary follow the language (`12,5 %` in French, `12.5%` in English).
 - A palette file that cannot be imported throws a `PaletteImportError` with a `code`; the panel translates it.
 
+- **Theme, switches**: the track of a `ds-toggle` switch is outlined (3:1 at least on the panel, also when disabled, and primary when checked), so a switch no longer looks like a lone knob with a gap before its label; it keeps its width in a flex row. New colours `input.track-border`; `track-disabled` and `knob-disabled` adjusted.
+- **Demos**: the language bar of the demo pages is in the dark look of the editor.
+
 ### Removed
 
 - **Editor**: the "Sprite de test" button of the standalone header. The sample sprite now only lives in the browser tests (`test/browser/sample-sprite.mjs`).
 
 ### Fixed
 
+- **Palette, focus**: after adding a colour the focus is on the new swatch (it went to the first one, whose tooltip covered the "Ajouter une couleur" button); after editing a colour it is on the edited swatch; after deleting one it is on the swatch that takes its place, or on the Add button when none is left. The swatch that takes the focus from the code shows no tooltip.
 - **Demo**: the standalone demo did not set `persist`, so the last settings and the user presets were lost on reload (only the dev page remembered them). The demo editor now has `persist`.
 - **Multi-pass, "Passes maximum" help**: the text said the value bounds the passes, but with free cells the status shows the passes of the irregular grid plus those of the cells (each step is bounded by the value: `6` can show `10 passes`). The help (fr, en) now says so.
 - **Theme**: a collapsed sidebar panel showed the top of its content under its header. The padding of `.ds-panel__content-wrapper` kept that wrapper from collapsing to zero height; it now sits on the panel body inside it.

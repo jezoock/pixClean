@@ -58,6 +58,8 @@ export const fr: Messages = {
   'grid.detection.grid': 'Taille {size} px · décalage {x} / {y}',
   'grid.detection.confidence': 'Confiance {value}',
   'grid.detection.low': 'Image probablement pas en pixel art : vérifiez la grille.',
+  'grid.detection.suggestMultipass': 'Une grille par passes successives suit mieux une image redimensionnée de façon irrégulière.',
+  'grid.detection.tryMultipass': 'Essayer le mode multi-passes',
   'grid.pixelSize': 'Taille du pixel',
   'grid.offsetX': 'Décalage X',
   'grid.offsetY': 'Décalage Y',
