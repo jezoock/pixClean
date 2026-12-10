@@ -26,7 +26,7 @@
   </head>
   <body>
     <nav class="demo-nav">
-      <a href="./host.html">Démo d’intégration (mode plugin)</a>
+      <a href="./host.html" data-demo="host-link">Démo d’intégration (mode plugin)</a>
       ·
       <label for="demo-locale">Langue / Language</label>
       <select id="demo-locale" data-demo="locale">
@@ -35,14 +35,31 @@
         <option value="en">English</option>
       </select>
     </nav>
-    <pc-editor heading-level="2"></pc-editor>
+    <pc-editor heading-level="2" persist></pc-editor>
     <script type="module">
-      // The language switch of the demo: the `locale` prop of the editor (`?locale=en` in the URL works too).
+      // The language switch of the demo: the `locale` prop of the editor (`?locale=en` in the URL works too). The words of the
+      // page itself (the link below, the title) follow it.
       const editor = document.querySelector('pc-editor');
       const select = document.querySelector('[data-demo=locale]');
+      const link = document.querySelector('[data-demo=host-link]');
+      const WORDS = {
+        fr: { link: 'Démo d’intégration (mode plugin)', title: 'PixelClean — démo autonome' },
+        en: { link: 'Integration demo (plugin mode)', title: 'PixelClean — standalone demo' },
+      };
+      const apply = () => {
+        const wanted = select.value === 'auto' ? (navigator.languages?.[0] ?? 'en') : select.value;
+        const words = WORDS[wanted.toLowerCase().startsWith('fr') ? 'fr' : 'en'];
+        link.textContent = words.link;
+        document.title = words.title;
+        document.documentElement.lang = wanted.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+      };
       const initial = new URLSearchParams(location.search).get('locale');
       if (initial) select.value = editor.locale = initial;
-      select.addEventListener('change', () => (editor.locale = select.value));
+      apply();
+      select.addEventListener('change', () => {
+        editor.locale = select.value;
+        apply();
+      });
     </script>
   </body>
 </html>

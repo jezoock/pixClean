@@ -20,6 +20,7 @@ The notes of a version are the body of its GitHub release: the release workflow 
 - **Viewport, real multi-pass geometry**: with a multi-pass result, the result is drawn on the real source span of each cell (`result.grid.xs`/`ys`, or the rectangles of free cells), the grid overlay draws those cells and tints the columns and rows inserted by `preserve-ratio` (`--pc-viewport-grid-inserted-color`), and hover, keyboard cursor and eyedropper map the pointer to the cells by binary search on `xs`/`ys`. A picked source pixel now carries the cell it falls in (`PickColorDetail.cell`), also shown in the status line.
 - **Presets and persistence** include the `grid` group (recompute, its settings, whole pixels). Presets and settings stored before (options v6 and older) get the uniform grid and whole pixels off.
 - **Worker**: `result.grid.cells` (an `Int32Array`) is transferred instead of copied.
+- **End-to-end acceptance pass** of the standalone demo (`scripts/e2e/`): realistic fixtures (`make-fixtures.mjs`: a 48 x 48 sprite upscaled with source pixels of 6 to 8 px, blurred, noised and run through a JPEG-like pass, and a clean x8 one; checked in under `test/fixtures/e2e/`) and a Playwright driver (`run-e2e.mjs`) that goes through the editor in French and English, measures the multi-pass quality and the 512 x 512 timing, and saves the screenshots (`docs/screenshots/2.1.0/`). A browser test (`test/browser/demo.test.mjs`) builds the demo and checks its persistence and its language switch.
 
 ### Changed
 
@@ -40,6 +41,8 @@ The notes of a version are the body of its GitHub release: the release workflow 
 
 ### Fixed
 
+- **Demo**: the standalone demo did not set `persist`, so the last settings and the user presets were lost on reload (only the dev page remembered them). The demo editor now has `persist`.
+- **Multi-pass, "Passes maximum" help**: the text said the value bounds the passes, but with free cells the status shows the passes of the irregular grid plus those of the cells (each step is bounded by the value: `6` can show `10 passes`). The help (fr, en) now says so.
 - **Theme**: a collapsed sidebar panel showed the top of its content under its header. The padding of `.ds-panel__content-wrapper` kept that wrapper from collapsing to zero height; it now sits on the panel body inside it.
 
 ## [2.0.0] - 2026-12-08

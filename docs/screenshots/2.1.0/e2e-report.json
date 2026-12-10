@@ -1,0 +1,2085 @@
+{
+  "checks": [
+    {
+      "lang": "fr",
+      "name": "the editor takes the language of the demo switch",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "first accordion open, the others collapsed at start",
+      "ok": true,
+      "detail": "true,false,false"
+    },
+    {
+      "lang": "fr",
+      "name": "collapsed panels show only their header",
+      "ok": true,
+      "detail": "822,43,43"
+    },
+    {
+      "lang": "fr",
+      "name": "the words of the demo page follow the language",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "first panel titled",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "no overflow at 1440x900",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "detection summary shown after import",
+      "ok": true,
+      "detail": "Taille 7,02 px · décalage 1,6 / 4,72Confiance 26 %Image probablement pas en pixel art : vérifiez la grille."
+    },
+    {
+      "lang": "fr",
+      "name": "detect button is stable",
+      "ok": true,
+      "detail": "7.015 -> 7.015"
+    },
+    {
+      "lang": "fr",
+      "name": "whole pixels rounds the grid",
+      "ok": true,
+      "detail": "[7,2,5]"
+    },
+    {
+      "lang": "fr",
+      "name": "fields follow the rounding",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "whole pixels can be switched off again",
+      "ok": true,
+      "detail": "7.015 7 7"
+    },
+    {
+      "lang": "fr",
+      "name": "uniform grid on the non-uniform image has mixed cells (baseline)",
+      "ok": true,
+      "detail": "388"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass settings are shown",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/keep-all: geometry kind",
+      "ok": true,
+      "detail": "lines"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/keep-all: status line has passes, size and mixed-cell parts",
+      "ok": true,
+      "detail": "[\"6 passes\",\"191 cellules encore mélangées\",\"Grille 51 × 49\"]"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/keep-all: status passes = result passes",
+      "ok": true,
+      "detail": "6 passes vs 6"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/keep-all: status size = grid",
+      "ok": true,
+      "detail": "Grille 51 × 49 vs 51x49"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/keep-all: status mixed cells = engine count",
+      "ok": true,
+      "detail": "191 cellules encore mélangées vs 191"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/keep-all: inserted cols/rows reported",
+      "ok": true,
+      "detail": "[\"6 passes\",\"191 cellules encore mélangées\",\"Grille 51 × 49\"] inserted 0/0"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/keep-all: geometry kind",
+      "ok": true,
+      "detail": "cells"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/keep-all: status line has passes, size and mixed-cell parts",
+      "ok": true,
+      "detail": "[\"10 passes\",\"124 cellules encore mélangées\",\"Grille 51 × 49\"]"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/keep-all: status passes = result passes",
+      "ok": true,
+      "detail": "10 passes vs 10"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/keep-all: status size = grid",
+      "ok": true,
+      "detail": "Grille 51 × 49 vs 51x49"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/keep-all: status mixed cells = engine count",
+      "ok": true,
+      "detail": "124 cellules encore mélangées vs 124"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/keep-all: inserted cols/rows reported",
+      "ok": true,
+      "detail": "[\"10 passes\",\"124 cellules encore mélangées\",\"Grille 51 × 49\"] inserted 0/0"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/preserve-ratio: geometry kind",
+      "ok": true,
+      "detail": "lines"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/preserve-ratio: status line has passes, size and mixed-cell parts",
+      "ok": true,
+      "detail": "[\"6 passes\",\"193 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"]"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/preserve-ratio: status passes = result passes",
+      "ok": true,
+      "detail": "6 passes vs 6"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/preserve-ratio: status size = grid",
+      "ok": true,
+      "detail": "Grille 51 × 52 vs 51x52"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/preserve-ratio: status mixed cells = engine count",
+      "ok": true,
+      "detail": "193 cellules encore mélangées vs 193"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/preserve-ratio: inserted cols/rows reported",
+      "ok": true,
+      "detail": "[\"6 passes\",\"193 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"] inserted 0/3"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass lines/preserve-ratio: inserted text counts",
+      "ok": true,
+      "detail": "[\"6 passes\",\"193 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"]"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/preserve-ratio: geometry kind",
+      "ok": true,
+      "detail": "cells"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/preserve-ratio: status line has passes, size and mixed-cell parts",
+      "ok": true,
+      "detail": "[\"10 passes\",\"124 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"]"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/preserve-ratio: status passes = result passes",
+      "ok": true,
+      "detail": "10 passes vs 10"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/preserve-ratio: status size = grid",
+      "ok": true,
+      "detail": "Grille 51 × 52 vs 51x52"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/preserve-ratio: status mixed cells = engine count",
+      "ok": true,
+      "detail": "124 cellules encore mélangées vs 124"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/preserve-ratio: inserted cols/rows reported",
+      "ok": true,
+      "detail": "[\"10 passes\",\"124 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"] inserted 0/3"
+    },
+    {
+      "lang": "fr",
+      "name": "multi-pass cells/preserve-ratio: inserted text counts",
+      "ok": true,
+      "detail": "[\"10 passes\",\"124 cellules encore mélangées\",\"Grille 51 × 52\",\"3 lignes insérées\"]"
+    },
+    {
+      "lang": "fr",
+      "name": "tolerance slider reaches the options",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "max passes = 1 caps the passes (irregular grid)",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "lang": "fr",
+      "name": "x8 sprite: uniform grid is 48 x 48",
+      "ok": true,
+      "detail": "48x48"
+    },
+    {
+      "lang": "fr",
+      "name": "x8 sprite: uniform result reproduces the sprite",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "lang": "fr",
+      "name": "x8 sprite: multi-pass keeps 48 x 48 and no mixed cell",
+      "ok": true,
+      "detail": "48x48 unclean 0"
+    },
+    {
+      "lang": "fr",
+      "name": "x8 sprite: multi-pass reproduces the sprite",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "lang": "fr",
+      "name": "three accordions",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "lang": "fr",
+      "name": "accordion 1 toggles (true -> false)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "accordion 2 toggles (false -> true)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "accordion 3 toggles (false -> true)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "accordion 1 toggles (false -> true)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "accordion 2 toggles (true -> false)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "accordion 3 toggles (true -> false)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "all collapsed: only the headers show",
+      "ok": true,
+      "detail": "43,43,43"
+    },
+    {
+      "lang": "fr",
+      "name": "Enter on a header opens the panel",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "Space on a header closes it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "all open again",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "rename and delete are disabled without a user preset",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "save dialog: title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "save dialog: focus moves into the dialog",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "save dialog: the field has the focus",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "save dialog: Escape closes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "save dialog: focus goes back to the save button",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "save dialog: empty name is refused with a message",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "saved preset is selected",
+      "ok": true,
+      "detail": "Mon test (perso)"
+    },
+    {
+      "lang": "fr",
+      "name": "rename / delete are enabled",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "save dialog: duplicate name is refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "rename dialog: prefilled with the name",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "renamed in the menu",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "delete dialog: names the preset",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "delete dialog: focus starts on Cancel",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "delete dialog: Tab goes to the confirm button",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "delete dialog: Tab wraps inside the dialog",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "delete dialog: Escape keeps the preset",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "deleted: the menu shows Custom again",
+      "ok": true,
+      "detail": "Personnalisé"
+    },
+    {
+      "lang": "fr",
+      "name": "palette has colours",
+      "ok": true,
+      "detail": "16"
+    },
+    {
+      "lang": "fr",
+      "name": "added colour shows as a swatch",
+      "ok": true,
+      "detail": "16 -> 17"
+    },
+    {
+      "lang": "fr",
+      "name": "added swatch is labelled \"added\"",
+      "ok": true,
+      "detail": "#4BAF50 | #1A162A | #267441 | #81D76D | #1D392D | #FCCC3C | #FAFBF4 | #FDF090 | #4D8C51 | #FFE777 | #DE3A3C | #403C3A | #D1D1D0 | #4F73E5 | #FE8574 | #4C142C | #FF00AA, ajoutée"
+    },
+    {
+      "lang": "fr",
+      "name": "invalid hex shows the localized message",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "edit dialog: title names the colour",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "colour edited",
+      "ok": true,
+      "detail": "#4BAF50 | #1A162A | #267441 | #81D76D | #1D392D | #FCCC3C | #FAFBF4 | #FDF090 | #4D8C51 | #FFE777 | #DE3A3C | #403C3A | #D1D1D0 | #4F73E5 | #FE8574 | #4C142C | #00CCAA, ajoutée"
+    },
+    {
+      "lang": "fr",
+      "name": "delete dialog: focus starts on Cancel",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "palette delete: Escape keeps the colour",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "palette delete removes the colour",
+      "ok": true,
+      "detail": "16 vs 16"
+    },
+    {
+      "lang": "fr",
+      "name": "reset-all button shows once there are edits",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "export section is under the \"undo all\" button",
+      "ok": true,
+      "detail": "742.765625 > 703.265625"
+    },
+    {
+      "lang": "fr",
+      "name": "reset all removes the \"undo all\" button",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "palette export gpl: file name",
+      "ok": true,
+      "detail": "pixelclean.gpl"
+    },
+    {
+      "lang": "fr",
+      "name": "palette export gpl: content",
+      "ok": true,
+      "detail": "GIMP Palette\nName: PixelClean\nColumns: 0"
+    },
+    {
+      "lang": "fr",
+      "name": "palette export hex: file name",
+      "ok": true,
+      "detail": "pixelclean.hex"
+    },
+    {
+      "lang": "fr",
+      "name": "palette export hex: content",
+      "ok": true,
+      "detail": "4baf50\n1a162a\n267441\n81d76d\n1d392d\nfccc3"
+    },
+    {
+      "lang": "fr",
+      "name": "palette export pal: file name",
+      "ok": true,
+      "detail": "pixelclean.pal"
+    },
+    {
+      "lang": "fr",
+      "name": "palette export pal: content",
+      "ok": true,
+      "detail": "JASC-PAL\r\n0100\r\n16\r\n75 175 80\r\n26 22 42\r"
+    },
+    {
+      "lang": "fr",
+      "name": "PNG export: name",
+      "ok": true,
+      "detail": "pixelclean.png"
+    },
+    {
+      "lang": "fr",
+      "name": "PNG export: size = grid size",
+      "ok": true,
+      "detail": "51x49 vs 51x49"
+    },
+    {
+      "lang": "fr",
+      "name": "export panel has no palette export (moved to the palette)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "tolerance changed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "undo restores the tolerance",
+      "ok": true,
+      "detail": "0.95"
+    },
+    {
+      "lang": "fr",
+      "name": "redo re-applies it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "Ctrl+Z undoes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "Ctrl+Shift+Z redoes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "no en string shown in fr",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "no raw message key shown",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "fr has every key of en",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "layout 1440x900",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "layout 1024x768",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "layout 768x1024",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "layout 390x844",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "fr",
+      "name": "settings restored after reload (multi-pass, tolerance, extra)",
+      "ok": true,
+      "detail": "{\"recompute\":\"multipass\",\"wholePixels\":false,\"multipass\":{\"adapt\":\"lines\",\"tolerance\":0.6,\"maxPasses\":6,\"extra\":\"keep-all\"}}"
+    },
+    {
+      "lang": "fr",
+      "name": "user preset restored after reload",
+      "ok": true,
+      "detail": "Personnalisé | Capture d’écran upscalée | Sprite IA flou | Fidèle | Persistant (perso)"
+    },
+    {
+      "lang": "fr",
+      "name": "language kept after reload (?locale)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "the editor takes the language of the demo switch",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "first accordion open, the others collapsed at start",
+      "ok": true,
+      "detail": "true,false,false"
+    },
+    {
+      "lang": "en",
+      "name": "collapsed panels show only their header",
+      "ok": true,
+      "detail": "822,43,43"
+    },
+    {
+      "lang": "en",
+      "name": "the words of the demo page follow the language",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "first panel titled",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "no overflow at 1440x900",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "detection summary shown after import",
+      "ok": true,
+      "detail": "Size 7.02 px · offset 1.6 / 4.72Confidence 26%Probably not pixel art: check the grid."
+    },
+    {
+      "lang": "en",
+      "name": "detect button is stable",
+      "ok": true,
+      "detail": "7.015 -> 7.015"
+    },
+    {
+      "lang": "en",
+      "name": "whole pixels rounds the grid",
+      "ok": true,
+      "detail": "[7,2,5]"
+    },
+    {
+      "lang": "en",
+      "name": "fields follow the rounding",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "whole pixels can be switched off again",
+      "ok": true,
+      "detail": "7.015 7 7"
+    },
+    {
+      "lang": "en",
+      "name": "uniform grid on the non-uniform image has mixed cells (baseline)",
+      "ok": true,
+      "detail": "388"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass settings are shown",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/keep-all: geometry kind",
+      "ok": true,
+      "detail": "lines"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/keep-all: status line has passes, size and mixed-cell parts",
+      "ok": true,
+      "detail": "[\"6 passes\",\"191 cells still mixed\",\"Grid 51 × 49\"]"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/keep-all: status passes = result passes",
+      "ok": true,
+      "detail": "6 passes vs 6"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/keep-all: status size = grid",
+      "ok": true,
+      "detail": "Grid 51 × 49 vs 51x49"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/keep-all: status mixed cells = engine count",
+      "ok": true,
+      "detail": "191 cells still mixed vs 191"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/keep-all: inserted cols/rows reported",
+      "ok": true,
+      "detail": "[\"6 passes\",\"191 cells still mixed\",\"Grid 51 × 49\"] inserted 0/0"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/keep-all: geometry kind",
+      "ok": true,
+      "detail": "cells"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/keep-all: status line has passes, size and mixed-cell parts",
+      "ok": true,
+      "detail": "[\"10 passes\",\"124 cells still mixed\",\"Grid 51 × 49\"]"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/keep-all: status passes = result passes",
+      "ok": true,
+      "detail": "10 passes vs 10"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/keep-all: status size = grid",
+      "ok": true,
+      "detail": "Grid 51 × 49 vs 51x49"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/keep-all: status mixed cells = engine count",
+      "ok": true,
+      "detail": "124 cells still mixed vs 124"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/keep-all: inserted cols/rows reported",
+      "ok": true,
+      "detail": "[\"10 passes\",\"124 cells still mixed\",\"Grid 51 × 49\"] inserted 0/0"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/preserve-ratio: geometry kind",
+      "ok": true,
+      "detail": "lines"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/preserve-ratio: status line has passes, size and mixed-cell parts",
+      "ok": true,
+      "detail": "[\"6 passes\",\"193 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"]"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/preserve-ratio: status passes = result passes",
+      "ok": true,
+      "detail": "6 passes vs 6"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/preserve-ratio: status size = grid",
+      "ok": true,
+      "detail": "Grid 51 × 52 vs 51x52"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/preserve-ratio: status mixed cells = engine count",
+      "ok": true,
+      "detail": "193 cells still mixed vs 193"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/preserve-ratio: inserted cols/rows reported",
+      "ok": true,
+      "detail": "[\"6 passes\",\"193 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"] inserted 0/3"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass lines/preserve-ratio: inserted text counts",
+      "ok": true,
+      "detail": "[\"6 passes\",\"193 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"]"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/preserve-ratio: geometry kind",
+      "ok": true,
+      "detail": "cells"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/preserve-ratio: status line has passes, size and mixed-cell parts",
+      "ok": true,
+      "detail": "[\"10 passes\",\"124 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"]"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/preserve-ratio: status passes = result passes",
+      "ok": true,
+      "detail": "10 passes vs 10"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/preserve-ratio: status size = grid",
+      "ok": true,
+      "detail": "Grid 51 × 52 vs 51x52"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/preserve-ratio: status mixed cells = engine count",
+      "ok": true,
+      "detail": "124 cells still mixed vs 124"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/preserve-ratio: inserted cols/rows reported",
+      "ok": true,
+      "detail": "[\"10 passes\",\"124 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"] inserted 0/3"
+    },
+    {
+      "lang": "en",
+      "name": "multi-pass cells/preserve-ratio: inserted text counts",
+      "ok": true,
+      "detail": "[\"10 passes\",\"124 cells still mixed\",\"Grid 51 × 52\",\"3 rows inserted\"]"
+    },
+    {
+      "lang": "en",
+      "name": "tolerance slider reaches the options",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "max passes = 1 caps the passes (irregular grid)",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "lang": "en",
+      "name": "x8 sprite: uniform grid is 48 x 48",
+      "ok": true,
+      "detail": "48x48"
+    },
+    {
+      "lang": "en",
+      "name": "x8 sprite: uniform result reproduces the sprite",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "lang": "en",
+      "name": "x8 sprite: multi-pass keeps 48 x 48 and no mixed cell",
+      "ok": true,
+      "detail": "48x48 unclean 0"
+    },
+    {
+      "lang": "en",
+      "name": "x8 sprite: multi-pass reproduces the sprite",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "lang": "en",
+      "name": "three accordions",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "lang": "en",
+      "name": "accordion 1 toggles (true -> false)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "accordion 2 toggles (false -> true)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "accordion 3 toggles (false -> true)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "accordion 1 toggles (false -> true)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "accordion 2 toggles (true -> false)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "accordion 3 toggles (true -> false)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "all collapsed: only the headers show",
+      "ok": true,
+      "detail": "43,43,43"
+    },
+    {
+      "lang": "en",
+      "name": "Enter on a header opens the panel",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "Space on a header closes it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "all open again",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "rename and delete are disabled without a user preset",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "save dialog: title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "save dialog: focus moves into the dialog",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "save dialog: the field has the focus",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "save dialog: Escape closes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "save dialog: focus goes back to the save button",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "save dialog: empty name is refused with a message",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "saved preset is selected",
+      "ok": true,
+      "detail": "Mon test (custom)"
+    },
+    {
+      "lang": "en",
+      "name": "rename / delete are enabled",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "save dialog: duplicate name is refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "rename dialog: prefilled with the name",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "renamed in the menu",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "delete dialog: names the preset",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "delete dialog: focus starts on Cancel",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "delete dialog: Tab goes to the confirm button",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "delete dialog: Tab wraps inside the dialog",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "delete dialog: Escape keeps the preset",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "deleted: the menu shows Custom again",
+      "ok": true,
+      "detail": "Custom"
+    },
+    {
+      "lang": "en",
+      "name": "palette has colours",
+      "ok": true,
+      "detail": "16"
+    },
+    {
+      "lang": "en",
+      "name": "added colour shows as a swatch",
+      "ok": true,
+      "detail": "16 -> 17"
+    },
+    {
+      "lang": "en",
+      "name": "added swatch is labelled \"added\"",
+      "ok": true,
+      "detail": "#4BAF50 | #1A162A | #267441 | #81D76D | #1D392D | #FCCC3C | #FAFBF4 | #FDF090 | #4D8C51 | #FFE777 | #DE3A3C | #403C3A | #D1D1D0 | #4F73E5 | #FE8574 | #4C142C | #FF00AA, added"
+    },
+    {
+      "lang": "en",
+      "name": "invalid hex shows the localized message",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "edit dialog: title names the colour",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "colour edited",
+      "ok": true,
+      "detail": "#4BAF50 | #1A162A | #267441 | #81D76D | #1D392D | #FCCC3C | #FAFBF4 | #FDF090 | #4D8C51 | #FFE777 | #DE3A3C | #403C3A | #D1D1D0 | #4F73E5 | #FE8574 | #4C142C | #00CCAA, added"
+    },
+    {
+      "lang": "en",
+      "name": "delete dialog: focus starts on Cancel",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "palette delete: Escape keeps the colour",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "palette delete removes the colour",
+      "ok": true,
+      "detail": "16 vs 16"
+    },
+    {
+      "lang": "en",
+      "name": "reset-all button shows once there are edits",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "export section is under the \"undo all\" button",
+      "ok": true,
+      "detail": "742.984375 > 703.484375"
+    },
+    {
+      "lang": "en",
+      "name": "reset all removes the \"undo all\" button",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "palette export gpl: file name",
+      "ok": true,
+      "detail": "pixelclean.gpl"
+    },
+    {
+      "lang": "en",
+      "name": "palette export gpl: content",
+      "ok": true,
+      "detail": "GIMP Palette\nName: PixelClean\nColumns: 0"
+    },
+    {
+      "lang": "en",
+      "name": "palette export hex: file name",
+      "ok": true,
+      "detail": "pixelclean.hex"
+    },
+    {
+      "lang": "en",
+      "name": "palette export hex: content",
+      "ok": true,
+      "detail": "4baf50\n1a162a\n267441\n81d76d\n1d392d\nfccc3"
+    },
+    {
+      "lang": "en",
+      "name": "palette export pal: file name",
+      "ok": true,
+      "detail": "pixelclean.pal"
+    },
+    {
+      "lang": "en",
+      "name": "palette export pal: content",
+      "ok": true,
+      "detail": "JASC-PAL\r\n0100\r\n16\r\n75 175 80\r\n26 22 42\r"
+    },
+    {
+      "lang": "en",
+      "name": "PNG export: name",
+      "ok": true,
+      "detail": "pixelclean.png"
+    },
+    {
+      "lang": "en",
+      "name": "PNG export: size = grid size",
+      "ok": true,
+      "detail": "51x49 vs 51x49"
+    },
+    {
+      "lang": "en",
+      "name": "export panel has no palette export (moved to the palette)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "tolerance changed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "undo restores the tolerance",
+      "ok": true,
+      "detail": "0.95"
+    },
+    {
+      "lang": "en",
+      "name": "redo re-applies it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "Ctrl+Z undoes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "Ctrl+Shift+Z redoes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "no fr string shown in en",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "no raw message key shown",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "fr has every key of en",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "layout 1440x900",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "layout 1024x768",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "layout 768x1024",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "layout 390x844",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "en",
+      "name": "settings restored after reload (multi-pass, tolerance, extra)",
+      "ok": true,
+      "detail": "{\"recompute\":\"multipass\",\"wholePixels\":false,\"multipass\":{\"adapt\":\"lines\",\"tolerance\":0.6,\"maxPasses\":6,\"extra\":\"keep-all\"}}"
+    },
+    {
+      "lang": "en",
+      "name": "user preset restored after reload",
+      "ok": true,
+      "detail": "Custom | Upscaled screenshot | Blurry AI sprite | Faithful | Persistant (custom)"
+    },
+    {
+      "lang": "en",
+      "name": "language kept after reload (?locale)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "engine",
+      "name": "multi-pass (free cells) leaves fewer mixed cells than the uniform grid on the degraded image",
+      "ok": true,
+      "detail": "[388,180]"
+    },
+    {
+      "lang": "engine",
+      "name": "multi-pass (irregular grid) leaves fewer mixed cells than the uniform grid on the degraded image",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "engine",
+      "name": "multi-pass recovers the edges of the truth better than the uniform grid (soft image)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "lang": "perf",
+      "name": "multi-pass on 512x512 stays under 2 s in the browser (median)",
+      "ok": true,
+      "detail": "131 ms"
+    },
+    {
+      "lang": "",
+      "name": "no console error, warning or page error in the whole run",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "issues": [],
+  "numbers": {
+    "passesShownWithMaxPasses1": {
+      "lines": 1,
+      "cells": 2
+    },
+    "identicalInBothPacks": [
+      "editor.panel.palette",
+      "editor.panel.export",
+      "grid.adapt",
+      "export.pngRgba",
+      "export.format.gpl",
+      "export.format.hex",
+      "export.format.pal",
+      "palette.export",
+      "palette.state.host",
+      "viewport.mode.source",
+      "viewport.zoom",
+      "viewport.caption.source",
+      "viewport.readout.source",
+      "viewport.readout.transparent",
+      "viewport.readout.alpha"
+    ],
+    "visibleStringCount": {
+      "fr": 176,
+      "en": 176
+    },
+    "imageRestoredAfterReload": false,
+    "sweep": [
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.95,
+        "mode": "uniform",
+        "grid": "47x48",
+        "passes": 0,
+        "mixedReported": null,
+        "mixedRecount": 388,
+        "cells": 2256,
+        "xEdges": {
+          "recall": 0.574,
+          "spurious": 19
+        },
+        "yEdges": {
+          "recall": 0.723,
+          "spurious": 13
+        },
+        "accuracy": null
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.95,
+        "mode": "lines",
+        "grid": "51x49",
+        "passes": 6,
+        "mixedReported": 192,
+        "mixedRecount": 246,
+        "cells": 2499,
+        "xEdges": {
+          "recall": 0.894,
+          "spurious": 8
+        },
+        "yEdges": {
+          "recall": 0.851,
+          "spurious": 8
+        },
+        "accuracy": null
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.95,
+        "mode": "cells",
+        "grid": "51x49",
+        "passes": 10,
+        "mixedReported": 124,
+        "mixedRecount": 180,
+        "cells": 2499,
+        "xEdges": {
+          "recall": 0.894,
+          "spurious": 8
+        },
+        "yEdges": {
+          "recall": 0.851,
+          "spurious": 8
+        },
+        "accuracy": null
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.85,
+        "mode": "uniform",
+        "grid": "47x48",
+        "passes": 0,
+        "mixedReported": null,
+        "mixedRecount": 230,
+        "cells": 2256,
+        "xEdges": {
+          "recall": 0.574,
+          "spurious": 19
+        },
+        "yEdges": {
+          "recall": 0.723,
+          "spurious": 13
+        },
+        "accuracy": null
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.85,
+        "mode": "lines",
+        "grid": "50x49",
+        "passes": 6,
+        "mixedReported": 88,
+        "mixedRecount": 125,
+        "cells": 2450,
+        "xEdges": {
+          "recall": 0.894,
+          "spurious": 7
+        },
+        "yEdges": {
+          "recall": 0.851,
+          "spurious": 8
+        },
+        "accuracy": null
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.85,
+        "mode": "cells",
+        "grid": "50x49",
+        "passes": 10,
+        "mixedReported": 13,
+        "mixedRecount": 71,
+        "cells": 2450,
+        "xEdges": {
+          "recall": 0.894,
+          "spurious": 7
+        },
+        "yEdges": {
+          "recall": 0.851,
+          "spurious": 8
+        },
+        "accuracy": null
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.75,
+        "mode": "uniform",
+        "grid": "47x48",
+        "passes": 0,
+        "mixedReported": null,
+        "mixedRecount": 182,
+        "cells": 2256,
+        "xEdges": {
+          "recall": 0.574,
+          "spurious": 19
+        },
+        "yEdges": {
+          "recall": 0.723,
+          "spurious": 13
+        },
+        "accuracy": null
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.75,
+        "mode": "lines",
+        "grid": "49x49",
+        "passes": 6,
+        "mixedReported": 37,
+        "mixedRecount": 44,
+        "cells": 2401,
+        "xEdges": {
+          "recall": 0.894,
+          "spurious": 6
+        },
+        "yEdges": {
+          "recall": 0.851,
+          "spurious": 8
+        },
+        "accuracy": null
+      },
+      {
+        "image": "degraded (blur+noise+JPEG)",
+        "tolerance": 0.75,
+        "mode": "cells",
+        "grid": "49x49",
+        "passes": 10,
+        "mixedReported": 6,
+        "mixedRecount": 25,
+        "cells": 2401,
+        "xEdges": {
+          "recall": 0.894,
+          "spurious": 6
+        },
+        "yEdges": {
+          "recall": 0.851,
+          "spurious": 8
+        },
+        "accuracy": null
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.95,
+        "mode": "uniform",
+        "grid": "48x50",
+        "passes": 0,
+        "mixedReported": null,
+        "mixedRecount": 324,
+        "cells": 2400,
+        "xEdges": {
+          "recall": 0.851,
+          "spurious": 8
+        },
+        "yEdges": {
+          "recall": 0.596,
+          "spurious": 21
+        },
+        "accuracy": null
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.95,
+        "mode": "lines",
+        "grid": "49x49",
+        "passes": 4,
+        "mixedReported": 54,
+        "mixedRecount": 54,
+        "cells": 2401,
+        "xEdges": {
+          "recall": 0.936,
+          "spurious": 4
+        },
+        "yEdges": {
+          "recall": 0.809,
+          "spurious": 10
+        },
+        "accuracy": null
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.95,
+        "mode": "cells",
+        "grid": "49x49",
+        "passes": 7,
+        "mixedReported": 30,
+        "mixedRecount": 30,
+        "cells": 2401,
+        "xEdges": {
+          "recall": 0.936,
+          "spurious": 4
+        },
+        "yEdges": {
+          "recall": 0.809,
+          "spurious": 10
+        },
+        "accuracy": null
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.85,
+        "mode": "uniform",
+        "grid": "48x50",
+        "passes": 0,
+        "mixedReported": null,
+        "mixedRecount": 187,
+        "cells": 2400,
+        "xEdges": {
+          "recall": 0.851,
+          "spurious": 8
+        },
+        "yEdges": {
+          "recall": 0.596,
+          "spurious": 21
+        },
+        "accuracy": null
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.85,
+        "mode": "lines",
+        "grid": "48x49",
+        "passes": 4,
+        "mixedReported": 20,
+        "mixedRecount": 20,
+        "cells": 2352,
+        "xEdges": {
+          "recall": 0.936,
+          "spurious": 3
+        },
+        "yEdges": {
+          "recall": 0.809,
+          "spurious": 10
+        },
+        "accuracy": null
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.85,
+        "mode": "cells",
+        "grid": "48x49",
+        "passes": 7,
+        "mixedReported": 0,
+        "mixedRecount": 0,
+        "cells": 2352,
+        "xEdges": {
+          "recall": 0.936,
+          "spurious": 3
+        },
+        "yEdges": {
+          "recall": 0.809,
+          "spurious": 10
+        },
+        "accuracy": null
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.75,
+        "mode": "uniform",
+        "grid": "48x50",
+        "passes": 0,
+        "mixedReported": null,
+        "mixedRecount": 143,
+        "cells": 2400,
+        "xEdges": {
+          "recall": 0.851,
+          "spurious": 8
+        },
+        "yEdges": {
+          "recall": 0.596,
+          "spurious": 21
+        },
+        "accuracy": null
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.75,
+        "mode": "lines",
+        "grid": "48x48",
+        "passes": 4,
+        "mixedReported": 0,
+        "mixedRecount": 0,
+        "cells": 2304,
+        "xEdges": {
+          "recall": 0.936,
+          "spurious": 3
+        },
+        "yEdges": {
+          "recall": 0.809,
+          "spurious": 9
+        },
+        "accuracy": 0.8724
+      },
+      {
+        "image": "soft (blur only)",
+        "tolerance": 0.75,
+        "mode": "cells",
+        "grid": "48x48",
+        "passes": 4,
+        "mixedReported": 0,
+        "mixedRecount": 0,
+        "cells": 2304,
+        "xEdges": {
+          "recall": 0.936,
+          "spurious": 3
+        },
+        "yEdges": {
+          "recall": 0.809,
+          "spurious": 9
+        },
+        "accuracy": 0.8724
+      }
+    ],
+    "performance512": {
+      "browserMs": {
+        "setImage": 122.69999999995343,
+        "uniform": {
+          "median": 17,
+          "min": 12,
+          "max": 37
+        },
+        "multipass lines keep-all": {
+          "median": 94,
+          "min": 78,
+          "max": 108
+        },
+        "multipass lines preserve-ratio": {
+          "median": 78,
+          "min": 67,
+          "max": 106
+        },
+        "multipass cells keep-all": {
+          "median": 131,
+          "min": 80,
+          "max": 161
+        },
+        "multipass cells preserve-ratio, 32 passes, 99%": {
+          "median": 96,
+          "min": 84,
+          "max": 121
+        }
+      },
+      "engineNodeMs": {
+        "uniform": {
+          "median": 10,
+          "min": 9,
+          "max": 10
+        },
+        "multipass lines keep-all": {
+          "median": 144,
+          "min": 93,
+          "max": 147
+        },
+        "multipass cells preserve-ratio, 32 passes, 99%": {
+          "median": 96,
+          "min": 94,
+          "max": 103
+        }
+      }
+    },
+    "shotsTotalBytes": 1128807
+  },
+  "shots": [
+    {
+      "file": "docs/screenshots/2.1.0/fr-01-initial.png",
+      "bytes": 192252
+    },
+    {
+      "file": "docs/screenshots/2.1.0/fr-04-uniform-overlay-zoom.png",
+      "bytes": 32202
+    },
+    {
+      "file": "docs/screenshots/2.1.0/fr-05-multipass-lines-overlay-zoom.png",
+      "bytes": 32631
+    },
+    {
+      "file": "docs/screenshots/2.1.0/fr-05b-multipass-settings-status.png",
+      "bytes": 67809
+    },
+    {
+      "file": "docs/screenshots/2.1.0/fr-05c-multipass-cells-preserve-overlay-zoom.png",
+      "bytes": 38971
+    },
+    {
+      "file": "docs/screenshots/2.1.0/fr-06-accordions-collapsed.png",
+      "bytes": 12295
+    },
+    {
+      "file": "docs/screenshots/2.1.0/fr-07-preset-save-modal.png",
+      "bytes": 69485
+    },
+    {
+      "file": "docs/screenshots/2.1.0/fr-08-palette-export.png",
+      "bytes": 136779
+    },
+    {
+      "file": "docs/screenshots/2.1.0/en-01-initial.png",
+      "bytes": 178456
+    },
+    {
+      "file": "docs/screenshots/2.1.0/en-04-uniform-overlay-zoom.png",
+      "bytes": 32202
+    },
+    {
+      "file": "docs/screenshots/2.1.0/en-05-multipass-lines-overlay-zoom.png",
+      "bytes": 32631
+    },
+    {
+      "file": "docs/screenshots/2.1.0/en-05b-multipass-settings-status.png",
+      "bytes": 65185
+    },
+    {
+      "file": "docs/screenshots/2.1.0/en-05c-multipass-cells-preserve-overlay-zoom.png",
+      "bytes": 38971
+    },
+    {
+      "file": "docs/screenshots/2.1.0/en-06-accordions-collapsed.png",
+      "bytes": 12458
+    },
+    {
+      "file": "docs/screenshots/2.1.0/en-07-preset-save-modal.png",
+      "bytes": 65440
+    },
+    {
+      "file": "docs/screenshots/2.1.0/en-08-palette-export.png",
+      "bytes": 121040
+    }
+  ],
+  "quality": {
+    "fr.nonuniform.detect": {
+      "summary": "Taille 7,02 px · décalage 1,6 / 4,72Confiance 26 %Image probablement pas en pixel art : vérifiez la grille.",
+      "pixelSize": 7.015,
+      "offsetX": 1.6,
+      "offsetY": 4.72
+    },
+    "fr.nonuniform.uniform": {
+      "grid": "47x48",
+      "uncleanCells": 388,
+      "cells": 2256,
+      "xEdges": {
+        "recall": 0.574,
+        "spurious": 19
+      },
+      "yEdges": {
+        "recall": 0.723,
+        "spurious": 13
+      },
+      "accuracy": null
+    },
+    "fr.nonuniform.multipass.lines/keep-all": {
+      "grid": "51x49",
+      "passes": 6,
+      "uncleanCells": 191,
+      "uncleanCellsRecount": 246,
+      "cells": 2499,
+      "insertedColumns": 0,
+      "insertedRows": 0,
+      "xEdges": {
+        "recall": 0.894,
+        "spurious": 8
+      },
+      "yEdges": {
+        "recall": 0.851,
+        "spurious": 8
+      },
+      "accuracy": null,
+      "status": [
+        "6 passes",
+        "191 cellules encore mélangées",
+        "Grille 51 × 49"
+      ]
+    },
+    "fr.nonuniform.multipass.cells/keep-all": {
+      "grid": "51x49",
+      "passes": 10,
+      "uncleanCells": 124,
+      "uncleanCellsRecount": 180,
+      "cells": 2499,
+      "insertedColumns": 0,
+      "insertedRows": 0,
+      "xEdges": {
+        "recall": 0.894,
+        "spurious": 8
+      },
+      "yEdges": {
+        "recall": 0.851,
+        "spurious": 8
+      },
+      "accuracy": null,
+      "status": [
+        "10 passes",
+        "124 cellules encore mélangées",
+        "Grille 51 × 49"
+      ]
+    },
+    "fr.nonuniform.multipass.lines/preserve-ratio": {
+      "grid": "51x52",
+      "passes": 6,
+      "uncleanCells": 193,
+      "uncleanCellsRecount": 247,
+      "cells": 2652,
+      "insertedColumns": 0,
+      "insertedRows": 3,
+      "xEdges": {
+        "recall": 0.894,
+        "spurious": 8
+      },
+      "yEdges": {
+        "recall": 0.872,
+        "spurious": 10
+      },
+      "accuracy": null,
+      "status": [
+        "6 passes",
+        "193 cellules encore mélangées",
+        "Grille 51 × 52",
+        "3 lignes insérées"
+      ]
+    },
+    "fr.nonuniform.multipass.cells/preserve-ratio": {
+      "grid": "51x52",
+      "passes": 10,
+      "uncleanCells": 124,
+      "uncleanCellsRecount": 181,
+      "cells": 2652,
+      "insertedColumns": 0,
+      "insertedRows": 3,
+      "xEdges": {
+        "recall": 0.894,
+        "spurious": 8
+      },
+      "yEdges": {
+        "recall": 0.872,
+        "spurious": 10
+      },
+      "accuracy": null,
+      "status": [
+        "10 passes",
+        "124 cellules encore mélangées",
+        "Grille 51 × 52",
+        "3 lignes insérées"
+      ]
+    },
+    "fr.uniform8": {
+      "detect": "8",
+      "uniformAccuracy": 1,
+      "multipassAccuracy": 1,
+      "multipassUnclean": 0,
+      "passes": 2
+    },
+    "en.nonuniform.detect": {
+      "summary": "Size 7.02 px · offset 1.6 / 4.72Confidence 26%Probably not pixel art: check the grid.",
+      "pixelSize": 7.015,
+      "offsetX": 1.6,
+      "offsetY": 4.72
+    },
+    "en.nonuniform.uniform": {
+      "grid": "47x48",
+      "uncleanCells": 388,
+      "cells": 2256,
+      "xEdges": {
+        "recall": 0.574,
+        "spurious": 19
+      },
+      "yEdges": {
+        "recall": 0.723,
+        "spurious": 13
+      },
+      "accuracy": null
+    },
+    "en.nonuniform.multipass.lines/keep-all": {
+      "grid": "51x49",
+      "passes": 6,
+      "uncleanCells": 191,
+      "uncleanCellsRecount": 246,
+      "cells": 2499,
+      "insertedColumns": 0,
+      "insertedRows": 0,
+      "xEdges": {
+        "recall": 0.894,
+        "spurious": 8
+      },
+      "yEdges": {
+        "recall": 0.851,
+        "spurious": 8
+      },
+      "accuracy": null,
+      "status": [
+        "6 passes",
+        "191 cells still mixed",
+        "Grid 51 × 49"
+      ]
+    },
+    "en.nonuniform.multipass.cells/keep-all": {
+      "grid": "51x49",
+      "passes": 10,
+      "uncleanCells": 124,
+      "uncleanCellsRecount": 180,
+      "cells": 2499,
+      "insertedColumns": 0,
+      "insertedRows": 0,
+      "xEdges": {
+        "recall": 0.894,
+        "spurious": 8
+      },
+      "yEdges": {
+        "recall": 0.851,
+        "spurious": 8
+      },
+      "accuracy": null,
+      "status": [
+        "10 passes",
+        "124 cells still mixed",
+        "Grid 51 × 49"
+      ]
+    },
+    "en.nonuniform.multipass.lines/preserve-ratio": {
+      "grid": "51x52",
+      "passes": 6,
+      "uncleanCells": 193,
+      "uncleanCellsRecount": 247,
+      "cells": 2652,
+      "insertedColumns": 0,
+      "insertedRows": 3,
+      "xEdges": {
+        "recall": 0.894,
+        "spurious": 8
+      },
+      "yEdges": {
+        "recall": 0.872,
+        "spurious": 10
+      },
+      "accuracy": null,
+      "status": [
+        "6 passes",
+        "193 cells still mixed",
+        "Grid 51 × 52",
+        "3 rows inserted"
+      ]
+    },
+    "en.nonuniform.multipass.cells/preserve-ratio": {
+      "grid": "51x52",
+      "passes": 10,
+      "uncleanCells": 124,
+      "uncleanCellsRecount": 181,
+      "cells": 2652,
+      "insertedColumns": 0,
+      "insertedRows": 3,
+      "xEdges": {
+        "recall": 0.894,
+        "spurious": 8
+      },
+      "yEdges": {
+        "recall": 0.872,
+        "spurious": 10
+      },
+      "accuracy": null,
+      "status": [
+        "10 passes",
+        "124 cells still mixed",
+        "Grid 51 × 52",
+        "3 rows inserted"
+      ]
+    },
+    "en.uniform8": {
+      "detect": "8",
+      "uniformAccuracy": 1,
+      "multipassAccuracy": 1,
+      "multipassUnclean": 0,
+      "passes": 2
+    }
+  }
+}
