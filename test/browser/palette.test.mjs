@@ -154,7 +154,7 @@ describe('<pc-palette> in the editor', () => {
     const select_ = page.locator('pc-palette ds-select[data-source] select');
     assert.equal(await select_.inputValue(), 'host');
     // The box shows it too, though the host palette came after the first render.
-    await page.waitForFunction(() => document.querySelector('pc-palette .ds-select__label')?.textContent === 'Palette fournie');
+    await page.waitForFunction(() => document.querySelector('pc-palette ds-select[data-source] .ds-select__label')?.textContent === 'Palette fournie');
     const hostHexes = await hexes(page);
     assert.ok(hostHexes.length > 0 && hostHexes.length <= HOST_PALETTE.length);
     assert.ok(
@@ -163,7 +163,7 @@ describe('<pc-palette> in the editor', () => {
     );
     await select_.selectOption('auto');
     await settle(page);
-    assert.equal(await page.locator('pc-palette .ds-select__label').textContent(), 'Automatique');
+    assert.equal(await page.locator('pc-palette ds-select[data-source] .ds-select__label').textContent(), 'Automatique');
     assert.equal(await swatches(page).count(), 16);
     assert.ok((await hexes(page)).some(hex => !HOST_PALETTE.includes(hex.toLowerCase())));
     await select_.selectOption('host');
@@ -515,7 +515,7 @@ describe('<pc-palette> in the editor', () => {
     assert.ok((await swatches(page).count()) <= 3);
     assert.ok((await hexes(page)).every(hex => ['#FF0000', '#00FF00', '#0000FF'].includes(hex)));
     assert.equal(await page.locator('pc-palette option[value="host"]').textContent(), 'Palette importée');
-    await page.waitForFunction(() => document.querySelector('pc-palette .ds-select__label')?.textContent === 'Palette importée');
+    await page.waitForFunction(() => document.querySelector('pc-palette ds-select[data-source] .ds-select__label')?.textContent === 'Palette importée');
     await input.setInputFiles({ name: 'cassee.gpl', mimeType: 'text/plain', buffer: Buffer.from('rien') });
     await settle(page);
     assert.match(await page.locator('pc-palette [role="alert"]').textContent(), /n’est pas une palette GPL valide/);
