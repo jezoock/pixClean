@@ -17,7 +17,7 @@ import { hostColorsFromInput, indexOfEntry, paletteSettingsOf, withHostColors } 
 import type { HostPaletteInput, PaletteSettings } from '../pc-palette/palette-model';
 import type { PickColorDetail } from '../pc-viewport/pc-viewport';
 import { dragHasFiles, firstImageFile, optionsForNewImage } from '../settings/import-state';
-import { applyGridPatch, debounce, detectionToPatch } from '../settings/settings-state';
+import { applyGridPatch, debounce, detectionToPatch, patchKey } from '../settings/settings-state';
 import type { GridPatch } from '../settings/settings-state';
 import { COALESCE_MS, canRedo, canUndo, createHistory, historyShortcut, isTypingTarget, record, redo, undo } from '../history/history';
 import type { History } from '../history/history';
@@ -118,8 +118,9 @@ export class PcEditor {
 
   /**
    * Remembers the last settings and the user presets in the storage, and restores them at load (unless the host gives
-   * `options`). The settings are those of the presets: nothing that belongs to an image (grid, palette edits, background
-   * point). Off by default (the dev page turns it on): a host decides what its component writes.
+   * `options`). The settings are those of the presets (with the grid recompute and whole pixels): nothing that belongs to
+   * an image (pixel size and offsets, palette edits, background point). Off by default (the dev page turns it on): a host
+   * decides what its component writes.
    */
   @Prop() persist: boolean = false;
 
@@ -501,7 +502,8 @@ export class PcEditor {
   }
 
   private readonly onGridChange = (event: CustomEvent<GridPatch>) => {
-    this.setOptions(applyGridPatch(this.engineOptions, event.detail), `grid:${Object.keys(event.detail).sort().join(',')}`);
+    // One step per setting: a slider drag is one step, another setting (even of the same group) is another.
+    this.setOptions(applyGridPatch(this.engineOptions, event.detail), `grid:${patchKey(event.detail)}`);
     this.scheduleRecompute();
   };
 
@@ -693,6 +695,7 @@ export class PcEditor {
           messages={messages}
           options={this.engineOptions}
           detection={this.detection}
+          result={this.result}
           disabled={!this.source}
           presets={allPresets(this.userPresets)}
           presetId={this.currentPresetId}
