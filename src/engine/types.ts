@@ -189,12 +189,12 @@ export type GridAdapt = 'lines' | 'cells';
 export const GRID_ADAPT_MODES: readonly GridAdapt[] = ['lines', 'cells'];
 
 /**
- * What to do when refinement changes the number of columns or rows (a too-wide column split in two, two slivers of
- * the same source pixel merged).
+ * What to do when refinement changes the number of columns or rows (source pixels larger or smaller than
+ * `pixelSize`, a margin without any edge given the fewest cells).
  * - `keep-all`: keep every resulting column and row; the output may be distorted compared with the source.
  * - `preserve-ratio`: duplicate columns (or rows) where the cells are widest (tallest) until the grid's
- *   columns / rows ratio matches the uniform grid's again (within rounding). Duplicates are copies of the cell next to
- *   them, never transparent padding.
+ *   columns / rows ratio matches the ratio of the source area it covers (within rounding; nothing is added when it
+ *   already does). Duplicates are copies of the cell next to them, never transparent padding.
  */
 export type GridExtra = 'keep-all' | 'preserve-ratio';
 
@@ -203,9 +203,11 @@ export const GRID_EXTRA_MODES: readonly GridExtra[] = ['keep-all', 'preserve-rat
 export interface MultipassOptions {
   adapt: GridAdapt;
   /**
-   * Cleanliness criterion, 0.5..1: a cell is clean when at least this share of its source pixels belong to one colour.
-   * Pixels are labelled with the nearest of the image's main colours under the options' `metric`, so anti-aliasing and
-   * compression noise around a colour still count as that colour.
+   * Cleanliness criterion, 0.5..1: a cell is clean when at least this share of its source pixels belong to its main
+   * colour. Pixels are labelled with the nearest of the image's main colours under the options' `metric`, so
+   * anti-aliasing and compression noise around a colour still count as that colour; so do a near-identical colour
+   * (within two thirds of the match threshold), an isolated mislabelled pixel and the blur fringe on the cell's outer
+   * ring (a pixel there counts against the cell only when it has the colour of the neighbouring cell: an overflow).
    */
   tolerance: number;
   /** Upper bound on the refinement passes (integer 1..32); refinement stops earlier once nothing moves. */
@@ -388,11 +390,15 @@ export interface GridGeometry {
   insertedColumns: number[];
   /** Output rows (ascending) that are copies of the row above them (`preserve-ratio`); empty otherwise. */
   insertedRows: number[];
-  /** Refinement passes run (0 for `uniform`). */
+  /**
+   * Refinement passes run (0 for `uniform`): line passes (the last one confirms the lines, unless `maxPasses` stops
+   * them first), plus the most rounds a free cell needed.
+   */
   passes: number;
   /**
-   * `multipass` only (null for `uniform`): cells whose main colour covers less than `tolerance` of their source
-   * rectangle after refinement (duplicates count like the cell they copy). Not computed in `uniform` mode, to keep it fast.
+   * `multipass` only (null for `uniform`): cells of this geometry (`xs`/`ys`, or `cells`, duplicates of
+   * `preserve-ratio` included as the parts they cover) whose main colour covers less than `tolerance` of them, under
+   * the criterion of `MultipassOptions.tolerance`. Not computed in `uniform` mode, to keep it fast.
    */
   uncleanCells: number | null;
 }

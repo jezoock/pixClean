@@ -3,29 +3,37 @@
  *
  * The uniform grid (`pixelSize`, offsets) is only a starting point: upscaled or resampled pixel art often has source
  * pixels of different sizes (e.g. widths 5, 6, 7 for a 6x upscale), so uniform cells straddle two source pixels. This
- * module moves the cell edges onto the colour transitions of the source until every cell is "clean" (at least
- * `tolerance` of its pixels belong to one colour), or nothing moves any more, or `maxPasses` is reached.
+ * module puts the cell edges on the colour edges of the source, so that no source pixel bleeds into a neighbouring cell.
  *
  * 1. **Labels.** Every source pixel gets a colour label: the nearest of the image's main colours (the main colours of
- *    the uniform cells, merged when closer than a third of the metric's match threshold, anti-aliasing blends of two
- *    of them dropped), or "transparent". Labels make the criterion robust to noise and anti-aliasing: a slightly
- *    blended edge pixel still counts as its nearest colour.
- *    Once the lines below are refined, the labels are computed again from the refined cells (better aligned, so cleaner
- *    main colours) and refinement goes on with the passes left.
- * 2. **Lines** (`adapt: 'lines'`). Each pass refines the column boundaries one by one (each boundary goes to the
- *    position, within half a period, that maximises the pixels belonging to the main colour of the two columns around
- *    it, summed over all rows: a coordinate ascent that never makes the grid worse), then merges slivers of the same
- *    source pixel and splits too-wide mixed columns, then does the same for the rows. The outer edges never give up
- *    pixels of their cell's main colour (what they leave out is not sampled), and otherwise drop foreign strips and
- *    grow over their own colour. Boundaries stay straight lines.
- * 3. **Cells** (`adapt: 'cells'`). After the lines, each cell that is still mixed moves its own four edges
- *    independently (within half a period of the lattice) to maximise its purity; then each clean neighbour of a mixed
- *    cell moves the edge they share the same way, taking back the pixels of its colour the mixed cell gave up. Rows x
- *    columns stay the same.
- * 4. **Extra pixels.** With `preserve-ratio`, columns (or rows) are duplicated where the cells are widest until the
- *    columns / rows ratio matches the uniform grid's again.
+ *    the grid's cells, merged when closer than half the metric's match threshold, anti-aliasing blends of two of them
+ *    dropped), or "transparent".
+ * 2. **Edge evidence.** Along each axis, a source pixel votes for the boundary just before it when the colour step there
+ *    is the steepest of its neighbourhood (a local maximum of the colour distance between neighbouring pixels, above a
+ *    fifth of the match threshold) and the labels on both sides of that neighbourhood differ. A blurred edge votes once,
+ *    on its steepest step; noise, JPEG blocks and ringing inside one colour do not vote (same label on both sides).
+ * 3. **Lines** (`adapt: 'lines'`). For each axis, the boundaries are chosen together by dynamic programming: they
+ *    maximise the votes they sit on, every column being half a period to 1.5 periods wide, with a mild preference for
+ *    widths near the period (it only decides where the source shows no edge). Stretches without any edge (a transparent
+ *    margin, a flat band) get the fewest columns that are no wider than the widest column seen elsewhere, evenly spaced:
+ *    no line is drawn without evidence unless a cell would otherwise be wider than a real one. Pass 1 starts from
+ *    `pixelSize`; each further pass labels the pixels again from the refined cells and uses the measured period of each
+ *    axis, until the lines stop moving or `maxPasses` is reached. Linear in the image size per pass.
+ * 4. **Cells** (`adapt: 'cells'`). After the lines, each cell that is still mixed moves its own four edges independently
+ *    (within half a period of the lattice) onto the edges its own band of pixels shows; then each clean neighbour of a
+ *    mixed cell moves the edge they share the same way. Rows x columns stay the same.
+ * 5. **Extra pixels.** With `preserve-ratio`, columns (or rows) are duplicated where the cells are widest until the
+ *    columns / rows ratio matches the ratio of the source area the grid covers (within rounding).
+ * 6. **Mixed cells.** A cell is mixed when less than `tolerance` of its pixels are of its main colour. A pixel of another
+ *    label still counts as the main colour when its colour is within two thirds of the match threshold of it (noise and
+ *    compression swap such near-identical colours pixel by pixel), when it is isolated (no pixel of its label next to it
+ *    in the cell: a mislabelled noise pixel), or when it lies on the cell's outer ring and is not the colour of the cell
+ *    beyond that side (the main colour of the band outside, as deep as half the cell): that is the blur fringe of a
+ *    well-placed edge, a blend that often looks like a third colour. A strip of the neighbouring source pixel inside the
+ *    cell (a real overflow, even one pixel wide) has the colour of the neighbour, so it counts. `uncleanCells` is that
+ *    count on the final geometry (after `preserve-ratio`), exactly what `countUncleanCells` gives for it.
  *
- * Every step is deterministic (fixed scan orders, explicit tie-breaks) and linear in the image size per pass.
+ * Every step is deterministic (fixed scan orders, explicit tie-breaks).
  */
 import type { ColorMetric } from './color-metric';
 import type { GridGeometry, MultipassOptions, PixelBuffer, Rgb } from './types';
@@ -34,6 +42,19 @@ import type { GridGeometry, MultipassOptions, PixelBuffer, Rgb } from './types';
 const MAX_COLORS = 255;
 const BUCKETS = 1 << 15;
 
+/** Colour steps below this share of the metric's match threshold are not edges. */
+const EDGE_THRESHOLD = 0.2;
+/** Squared normalised distance of an opaque / transparent step (twice the match threshold). */
+const ALPHA_EDGE = 4;
+/** Weight of the width prior, per cross line that shows an edge: `kappa * ((width - period) / period)^2`. */
+const PRIOR_WEIGHT = 0.1;
+/** Cost of a line, in votes: between two equally good placements, fewer lines. */
+const LINE_COST = 0.5;
+/** A line is supported by the source when at least this many pixels vote for it. */
+const MIN_SUPPORT = 2;
+/** Main colours closer than this share of the match threshold are one colour for the mixed-cell criterion. */
+const SAME_COLOR = 2 / 3;
+
 /** Source boundaries of a uniform grid along one axis: `round(offset + k * size)`, clamped to `[0, total]`. */
 export function uniformBounds(count: number, offset: number, size: number, total: number): number[] {
   const bounds: number[] = [];
@@ -41,14 +62,12 @@ export function uniformBounds(count: number, offset: number, size: number, total
   return bounds;
 }
 
-/** One colour label per source pixel, stored twice so that both axes read contiguous lines. */
+/** One colour label per source pixel. */
 export interface LabelImage {
   width: number;
   height: number;
   /** `rows[y * width + x]`. */
   rows: Int16Array;
-  /** `cols[x * height + y]`. */
-  cols: Int16Array;
   /** The main colours: label `i` is `colors[i]`. */
   colors: Rgb[];
   /** Number of labels: the main colours, then one for "transparent" (the last label). */
@@ -81,15 +100,15 @@ function isBlend(c: Rgb, stronger: readonly Rgb[], metric: ColorMetric, radiusSq
   return false;
 }
 
-/** Labels every pixel with its nearest main colour (see the module comment). `xs`/`ys` is the uniform grid. */
+/** Labels every pixel with its nearest main colour (see the module comment). `xs`/`ys` is the grid the colours come from. */
 export function labelPixels(source: PixelBuffer, xs: readonly number[], ys: readonly number[], metric: ColorMetric, alphaThreshold: number): LabelImage {
   const { width, height, data } = source;
   const keys = new Int16Array(width * height);
   for (let p = 0, i = 0; p < keys.length; p++, i += 4) keys[p] = data[i + 3] >= alphaThreshold ? bucketOf(data[i], data[i + 1], data[i + 2]) : -1;
 
-  // Main colour of every uniform cell: the 5-bit bucket whose 3x3x3 neighbourhood holds the most pixels (noise spreads
-  // a flat colour over neighbouring buckets; a 1-px anti-aliased edge never outweighs the inside of a cell), then the
-  // mean of the cell's pixels in that neighbourhood. A cell less than half opaque has none (as in the sampler).
+  // Main colour of every cell: the 5-bit bucket whose 3x3x3 neighbourhood holds the most pixels (noise spreads a flat
+  // colour over neighbouring buckets; a 1-px anti-aliased edge never outweighs the inside of a cell), then the mean of
+  // the cell's pixels in that neighbourhood. A cell less than half opaque has none (as in the sampler).
   const counts = new Int32Array(BUCKETS);
   const stamps = new Int32Array(BUCKETS);
   const cellColors = new Map<number, number>();
@@ -161,9 +180,10 @@ export function labelPixels(source: PixelBuffer, xs: readonly number[], ys: read
     }
   }
 
-  // Main colours: the most frequent cell colours first, each kept unless it is close to one already kept.
+  // Main colours: the most frequent cell colours first, each kept unless it is close to one already kept (half the
+  // match threshold: two colours that close are one colour to the eye, and noise mixes them up pixel by pixel).
   const candidates = Array.from(cellColors).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-  const radiusSq = metric.matchThresholdSq / 9;
+  const radiusSq = metric.matchThresholdSq / 4;
   const kept: Rgb[] = [];
   for (const [color] of candidates) {
     if (kept.length >= MAX_COLORS) break;
@@ -174,346 +194,447 @@ export function labelPixels(source: PixelBuffer, xs: readonly number[], ys: read
   }
   // Drop anti-aliasing blends: a colour that is a mix of a stronger colour and another kept colour, at most a third of
   // the way (a narrow source pixel darkened on both sides can make such a blend win a cell).
+  const blendRadiusSq = metric.matchThresholdSq / 9;
   const reps: Rgb[] = [];
-  for (const c of kept) if (!isBlend(c, reps, metric, radiusSq)) reps.push(c);
+  for (const c of kept) if (!isBlend(c, reps, metric, blendRadiusSq)) reps.push(c);
 
   const transparent = reps.length;
   const labelOf = new Int16Array(BUCKETS).fill(-1);
   const rows = new Int16Array(width * height);
-  const cols = new Int16Array(width * height);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const p = y * width + x;
-      const k = keys[p];
-      let label = transparent;
-      if (k >= 0) {
-        label = labelOf[k];
-        if (label < 0) {
-          const [r, g, b] = centre(k);
-          let bestD = Infinity;
-          for (let j = 0; j < reps.length; j++) {
-            const d = metric.distSq(r, g, b, reps[j][0], reps[j][1], reps[j][2]);
-            if (d < bestD) {
-              bestD = d;
-              label = j;
-            }
+  for (let p = 0; p < rows.length; p++) {
+    const k = keys[p];
+    let label = transparent;
+    if (k >= 0) {
+      label = labelOf[k];
+      if (label < 0) {
+        const [r, g, b] = centre(k);
+        let bestD = Infinity;
+        for (let j = 0; j < reps.length; j++) {
+          const d = metric.distSq(r, g, b, reps[j][0], reps[j][1], reps[j][2]);
+          if (d < bestD) {
+            bestD = d;
+            label = j;
           }
-          labelOf[k] = label;
         }
+        labelOf[k] = label;
       }
-      rows[p] = label;
-      cols[x * height + y] = label;
     }
+    rows[p] = label;
   }
-  return { width, height, rows, cols, count: reps.length + 1, colors: reps };
+  return { width, height, rows, count: reps.length + 1, colors: reps };
 }
 
-/** Label counts of one rectangle; `best` is the count of its main label. Reset in O(1) with generation stamps. */
+/**
+ * Edge votes along one axis. `votes[y * width + x]` is 1 when the source has an edge just before pixel `(x, y)` along
+ * the axis (between `x - 1` and `x` for axis 0, between `y - 1` and `y` for axis 1). `profile[b]` is the number of votes
+ * of boundary `b` (all the pixels of line `b`), `active` the number of cross lines with at least one vote.
+ */
+export interface EdgeEvidence {
+  votes: Uint8Array;
+  profile: Float64Array;
+  active: number;
+}
+
+/**
+ * Edge votes (see the module comment): the colour step between neighbouring pixels must be a local maximum along the
+ * axis and above `EDGE_THRESHOLD` of the match threshold, and the labels `gate` pixels before and `gate - 1` after the
+ * boundary must differ (2 when source pixels are at least 3 px wide, so that a lone mislabelled pixel never votes).
+ */
+export function edgeEvidence(source: PixelBuffer, labels: LabelImage, metric: ColorMetric, alphaThreshold: number, axis: 0 | 1, gate: number): EdgeEvidence {
+  const { width, height, data } = source;
+  const along = axis === 0 ? width : height;
+  const across = axis === 0 ? height : width;
+  const step = axis === 0 ? 1 : width;
+  const votes = new Uint8Array(width * height);
+  const profile = new Float64Array(along + 1);
+  const g = new Float64Array(along + 1);
+  const norm = 1 / metric.matchThresholdSq;
+  const minStep = EDGE_THRESHOLD * EDGE_THRESHOLD;
+  const lab = labels.rows;
+  let active = 0;
+  for (let v = 0; v < across; v++) {
+    const base = axis === 0 ? v * width : v;
+    for (let b = 1; b < along; b++) {
+      const p = base + (b - 1) * step;
+      const q = p + step;
+      const pa = data[p * 4 + 3] >= alphaThreshold;
+      const qa = data[q * 4 + 3] >= alphaThreshold;
+      g[b] = !pa && !qa ? 0 : pa !== qa ? ALPHA_EDGE : metric.distSq(data[p * 4], data[p * 4 + 1], data[p * 4 + 2], data[q * 4], data[q * 4 + 1], data[q * 4 + 2]) * norm;
+    }
+    let any = false;
+    for (let b = 1; b < along; b++) {
+      const gb = g[b];
+      if (gb < minStep || gb < g[b - 1] || gb <= g[b + 1]) continue;
+      if (lab[base + Math.max(0, b - gate) * step] === lab[base + Math.min(along - 1, b + gate - 1) * step]) continue;
+      votes[base + b * step] = 1;
+      profile[b]++;
+      any = true;
+    }
+    if (any) active++;
+  }
+  return { votes, profile, active };
+}
+
+/** Where the lines of one axis may go. */
+interface AxisPlan {
+  /** Image size along the axis. */
+  length: number;
+  /** The grid lies within `[d0, d1]`. */
+  d0: number;
+  d1: number;
+  /** Period (expected width). */
+  period: number;
+  /** Allowed widths. */
+  wLo: number;
+  wHi: number;
+}
+
+/** Allowed widths for a period: half a period to 1.5 periods (1 px at least; exactly 1 for a 1 px period). */
+function widthRange(period: number): { wLo: number; wHi: number } {
+  const wLo = Math.max(1, Math.round(period / 2));
+  return { wLo, wHi: Math.max(wLo, Math.floor(1.5 * period)) };
+}
+
+/**
+ * Optimal lines of one axis (see the module comment): the lines `d0 <= l0 < l1 < ... <= d1` with widths in
+ * `[wLo, wHi]` that maximise `sum(profile[l] - LINE_COST) - kappa * sum(((w - period) / period)^2)`. A line on the image
+ * border costs nothing. A strip narrower than `wLo` may be left out at either end (a partial cell, as in the uniform
+ * grid), at a tiny cost per pixel so that, all else equal, pixels are kept. Exact, O((d1 - d0) * (wHi - wLo + 1)).
+ */
+function solveLines(profile: Float64Array, plan: AxisPlan, kappa: number): number[] {
+  const { length, d0, d1, period, wLo, wHi } = plan;
+  const n = d1 - d0;
+  if (n <= wLo) return [d0, d1];
+  const gain = (b: number): number => (b <= 0 || b >= length ? 0 : profile[b] - LINE_COST);
+  const costs = new Float64Array(wHi - wLo + 1);
+  for (let w = wLo; w <= wHi; w++) costs[w - wLo] = kappa * ((w - period) / period) ** 2;
+  const drop = 1e-3;
+  const best = new Float64Array(n + 1).fill(-Infinity);
+  const from = new Int32Array(n + 1).fill(-1);
+  for (let s = 0; s < wLo; s++) best[s] = gain(d0 + s) - drop * s;
+  for (let i = wLo; i <= n; i++) {
+    const g = gain(d0 + i);
+    for (let w = wLo; w <= wHi && w <= i; w++) {
+      const prev = best[i - w];
+      if (prev === -Infinity) continue;
+      const score = prev + g - costs[w - wLo];
+      if (score > best[i]) {
+        best[i] = score;
+        from[i] = i - w;
+      }
+    }
+  }
+  let end = -1;
+  let endScore = -Infinity;
+  for (let e = n; e > n - wLo && e >= wLo; e--) {
+    const score = best[e] - drop * (n - e);
+    if (from[e] >= 0 && score > endScore) {
+      endScore = score;
+      end = e;
+    }
+  }
+  if (end < 0) return [d0, d1];
+  const lines: number[] = [];
+  for (let i = end; i >= 0; i = from[i]) {
+    lines.push(d0 + i);
+    if (from[i] < 0) break;
+  }
+  return lines.reverse();
+}
+
+/** Widths of the cells whose two lines the source supports (image borders count as support). */
+function supportedWidths(lines: readonly number[], profile: Float64Array, length: number): number[] {
+  const supported = (b: number): boolean => b <= 0 || b >= length || profile[b] >= MIN_SUPPORT;
+  const widths: number[] = [];
+  for (let i = 0; i + 1 < lines.length; i++) if (supported(lines[i]) && supported(lines[i + 1])) widths.push(lines[i + 1] - lines[i]);
+  return widths;
+}
+
+/** Widths within 25 % of their median (sorted), or none. */
+function typicalWidths(widths: readonly number[]): number[] {
+  if (widths.length === 0) return [];
+  const sorted = [...widths].sort((a, b) => a - b);
+  const median = sorted[sorted.length >> 1];
+  return sorted.filter(w => w >= 0.75 * median && w <= 1.25 * median);
+}
+
+/**
+ * Stretches without any edge between two supported lines (or a supported line and an end of the grid), wider than one
+ * cell, get the fewest cells no wider than `widest`, evenly spaced (in place).
+ */
+function respaceBlank(lines: number[], profile: Float64Array, length: number, widest: number, wHi: number): void {
+  const supported = (b: number): boolean => profile[b] >= MIN_SUPPORT;
+  const anchors: number[] = [];
+  for (let i = 0; i < lines.length; i++) if (i === 0 || i === lines.length - 1 || (lines[i] > 0 && lines[i] < length && supported(lines[i]))) anchors.push(lines[i]);
+  const out: number[] = [];
+  for (let k = 0; k + 1 < anchors.length; k++) {
+    const a = anchors[k];
+    const b = anchors[k + 1];
+    out.push(a);
+    let blank = b - a > wHi;
+    for (let x = a + 1; blank && x < b; x++) if (profile[x] >= MIN_SUPPORT) blank = false;
+    if (blank) {
+      const parts = Math.ceil((b - a) / widest);
+      for (let j = 1; j < parts; j++) out.push(a + Math.round((j * (b - a)) / parts));
+    } else {
+      for (const l of lines) if (l > a && l < b) out.push(l);
+    }
+  }
+  out.push(anchors[anchors.length - 1]);
+  lines.length = 0;
+  lines.push(...out);
+}
+
+/** The grid's extent along one axis: the image, or the user's uniform grid (+/- half a period) when it skips a whole period or more. */
+function extent(uniform: readonly number[], length: number, period: number): [number, number] {
+  const half = Math.floor(period / 2);
+  const d0 = uniform[0] < period ? 0 : Math.max(0, uniform[0] - half);
+  const last = uniform[uniform.length - 1];
+  const d1 = length - last < period ? length : Math.min(length, last + half);
+  return [d0, Math.max(d0, d1)];
+}
+
+/** One axis of one pass: the lines, and the period they show. */
+function refineAxis(evidence: EdgeEvidence, length: number, range: [number, number], period: number): { lines: number[]; period: number } {
+  const { wLo, wHi } = widthRange(period);
+  const kappa = PRIOR_WEIGHT * Math.max(1, evidence.active);
+  const lines = solveLines(evidence.profile, { length, d0: range[0], d1: range[1], period, wLo, wHi }, kappa);
+  const typical = typicalWidths(supportedWidths(lines, evidence.profile, length));
+  const widest = typical.length >= 3 ? Math.min(wHi, Math.max(wLo, typical[typical.length - 1])) : Math.max(wLo, Math.round(period));
+  respaceBlank(lines, evidence.profile, length, widest, wHi);
+  const measured = typical.length >= 3 ? typical.reduce((s, w) => s + w, 0) / typical.length : period;
+  return { lines, period: measured };
+}
+
+const sameLines = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** Gate distance of the edge votes for a period: 2 px when source pixels are at least 3 px wide. */
+const gateFor = (period: number): number => (period >= 3 ? 2 : 1);
+
+/** Labels and edge votes computed from a lattice (reused when that lattice is the final one). */
+interface LatticeData {
+  xs: readonly number[];
+  ys: readonly number[];
+  labels: LabelImage;
+  votes: [Uint8Array, Uint8Array];
+}
+
+/**
+ * Refines the lines of both axes (see the module comment). Returns the lines, the passes run, the period each axis
+ * shows, and the labels and votes of the last pass (computed from the lattice before it: the final one when it converged).
+ */
+function refineLines(
+  source: PixelBuffer,
+  uniformXs: readonly number[],
+  uniformYs: readonly number[],
+  pixelSize: number,
+  maxPasses: number,
+  metric: ColorMetric,
+  alphaThreshold: number,
+): { xs: number[]; ys: number[]; passes: number; periods: [number, number]; last: LatticeData } {
+  const rangeX = extent(uniformXs, source.width, pixelSize);
+  const rangeY = extent(uniformYs, source.height, pixelSize);
+  let xs = [...uniformXs];
+  let ys = [...uniformYs];
+  let periods: [number, number] = [pixelSize, pixelSize];
+  let passes = 0;
+  let last: LatticeData | null = null;
+  for (let pass = 1; pass <= maxPasses; pass++) {
+    passes = pass;
+    const labels = labelPixels(source, xs, ys, metric, alphaThreshold);
+    const ex = edgeEvidence(source, labels, metric, alphaThreshold, 0, gateFor(periods[0]));
+    const ey = edgeEvidence(source, labels, metric, alphaThreshold, 1, gateFor(periods[1]));
+    last = { xs, ys, labels, votes: [ex.votes, ey.votes] };
+    const x = refineAxis(ex, source.width, rangeX, periods[0]);
+    const y = refineAxis(ey, source.height, rangeY, periods[1]);
+    const done = pass > 1 && sameLines(x.lines, xs) && sameLines(y.lines, ys);
+    xs = x.lines;
+    ys = y.lines;
+    periods = [x.period, y.period];
+    if (done) break;
+  }
+  return { xs, ys, passes, periods, last: last! };
+}
+
+/** Labels and votes of the lattice `xs`/`ys`: `known` when it was computed from that lattice, else computed again. */
+function latticeData(
+  source: PixelBuffer,
+  xs: readonly number[],
+  ys: readonly number[],
+  periods: [number, number],
+  known: LatticeData,
+  metric: ColorMetric,
+  alphaThreshold: number,
+): LatticeData {
+  if (sameLines(known.xs, xs) && sameLines(known.ys, ys)) return known;
+  const labels = labelPixels(source, xs, ys, metric, alphaThreshold);
+  const votes: [Uint8Array, Uint8Array] = [
+    edgeEvidence(source, labels, metric, alphaThreshold, 0, gateFor(periods[0])).votes,
+    edgeEvidence(source, labels, metric, alphaThreshold, 1, gateFor(periods[1])).votes,
+  ];
+  return { xs, ys, labels, votes };
+}
+
+/** Label counts of a rectangle, reset in O(1) with generation stamps. */
 class Histogram {
   private readonly counts: Int32Array;
   private readonly stamps: Int32Array;
   private gen = 0;
-  best = 0;
-  size = 0;
 
   constructor(labels: number) {
     this.counts = new Int32Array(labels);
     this.stamps = new Int32Array(labels);
   }
 
-  reset(): void {
+  /** The most frequent label of `[x0, x1) x [y0, y1)` (ties: the lowest), or -1 when empty. */
+  main(rows: Int16Array, width: number, x0: number, y0: number, x1: number, y1: number): number {
     if (++this.gen > 0x3fffffff) {
       this.stamps.fill(0);
       this.gen = 1;
     }
-    this.best = 0;
-    this.size = 0;
-  }
-
-  add(data: Int16Array, start: number, end: number): void {
     const { counts, stamps, gen } = this;
-    let best = this.best;
-    for (let i = start; i < end; i++) {
-      const l = data[i];
-      if (stamps[l] !== gen) {
-        stamps[l] = gen;
-        counts[l] = 0;
-      }
-      const c = ++counts[l];
-      if (c > best) best = c;
-    }
-    this.best = best;
-    this.size += end - start;
-  }
-}
-
-/**
- * One axis of the label image: line `u` (a source column for the x axis, a row for the y axis) is
- * `data[u * stride .. u * stride + stride)`, indexed by the cross coordinate `v`.
- */
-interface Axis {
-  data: Int16Array;
-  stride: number;
-  length: number;
-}
-
-function addLines(axis: Axis, hist: Histogram, u0: number, u1: number, v0: number, v1: number): void {
-  for (let u = u0; u < u1; u++) hist.add(axis.data, u * axis.stride + v0, u * axis.stride + v1);
-}
-
-/** Count of the main label of `[u0, u1) x [v0, v1)`. */
-function dominant(axis: Axis, hist: Histogram, u0: number, u1: number, v0: number, v1: number): number {
-  hist.reset();
-  addLines(axis, hist, u0, u1, v0, v1);
-  return hist.best;
-}
-
-const isClean = (dominantCount: number, size: number, tolerance: number): boolean => size === 0 || dominantCount >= tolerance * size - 1e-9;
-
-/** Number of `v` in `[v0, v1)` where the label changes between line `b - 1` and line `b` (0 at the image border). */
-function transitionsAt(axis: Axis, b: number, v0: number, v1: number): number {
-  if (b <= 0 || b >= axis.length) return 0;
-  const prev = (b - 1) * axis.stride;
-  const next = b * axis.stride;
-  let transitions = 0;
-  for (let v = v0; v < v1; v++) if (axis.data[prev + v] !== axis.data[next + v]) transitions++;
-  return transitions;
-}
-
-/**
- * How a one-sided edge (`left` or `right` < 0) is scored.
- * - `outer`: an outer edge of the grid. Pixels it leaves out are not sampled at all, so it maximises the pixels in the
- *   main label of its cell first (it never gives up a pixel of its own colour) and the purity `2 * main - size` second
- *   (it drops a foreign strip, and grows over its own colour only).
- * - `free`: an edge of a free cell (`cells`): the purity alone, so the cell hugs its main colour.
- */
-type EdgeScore = 'outer' | 'free';
-
-/**
- * Score of every boundary position `b` in `[lo, hi]` between the cell `[left, b)` and the cell `[b, right)`, summed over
- * the bands of `cross`. With both cells, the score is the number of pixels in the main label of their cell (the two cells
- * always cover the same pixels, so this is the clean-pixel count). With one cell only, see `EdgeScore`.
- * Ties go to the position with the most colour transitions across it (within the bands), so that on a plateau a boundary
- * still snaps onto an edge of the source. Two add-only sweeps (from the left, from the right) keep it linear.
- */
-function boundaryScores(axis: Axis, hist: Histogram, cross: readonly number[], left: number, right: number, lo: number, hi: number, edge: EdgeScore = 'outer'): Float64Array {
-  const scores = new Float64Array(hi - lo + 1);
-  const single = left < 0 || right < 0;
-  // Lexicographic (main count, then purity) in one number: the purity is within +/- the image size.
-  const weight = single && edge === 'outer' ? 2 * axis.length * axis.stride + 1 : single ? 0 : 1;
-  const purity = single ? 1 : 0;
-  for (let j = 0; j + 1 < cross.length; j++) {
-    const v0 = cross[j];
-    const v1 = cross[j + 1];
-    if (v1 <= v0) continue;
-    if (left >= 0) {
-      hist.reset();
-      addLines(axis, hist, left, lo, v0, v1);
-      for (let b = lo; b <= hi; b++) {
-        if (b > lo) addLines(axis, hist, b - 1, b, v0, v1);
-        scores[b - lo] += weight * hist.best + purity * (2 * hist.best - hist.size);
-      }
-    }
-    if (right >= 0) {
-      hist.reset();
-      addLines(axis, hist, hi, right, v0, v1);
-      for (let b = hi; b >= lo; b--) {
-        if (b < hi) addLines(axis, hist, b, b + 1, v0, v1);
-        scores[b - lo] += weight * hist.best + purity * (2 * hist.best - hist.size);
-      }
-    }
-  }
-  for (let b = lo; b <= hi; b++) scores[b - lo] = scores[b - lo] * (axis.stride + 1) + transitionsAt(axis, b, cross[0], cross[cross.length - 1]);
-  return scores;
-}
-
-/** Best position: highest score, then nearest to `current`, then the lower one. */
-function pickBest(scores: Float64Array, lo: number, current: number): number {
-  let best = lo;
-  for (let b = lo + 1; b < lo + scores.length; b++) {
-    const d = scores[b - lo] - scores[best - lo];
-    if (d > 0 || (d === 0 && Math.abs(b - current) < Math.abs(best - current))) best = b;
-  }
-  return best;
-}
-
-/**
- * One sweep over the boundaries of `bounds` (in place). Returns whether one moved. The outer edges stay within `reach`
- * of their uniform position (`outer`), and do not move while their line is too wide (`minSplit`): it is split first, so
- * an outer edge never drops a whole source pixel because it ties with its neighbour.
- */
-function refineBoundaries(
-  axis: Axis,
-  hist: Histogram,
-  bounds: number[],
-  cross: readonly number[],
-  outer: readonly [number, number],
-  minWidth: number,
-  reach: number,
-  minSplit: number,
-): boolean {
-  const n = bounds.length - 1;
-  let changed = false;
-  for (let i = 0; i <= n; i++) {
-    const current = bounds[i];
-    let lo: number;
-    let hi: number;
-    if (i === 0 || i === n) {
-      if (n === 0 || bounds[n] - bounds[0] === 0 || (i === 0 ? bounds[1] - bounds[0] : bounds[n] - bounds[n - 1]) >= minSplit) continue;
-      const anchor = i === 0 ? outer[0] : outer[1];
-      lo = i === 0 ? Math.max(0, anchor - reach) : Math.max(anchor - reach, bounds[i - 1] + minWidth);
-      hi = i === 0 ? Math.min(anchor + reach, bounds[1] - minWidth) : Math.min(axis.length, anchor + reach);
-    } else {
-      lo = Math.max(current - reach, bounds[i - 1] + minWidth);
-      hi = Math.min(current + reach, bounds[i + 1] - minWidth);
-    }
-    if (lo > hi || (lo === hi && lo === current)) continue;
-    const scores = boundaryScores(axis, hist, cross, i > 0 ? bounds[i - 1] : -1, i < n ? bounds[i + 1] : -1, lo, hi);
-    const best = pickBest(scores, lo, current);
-    if (best !== current) {
-      bounds[i] = best;
-      changed = true;
-    }
-  }
-  return changed;
-}
-
-/** Per band of `cross`, 1 when the cell `[u0, u1)` of that band is not clean. */
-function uncleanBands(axis: Axis, hist: Histogram, u0: number, u1: number, cross: readonly number[], tolerance: number): Uint8Array {
-  const flags = new Uint8Array(Math.max(0, cross.length - 1));
-  for (let j = 0; j < flags.length; j++) {
-    const v0 = cross[j];
-    const v1 = cross[j + 1];
-    const size = (u1 - u0) * Math.max(0, v1 - v0);
-    if (size > 0 && !isClean(dominant(axis, hist, u0, u1, v0, v1), size, tolerance)) flags[j] = 1;
-  }
-  return flags;
-}
-
-const countFlags = (flags: Uint8Array): number => flags.reduce((sum, f) => sum + f, 0);
-
-/**
- * Merges two neighbouring lines that together are at most 1.5 periods wide when the merged line is clean in every band
- * (slivers of the same source pixels), then splits lines at least 1.25 periods wide (two or more source pixels in one
- * line) where a split at the best position fixes at least half of their mixed bands, or, when the split is on a strong
- * colour edge (a quarter of the line changes colour there), leaves a clean half in at least half of them (the other half
- * is split again). In place; returns whether anything changed. A merged line is clean everywhere, so it is never split
- * again: the two steps cannot undo each other.
- */
-function splitMerge(axis: Axis, hist: Histogram, bounds: number[], cross: readonly number[], period: number, minWidth: number, tolerance: number): boolean {
-  let changed = false;
-  const maxMerged = Math.floor(1.5 * period);
-  for (let i = 0; i + 2 < bounds.length;) {
-    if (bounds[i + 2] - bounds[i] <= maxMerged && countFlags(uncleanBands(axis, hist, bounds[i], bounds[i + 2], cross, tolerance)) === 0) {
-      bounds.splice(i + 1, 1);
-      changed = true;
-    } else {
-      i++;
-    }
-  }
-  const minSplit = splitWidth(period, minWidth);
-  for (let i = 0; i + 1 < bounds.length;) {
-    const a = bounds[i];
-    const c = bounds[i + 1];
-    if (c - a >= minSplit) {
-      const before = countFlags(uncleanBands(axis, hist, a, c, cross, tolerance));
-      if (before > 0) {
-        const lo = a + minWidth;
-        const b = pickBest(boundaryScores(axis, hist, cross, a, c, lo, c - minWidth), lo, (a + c) >> 1);
-        const l = uncleanBands(axis, hist, a, b, cross, tolerance);
-        const r = uncleanBands(axis, hist, b, c, cross, tolerance);
-        let fixed = 0; // mixed bands where both halves are clean
-        let improved = 0; // mixed bands where at least one half is clean
-        for (let j = 0; j < l.length; j++) {
-          if (!(l[j] | r[j])) fixed++;
-          if (!(l[j] & r[j])) improved++;
+    let best = -1;
+    let bestCount = 0;
+    for (let y = y0; y < y1; y++) {
+      for (let p = y * width + x0, end = y * width + x1; p < end; p++) {
+        const l = rows[p];
+        if (stamps[l] !== gen) {
+          stamps[l] = gen;
+          counts[l] = 0;
         }
-        const span = cross[cross.length - 1] - cross[0];
-        const onEdge = transitionsAt(axis, b, cross[0], cross[cross.length - 1]) * 4 >= span;
-        if (fixed * 2 >= before || (onEdge && improved * 2 >= before)) {
-          bounds.splice(i + 1, 0, b);
-          changed = true;
-          continue; // the left part may need another split
+        const c = ++counts[l];
+        if (c > bestCount || (c === bestCount && l < best)) {
+          bestCount = c;
+          best = l;
         }
       }
     }
-    i++;
+    return best;
   }
-  return changed;
 }
 
-/** Lines at least this wide may be split. */
-const splitWidth = (period: number, minWidth: number): number => Math.max(2 * minWidth, Math.ceil(1.25 * period));
-
-/** Edge positions of the refinement: a line is at least half a period wide, an edge moves at most half a period. */
-function steps(period: number): { minWidth: number; reach: number } {
-  const half = Math.max(1, Math.floor(period / 2));
-  return { minWidth: half, reach: half };
-}
-
-/** Refines `xs`/`ys` (in place) as an irregular grid. Returns the number of passes run. */
-function refineLines(
-  labels: LabelImage,
-  hist: Histogram,
-  xs: number[],
-  ys: number[],
-  outerX: readonly [number, number],
-  outerY: readonly [number, number],
-  period: number,
-  options: MultipassOptions,
-  maxPasses: number,
-): number {
-  const colAxis: Axis = { data: labels.cols, stride: labels.height, length: labels.width };
-  const rowAxis: Axis = { data: labels.rows, stride: labels.width, length: labels.height };
-  const { minWidth, reach } = steps(period);
-  const minSplit = splitWidth(period, minWidth);
-  let passes = 0;
-  for (let pass = 1; pass <= maxPasses; pass++) {
-    passes = pass;
-    let changed = refineBoundaries(colAxis, hist, xs, ys, outerX, minWidth, reach, minSplit);
-    changed = splitMerge(colAxis, hist, xs, ys, period, minWidth, options.tolerance) || changed;
-    changed = refineBoundaries(rowAxis, hist, ys, xs, outerY, minWidth, reach, minSplit) || changed;
-    changed = splitMerge(rowAxis, hist, ys, xs, period, minWidth, options.tolerance) || changed;
-    if (!changed) break;
+/**
+ * Labels that count as one colour for the mixed-cell criterion: equal, or both opaque and closer than `SAME_COLOR` of
+ * the metric's match threshold (noise and compression swap such colours pixel by pixel). `same[a * count + b]`.
+ */
+function sameColorTable(labels: LabelImage, metric: ColorMetric): Uint8Array {
+  const { colors, count } = labels;
+  const same = new Uint8Array(count * count);
+  const limit = SAME_COLOR * SAME_COLOR * metric.matchThresholdSq;
+  for (let a = 0; a < count; a++) {
+    same[a * count + a] = 1;
+    for (let b = 0; b < colors.length && a < colors.length; b++) {
+      if (a !== b && metric.distSq(colors[a][0], colors[a][1], colors[a][2], colors[b][0], colors[b][1], colors[b][2]) <= limit) same[a * count + b] = 1;
+    }
   }
-  return passes;
+  return same;
 }
 
-/** Moves one edge of the cell at `rects[o..o+4)`. `side`: 0 = x0, 1 = y0, 2 = x1, 3 = y1. Returns whether it moved. */
-function moveCellEdge(axis: Axis, hist: Histogram, rects: Int32Array, o: number, side: number, base: number, minWidth: number, reach: number): boolean {
-  const vertical = side === 0 || side === 2; // an x edge: lines are source columns, the band is [y0, y1)
+/** What the mixed-cell criterion needs: the labels, which labels are one colour, and a histogram. */
+interface Criterion {
+  labels: LabelImage;
+  same: Uint8Array;
+  hist: Histogram;
+}
+
+function criterionOf(labels: LabelImage, metric: ColorMetric): Criterion {
+  return { labels, same: sameColorTable(labels, metric), hist: new Histogram(labels.count) };
+}
+
+/**
+ * Pixels of `[x0, x1) x [y0, y1)` that are not of its main colour (see the module comment). A pixel of another colour
+ * counts unless it is isolated in the cell (no 4-neighbour of its label inside), or it lies on the cell's outer ring and
+ * is not the colour of what lies beyond that side: the main colour of the band outside it, as deep as half the cell (the
+ * neighbouring source pixel, not its own blur fringe). A ring pixel on the image border only (nothing outside) counts.
+ */
+function foreignPixels({ labels, same, hist }: Criterion, x0: number, y0: number, x1: number, y1: number): number {
+  const { rows, width, height, count } = labels;
+  if (x1 <= x0 || y1 <= y0) return 0;
+  const main = hist.main(rows, width, x0, y0, x1, y1);
+  const deepX = Math.max(1, (x1 - x0) >> 1);
+  const deepY = Math.max(1, (y1 - y0) >> 1);
+  // Colour beyond each side (-1: the image border).
+  const left = x0 > 0 ? hist.main(rows, width, Math.max(0, x0 - deepX), y0, x0, y1) : -1;
+  const right = x1 < width ? hist.main(rows, width, x1, y0, Math.min(width, x1 + deepX), y1) : -1;
+  const top = y0 > 0 ? hist.main(rows, width, x0, Math.max(0, y0 - deepY), x1, y0) : -1;
+  const bottom = y1 < height ? hist.main(rows, width, x0, y1, x1, Math.min(height, y1 + deepY)) : -1;
+  let foreign = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const p = y * width + x;
+      const l = rows[p];
+      const row = l * count;
+      if (same[row + main]) continue;
+      if (!((x > x0 && rows[p - 1] === l) || (x + 1 < x1 && rows[p + 1] === l) || (y > y0 && rows[p - width] === l) || (y + 1 < y1 && rows[p + width] === l))) continue;
+      const onLeft = x === x0 && left >= 0;
+      const onRight = x === x1 - 1 && right >= 0;
+      const onTop = y === y0 && top >= 0;
+      const onBottom = y === y1 - 1 && bottom >= 0;
+      if (
+        (onLeft || onRight || onTop || onBottom) &&
+        !((onLeft && same[row + left]) || (onRight && same[row + right]) || (onTop && same[row + top]) || (onBottom && same[row + bottom]))
+      ) {
+        continue;
+      }
+      foreign++;
+    }
+  }
+  return foreign;
+}
+
+/** Whether a rectangle is mixed: its foreign pixels are more than `1 - tolerance` of it. */
+function isMixed(criterion: Criterion, x0: number, y0: number, x1: number, y1: number, tolerance: number): boolean {
+  const { width, height } = criterion.labels;
+  const cx0 = Math.max(0, x0);
+  const cy0 = Math.max(0, y0);
+  const cx1 = Math.min(width, x1);
+  const cy1 = Math.min(height, y1);
+  const size = Math.max(0, cx1 - cx0) * Math.max(0, cy1 - cy0);
+  return size > 0 && size - foreignPixels(criterion, cx0, cy0, cx1, cy1) < tolerance * size - 1e-9;
+}
+
+/**
+ * Moves one edge of the cell at `rects[o..o+4)` onto the strongest edge of its band, within `reach` of `base`.
+ * `side`: 0 = x0, 1 = y0, 2 = x1, 3 = y1. Ties go to the current position, then the nearest to it, then the lower one.
+ */
+function moveCellEdge(votes: Uint8Array, width: number, length: number, rects: Int32Array, o: number, side: number, base: number, minWidth: number, reach: number): boolean {
+  const vertical = side === 0 || side === 2; // an x edge: the band is [y0, y1)
   const lowIndex = o + (vertical ? 0 : 1);
   const highIndex = o + (vertical ? 2 : 3);
-  const band = vertical ? [rects[o + 1], rects[o + 3]] : [rects[o], rects[o + 2]];
+  const v0 = vertical ? rects[o + 1] : rects[o];
+  const v1 = vertical ? rects[o + 3] : rects[o + 2];
   const low = side < 2;
   const current = low ? rects[lowIndex] : rects[highIndex];
   const lo = low ? Math.max(0, base - reach) : Math.max(base - reach, rects[lowIndex] + minWidth);
-  const hi = low ? Math.min(base + reach, rects[highIndex] - minWidth) : Math.min(axis.length, base + reach);
-  if (lo > hi || (lo === hi && lo === current)) return false;
-  const scores = boundaryScores(axis, hist, band, low ? -1 : rects[lowIndex], low ? rects[highIndex] : -1, lo, hi, 'free');
-  const best = pickBest(scores, lo, current);
+  const hi = low ? Math.min(base + reach, rects[highIndex] - minWidth) : Math.min(length, base + reach);
+  if (lo > hi) return false;
+  const score = (b: number): number => {
+    if (b <= 0 || b >= length) return 0;
+    let s = 0;
+    for (let v = v0; v < v1; v++) s += vertical ? votes[v * width + b] : votes[b * width + v];
+    return s;
+  };
+  let best = current >= lo && current <= hi ? current : lo;
+  let bestScore = score(best);
+  for (let b = lo; b <= hi; b++) {
+    if (b === best) continue;
+    const s = score(b);
+    if (s > bestScore || (s === bestScore && b !== current && best !== current && Math.abs(b - current) < Math.abs(best - current))) {
+      best = b;
+      bestScore = s;
+    }
+  }
   if (best === current) return false;
   rects[low ? lowIndex : highIndex] = best;
   return true;
 }
 
-function rectClean(rowAxis: Axis, hist: Histogram, rects: Int32Array, o: number, tolerance: number): boolean {
-  const size = Math.max(0, rects[o + 2] - rects[o]) * Math.max(0, rects[o + 3] - rects[o + 1]);
-  return size === 0 || isClean(dominant(rowAxis, hist, rects[o + 1], rects[o + 3], rects[o], rects[o + 2]), size, tolerance);
-}
-
 /** Free cells: each mixed cell of the `xs`/`ys` lattice moves its own edges. Returns the rectangles and the passes run. */
-function refineCells(
-  labels: LabelImage,
-  hist: Histogram,
-  xs: readonly number[],
-  ys: readonly number[],
-  period: number,
-  options: MultipassOptions,
-): { rects: Int32Array; passes: number } {
-  const colAxis: Axis = { data: labels.cols, stride: labels.height, length: labels.width };
-  const rowAxis: Axis = { data: labels.rows, stride: labels.width, length: labels.height };
-  const { minWidth, reach } = steps(period);
+function refineCells(source: PixelBuffer, lattice: LatticeData, periods: [number, number], options: MultipassOptions, metric: ColorMetric): { rects: Int32Array; passes: number } {
+  const { xs, ys, votes } = lattice;
+  const criterion = criterionOf(lattice.labels, metric);
+  const ranges = periods.map(p => widthRange(p));
+  const reaches = periods.map(p => Math.max(1, Math.floor(p / 2)));
   const cols = xs.length - 1;
   const rows = ys.length - 1;
   const rects = new Int32Array(cols * rows * 4);
@@ -523,7 +644,7 @@ function refineCells(
     for (let gx = 0; gx < cols; gx++) {
       const o = (gy * cols + gx) * 4;
       rects.set(basesOf(gx, gy), o);
-      mixed[gy * cols + gx] = rectClean(rowAxis, hist, rects, o, options.tolerance) ? 0 : 1;
+      mixed[gy * cols + gx] = isMixed(criterion, xs[gx], ys[gy], xs[gx + 1], ys[gy + 1], options.tolerance) ? 1 : 0;
     }
   }
   /** Moves the given edges of a cell until none moves (at most `maxPasses` rounds). Returns the rounds run. */
@@ -534,7 +655,11 @@ function refineCells(
     for (let pass = 1; pass <= options.maxPasses; pass++) {
       rounds = pass;
       let moved = false;
-      for (const side of sides) moved = moveCellEdge(side === 0 || side === 2 ? colAxis : rowAxis, hist, rects, o, side, bases[side], minWidth, reach) || moved;
+      for (const side of sides) {
+        const axis = side === 0 || side === 2 ? 0 : 1;
+        const length = axis === 0 ? source.width : source.height;
+        moved = moveCellEdge(votes[axis], source.width, length, rects, o, side, bases[side], ranges[axis].wLo, reaches[axis]) || moved;
+      }
       if (!moved) break;
     }
     return rounds;
@@ -603,6 +728,20 @@ function expandLines(bounds: readonly number[], dups: Int32Array): { bounds: num
   return { bounds: out, map: Int32Array.from(map), inserted };
 }
 
+/**
+ * Columns and rows `preserve-ratio` aims at: the columns / rows ratio of the source area the grid covers, within
+ * rounding. Only adds: when the refined grid has too few columns for its rows, columns are added, and the other way
+ * round; nothing is added when adding one line would not bring the ratio closer.
+ */
+export function ratioTarget(cols: number, rows: number, spanX: number, spanY: number): { cols: number; rows: number } {
+  if (cols <= 0 || rows <= 0 || spanX <= 0 || spanY <= 0) return { cols, rows };
+  const wantCols = Math.min(spanX, Math.round((rows * spanX) / spanY));
+  if (wantCols > cols) return { cols: wantCols, rows };
+  const wantRows = Math.min(spanY, Math.round((cols * spanY) / spanX));
+  if (wantRows > rows) return { cols, rows: wantRows };
+  return { cols, rows };
+}
+
 /** Result of `refineGrid`: the output geometry, and what to sample for it. */
 export interface RefinedGrid {
   geometry: GridGeometry;
@@ -631,23 +770,17 @@ export function refineGrid(
   metric: ColorMetric,
   alphaThreshold: number,
 ): RefinedGrid {
-  const xs = uniformBounds(uniformWidth, grid.offsetX, grid.pixelSize, source.width);
-  const ys = uniformBounds(uniformHeight, grid.offsetY, grid.pixelSize, source.height);
-  const outerX: [number, number] = [xs[0], xs[xs.length - 1]];
-  const outerY: [number, number] = [ys[0], ys[ys.length - 1]];
-  // Lines from the uniform grid's labels, then again from the labels of the refined lattice: its cells are better
-  // aligned on the source pixels, so its main colours are cleaner (fewer anti-aliasing blends).
-  let labels = labelPixels(source, xs, ys, metric, alphaThreshold);
-  let hist = new Histogram(labels.count);
-  let passes = refineLines(labels, hist, xs, ys, outerX, outerY, grid.pixelSize, options, options.maxPasses);
-  labels = labelPixels(source, xs, ys, metric, alphaThreshold);
-  hist = new Histogram(labels.count);
-  if (passes < options.maxPasses) passes += refineLines(labels, hist, xs, ys, outerX, outerY, grid.pixelSize, options, options.maxPasses - passes);
+  const uniformXs = uniformBounds(uniformWidth, grid.offsetX, grid.pixelSize, source.width);
+  const uniformYs = uniformBounds(uniformHeight, grid.offsetY, grid.pixelSize, source.height);
+  const lines = refineLines(source, uniformXs, uniformYs, grid.pixelSize, options.maxPasses, metric, alphaThreshold);
+  const { xs, ys } = lines;
+  let passes = lines.passes;
   const cols = xs.length - 1;
   const rows = ys.length - 1;
+  const lattice = latticeData(source, xs, ys, lines.periods, lines.last, metric, alphaThreshold);
   let rects: Int32Array;
   if (options.adapt === 'cells') {
-    const cells = refineCells(labels, hist, xs, ys, grid.pixelSize, options);
+    const cells = refineCells(source, lattice, lines.periods, options, metric);
     rects = cells.rects;
     passes += cells.passes;
   } else {
@@ -657,25 +790,13 @@ export function refineGrid(
     }
   }
 
-  // Cleanliness of every refined cell.
-  const rowAxis: Axis = { data: labels.rows, stride: labels.width, length: labels.height };
-  const unclean = new Uint8Array(cols * rows);
-  for (let i = 0; i < unclean.length; i++) unclean[i] = rectClean(rowAxis, hist, rects, i * 4, options.tolerance) ? 0 : 1;
-
-  // Extra pixels: back to the uniform grid's columns / rows ratio, duplicating where the cells are widest.
-  let targetCols = cols;
-  let targetRows = rows;
-  if (options.extra === 'preserve-ratio' && uniformWidth > 0 && uniformHeight > 0) {
-    if (cols * uniformHeight < rows * uniformWidth) targetCols = Math.min(xs[cols] - xs[0], Math.round((rows * uniformWidth) / uniformHeight));
-    else if (cols * uniformHeight > rows * uniformWidth) targetRows = Math.min(ys[rows] - ys[0], Math.round((cols * uniformHeight) / uniformWidth));
-  }
-  const xOut = expandLines(xs, planDuplicates(xs, targetCols));
-  const yOut = expandLines(ys, planDuplicates(ys, targetRows));
+  // Extra pixels: back to the ratio of the source area the grid covers, duplicating where the cells are widest.
+  let target = { cols, rows };
+  if (options.extra === 'preserve-ratio' && cols > 0 && rows > 0) target = ratioTarget(cols, rows, xs[cols] - xs[0], ys[rows] - ys[0]);
+  const xOut = expandLines(xs, planDuplicates(xs, target.cols));
+  const yOut = expandLines(ys, planDuplicates(ys, target.rows));
   const width = xOut.map.length;
   const height = yOut.map.length;
-
-  let uncleanCells = 0;
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) uncleanCells += unclean[yOut.map[y] * cols + xOut.map[x]];
 
   let cellRects: Int32Array | null = null;
   if (options.adapt === 'cells') {
@@ -707,17 +828,22 @@ export function refineGrid(
     }
   }
 
+  const geometry: GridGeometry = {
+    kind: options.adapt,
+    xs: xOut.bounds,
+    ys: yOut.bounds,
+    cells: cellRects,
+    insertedColumns: xOut.inserted,
+    insertedRows: yOut.inserted,
+    passes,
+    uncleanCells: 0,
+  };
+  // Counted on the final geometry, exactly as `countUncleanCells` recounts it (the labels of its lattice are reused
+  // when the duplicates of `preserve-ratio` did not change it).
+  const finalLabels = sameLines(geometry.xs, xs) && sameLines(geometry.ys, ys) ? lattice.labels : labelPixels(source, geometry.xs, geometry.ys, metric, alphaThreshold);
+  geometry.uncleanCells = countMixed(criterionOf(finalLabels, metric), geometry, options.tolerance);
   return {
-    geometry: {
-      kind: options.adapt,
-      xs: xOut.bounds,
-      ys: yOut.bounds,
-      cells: cellRects,
-      insertedColumns: xOut.inserted,
-      insertedRows: yOut.inserted,
-      passes,
-      uncleanCells,
-    },
+    geometry,
     width,
     height,
     sampleWidth: cols,
@@ -729,9 +855,9 @@ export function refineGrid(
 }
 
 /**
- * Cleanliness of the cells of a geometry, for diagnostics and tests: the number of cells (`xs`/`ys` lattice, or
- * `cells` rectangles when present) whose main colour covers less than `tolerance` of them. Labels as in `refineGrid`,
- * with the main colours taken from the cells of the `xs`/`ys` lattice.
+ * Mixed cells of a geometry (see the module comment): the cells (`xs`/`ys` lattice, or the `cells` rectangles when
+ * present) with less than `tolerance` of their pixels in their main colour. Labels as in `refineGrid`, with the main
+ * colours taken from the cells of the `xs`/`ys` lattice. `refineGrid` reports exactly this for its final geometry.
  */
 export function countUncleanCells(
   source: PixelBuffer,
@@ -740,17 +866,19 @@ export function countUncleanCells(
   metric: ColorMetric,
   alphaThreshold: number,
 ): number {
+  return countMixed(criterionOf(labelPixels(source, geometry.xs, geometry.ys, metric, alphaThreshold), metric), geometry, tolerance);
+}
+
+/** Mixed cells of a geometry under a criterion (see `countUncleanCells`). */
+function countMixed(criterion: Criterion, geometry: Pick<GridGeometry, 'xs' | 'ys' | 'cells'>, tolerance: number): number {
   const { xs, ys, cells } = geometry;
-  const labels = labelPixels(source, xs, ys, metric, alphaThreshold);
-  const hist = new Histogram(labels.count);
-  const rowAxis: Axis = { data: labels.rows, stride: labels.width, length: labels.height };
   const cols = xs.length - 1;
   const rows = ys.length - 1;
-  const rects = cells ?? new Int32Array(cols * rows * 4);
-  if (!cells) {
-    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) rects.set([xs[gx], ys[gy], xs[gx + 1], ys[gy + 1]], (gy * cols + gx) * 4);
-  }
   let unclean = 0;
-  for (let o = 0; o < rects.length; o += 4) if (!rectClean(rowAxis, hist, rects, o, tolerance)) unclean++;
+  if (cells) {
+    for (let o = 0; o + 3 < cells.length; o += 4) if (isMixed(criterion, cells[o], cells[o + 1], cells[o + 2], cells[o + 3], tolerance)) unclean++;
+  } else {
+    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) if (isMixed(criterion, xs[gx], ys[gy], xs[gx + 1], ys[gy + 1], tolerance)) unclean++;
+  }
   return unclean;
 }
