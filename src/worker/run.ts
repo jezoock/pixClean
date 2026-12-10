@@ -15,6 +15,8 @@ export function runRequest(request: EngineRequest): EngineResponse {
 /** The buffers of a response that can be transferred (moved, not copied) to the other thread. */
 export function transferablesOf(response: EngineResponse): ArrayBuffer[] {
   if (!response.ok || response.type !== 'process') return [];
-  const { image, indices } = response.result;
-  return [image.data.buffer, indices.buffer].filter((b): b is ArrayBuffer => b instanceof ArrayBuffer);
+  const { image, indices, grid } = response.result;
+  // `grid.cells` (free cells of the multi-pass grid) is an Int32Array, null otherwise.
+  const buffers = [image.data.buffer, indices.buffer, grid?.cells?.buffer];
+  return buffers.filter((b, i): b is ArrayBuffer => b instanceof ArrayBuffer && buffers.indexOf(b) === i);
 }

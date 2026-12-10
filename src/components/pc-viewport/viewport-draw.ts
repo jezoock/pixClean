@@ -1,3 +1,6 @@
+import type { GridGeometry } from '../../engine';
+import { meanBand, visibleBounds } from './grid-geometry';
+import type { CellRect } from './grid-geometry';
 import { gridLines } from './viewport-math';
 import type { Point, View } from './viewport-math';
 
@@ -12,8 +15,15 @@ export interface DrawLayer {
   clip?: { from: number; to: number };
   /** The grid lines, drawn over the image: each image pixel boundary when `cell` is the step. */
   grid?: { color: string; step: number; startX: number; startY: number };
+  /**
+   * The real cells of a multi-pass grid (in the world, the plane of the source), drawn instead of `grid`: the column and
+   * row boundaries, or each cell's own rectangle for free cells. The columns and rows inserted to keep the ratio are tinted.
+   */
+  lattice?: { color: string; insertedColor: string; geometry: GridGeometry };
   /** An image pixel to outline (the one under the cursor). */
   highlight?: Point | null;
+  /** A rectangle of the world to outline instead of `highlight` (the cell under the cursor on a multi-pass grid). */
+  highlightRect?: CellRect | null;
   /** A same-size image drawn over the image, to dim the pixels outside a highlighted palette entry. */
   dim?: CanvasImageSource | null;
 }
@@ -116,8 +126,10 @@ export function drawPane(options: DrawOptions): void {
     context.drawImage(layer.image, firstX, firstY, lastX - firstX, lastY - firstY, destLeft, destTop, destRight - destLeft, destBottom - destTop);
     if (layer.dim) context.drawImage(layer.dim, firstX, firstY, lastX - firstX, lastY - firstY, destLeft, destTop, destRight - destLeft, destBottom - destTop);
 
-    if (layer.grid) drawGrid(context, layer, view, dpr, { from, to, height }, { destLeft, destTop, destRight, destBottom });
-    if (layer.highlight) drawHighlight(context, layer, scale, left, top, dpr, colors);
+    if (layer.lattice) drawLattice(context, layer.lattice, view, dpr, { from, to, height }, { destLeft, destTop, destRight, destBottom });
+    else if (layer.grid) drawGrid(context, layer, view, dpr, { from, to, height }, { destLeft, destTop, destRight, destBottom });
+    if (layer.highlightRect) drawOutline(context, rectToScreen(layer.highlightRect, view), dpr, colors);
+    else if (layer.highlight) drawHighlight(context, layer, scale, left, top, dpr, colors);
     context.restore();
   }
 }
@@ -150,12 +162,95 @@ function drawGrid(
   }
 }
 
+/** A rectangle of the world on the screen (CSS pixels). */
+function rectToScreen(rect: CellRect, view: View): CellRect {
+  return { x0: rect.x0 * view.zoom + view.panX, y0: rect.y0 * view.zoom + view.panY, x1: rect.x1 * view.zoom + view.panX, y1: rect.y1 * view.zoom + view.panY };
+}
+
+/**
+ * The cells of a multi-pass grid. Not drawn when its cells are, on average, too small on the screen to read (as a
+ * uniform grid). Edges are snapped to device pixels.
+ */
+function drawLattice(
+  context: CanvasRenderingContext2D,
+  lattice: NonNullable<DrawLayer['lattice']>,
+  view: View,
+  dpr: number,
+  pane: { from: number; to: number; height: number },
+  box: { destLeft: number; destTop: number; destRight: number; destBottom: number },
+): void {
+  const { geometry, color, insertedColor } = lattice;
+  const { xs, ys } = geometry;
+  if (Math.min(meanBand(xs), meanBand(ys)) * view.zoom < MIN_GRID_STEP) return;
+  const thickness = Math.max(1, Math.round(dpr * 0.75));
+  const deviceX = (x: number) => Math.round((x * view.zoom + view.panX) * dpr);
+  const deviceY = (y: number) => Math.round((y * view.zoom + view.panY) * dpr);
+  const left = Math.max(box.destLeft, Math.round(pane.from * dpr));
+  const right = Math.min(box.destRight, Math.round(pane.to * dpr));
+  const top = Math.max(0, box.destTop);
+  const bottom = Math.min(Math.round(pane.height * dpr), box.destBottom);
+  if (right <= left || bottom <= top) return;
+  // The visible part, in world coordinates.
+  const worldLeft = (left / dpr - view.panX) / view.zoom;
+  const worldRight = (right / dpr - view.panX) / view.zoom;
+  const worldTop = (top / dpr - view.panY) / view.zoom;
+  const worldBottom = (bottom / dpr - view.panY) / view.zoom;
+
+  // The inserted columns and rows (copies of their neighbour), tinted under the lines.
+  context.fillStyle = insertedColor;
+  for (const gx of geometry.insertedColumns) {
+    const x0 = Math.max(left, deviceX(xs[gx]));
+    const x1 = Math.min(right, deviceX(xs[gx + 1]));
+    if (x1 > x0) context.fillRect(x0, top, x1 - x0, bottom - top);
+  }
+  for (const gy of geometry.insertedRows) {
+    const y0 = Math.max(top, deviceY(ys[gy]));
+    const y1 = Math.min(bottom, deviceY(ys[gy + 1]));
+    if (y1 > y0) context.fillRect(left, y0, right - left, y1 - y0);
+  }
+
+  context.fillStyle = color;
+  const { cells } = geometry;
+  if (!cells) {
+    for (const x of visibleBounds(xs, worldLeft, worldRight)) context.fillRect(deviceX(x), top, thickness, bottom - top);
+    for (const y of visibleBounds(ys, worldTop, worldBottom)) context.fillRect(left, deviceY(y), right - left, thickness);
+    return;
+  }
+  // Free cells: the outline of each visible rectangle (neighbours may overlap or leave a gap).
+  context.save();
+  context.beginPath();
+  context.rect(left, top, right - left, bottom - top);
+  context.clip();
+  for (let i = 0; i + 3 < cells.length; i += 4) {
+    const x0 = cells[i];
+    const y0 = cells[i + 1];
+    const x1 = cells[i + 2];
+    const y1 = cells[i + 3];
+    if (x1 <= x0 || y1 <= y0 || x1 < worldLeft || x0 > worldRight || y1 < worldTop || y0 > worldBottom) continue;
+    const dx0 = deviceX(x0);
+    const dy0 = deviceY(y0);
+    const dx1 = deviceX(x1);
+    const dy1 = deviceY(y1);
+    context.fillRect(dx0, dy0, dx1 - dx0, thickness);
+    context.fillRect(dx0, dy0, thickness, dy1 - dy0);
+    // The right and bottom edges sit just inside the cell, so that two neighbours that touch draw two visible lines.
+    context.fillRect(dx0, dy1 - thickness, dx1 - dx0, thickness);
+    context.fillRect(dx1 - thickness, dy0, thickness, dy1 - dy0);
+  }
+  context.restore();
+}
+
 function drawHighlight(context: CanvasRenderingContext2D, layer: DrawLayer, scale: number, left: number, top: number, dpr: number, colors: DrawColors): void {
   const cell = layer.highlight!;
-  const x = Math.round((left + cell.x * scale) * dpr);
-  const y = Math.round((top + cell.y * scale) * dpr);
-  const w = Math.max(1, Math.round((left + (cell.x + 1) * scale) * dpr) - x);
-  const h = Math.max(1, Math.round((top + (cell.y + 1) * scale) * dpr) - y);
+  drawOutline(context, { x0: left + cell.x * scale, y0: top + cell.y * scale, x1: left + (cell.x + 1) * scale, y1: top + (cell.y + 1) * scale }, dpr, colors);
+}
+
+/** Outlines a rectangle of the screen (CSS pixels). */
+function drawOutline(context: CanvasRenderingContext2D, rect: CellRect, dpr: number, colors: DrawColors): void {
+  const x = Math.round(rect.x0 * dpr);
+  const y = Math.round(rect.y0 * dpr);
+  const w = Math.max(1, Math.round(rect.x1 * dpr) - x);
+  const h = Math.max(1, Math.round(rect.y1 * dpr) - y);
   const line = Math.max(1, Math.round(dpr));
   // A dark line outside and a light one inside: visible on any colour.
   context.lineWidth = line;

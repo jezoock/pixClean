@@ -155,3 +155,49 @@ describe('normalizePresets', () => {
     expect(normalizePresets('nope')).toEqual([]);
   });
 });
+
+describe('grid group in presets', () => {
+  const multipass = normalizeOptions({
+    pixelSize: 6.4,
+    offsetX: 1.5,
+    grid: { recompute: 'multipass', wholePixels: true, multipass: { adapt: 'cells', tolerance: 0.8, maxPasses: 4, extra: 'preserve-ratio' } },
+  });
+
+  it('saves the recompute, its settings and whole pixels, but not the size and the offsets', () => {
+    const p = presetOf(multipass);
+    expect(p.grid).toEqual({ recompute: 'multipass', wholePixels: true, multipass: { adapt: 'cells', tolerance: 0.8, maxPasses: 4, extra: 'preserve-ratio' } });
+    expect(JSON.stringify(p)).not.toContain('pixelSize');
+    expect(JSON.parse(JSON.stringify(p))).toEqual(p);
+    for (const builtin of BUILTIN_PRESETS) expect(builtin.options.grid).toEqual(DEFAULT_OPTIONS.grid);
+  });
+
+  it('applies the grid group, keeping the size and offsets of the image (rounded when the preset wants whole pixels)', () => {
+    const current = normalizeOptions({ pixelSize: 7.4, offsetX: 2.6, offsetY: 1 });
+    const out = applyPreset(current, presetOf(multipass));
+    expect(out.grid).toEqual(presetOf(multipass).grid);
+    expect([out.pixelSize, out.offsetX, out.offsetY]).toEqual([7, 3, 1]);
+    expect(matchesPreset(out, presetOf(multipass))).toBe(true);
+    // Back to a built-in: uniform grid, fractions allowed again (the rounded values stay).
+    const back = applyPreset(out, BUILTIN_PRESETS[0].options);
+    expect(back.grid).toEqual(DEFAULT_OPTIONS.grid);
+    expect(back.pixelSize).toBe(7);
+  });
+
+  it('tells presets apart by their grid group', () => {
+    const uniform = presetOf(normalizeOptions());
+    expect(matchesPreset(multipass, uniform)).toBe(false);
+    expect(matchesPreset(normalizeOptions({ grid: { multipass: { tolerance: 0.7 } } }), uniform)).toBe(false);
+  });
+
+  it('gives presets stored before the grid group (version 6 and older) the uniform grid, without whole pixels', () => {
+    const stored = { version: 6, samplingMode: 'center', maxColors: 12, alphaThreshold: 100, despeckle: true, metric: 'oklab', cleanup: { pixelPerfect: true } };
+    const [loaded] = normalizePresets([{ id: 'user:1', name: 'Ancien', options: stored }]);
+    expect(loaded.options.version).toBe(DEFAULT_OPTIONS.version);
+    expect(loaded.options.grid).toEqual(DEFAULT_OPTIONS.grid);
+    expect(loaded.options).toMatchObject({ samplingMode: 'center', maxColors: 12, alphaThreshold: 100, despeckle: true, metric: 'oklab', cleanup: { pixelPerfect: true } });
+    const applied = applyPreset(multipass, loaded.options);
+    expect(applied.grid).toEqual(DEFAULT_OPTIONS.grid);
+    expect(applied.maxColors).toBe(12);
+    expect(matchesPreset(applied, loaded.options)).toBe(true);
+  });
+});

@@ -216,13 +216,18 @@ export interface MultipassOptions {
 /** How the grid is placed on the source (the grid's period and phase stay `pixelSize` and `offsetX`/`offsetY`). */
 export interface GridOptions {
   recompute: GridRecompute;
+  /**
+   * Whole source pixels only: `pixelSize`, `offsetX` and `offsetY` are rounded to integers by `normalizeOptions`
+   * (`pixelSize` at least 1). Off by default: fractional periods and phases are allowed.
+   */
+  wholePixels: boolean;
   /** Settings of the `multipass` mode (kept, normalised, in `uniform` mode too). */
   multipass: MultipassOptions;
 }
 
 /** Fully-resolved, JSON-serialisable engine options. Produce one with `normalizeOptions()`. */
 export interface EngineOptions {
-  version: 6;
+  version: 7;
   /** Source pixels per logical pixel (>= 1, may be fractional). */
   pixelSize: number;
   /** Grid phase in source pixels (>= 0). */
@@ -264,10 +269,11 @@ export type BackgroundOptionsInput = Partial<Omit<BackgroundOptions, 'point'>> &
 
 export interface GridOptionsInput {
   recompute?: GridRecompute;
+  wholePixels?: boolean;
   multipass?: Partial<MultipassOptions>;
 }
 
-/** What callers may pass in: everything optional, untrusted values tolerated, v1 to v5 options accepted. */
+/** What callers may pass in: everything optional, untrusted values tolerated, v1 to v6 options accepted. */
 export type EngineOptionsInput = Partial<Omit<EngineOptions, 'version' | 'palette' | 'background' | 'output' | 'cleanup' | 'grid'>> & {
   version?: number;
   grid?: GridOptionsInput;

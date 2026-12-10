@@ -1,7 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_OPTIONS, addPaletteColor, normalizeOptions } from '../../engine';
 import type { GridDetection } from '../../engine';
-import { applyGridPatch, debounce, detectionToPatch, formatColorList, parseColorList, pickGridPatch, summarizeDetection } from './settings-state';
+import {
+  applyGridPatch,
+  debounce,
+  detectionToPatch,
+  formatColorList,
+  gridFieldValue,
+  parseColorList,
+  patchKey,
+  pickGridPatch,
+  summarizeDetection,
+  summarizeMultipass,
+  toleranceOfPercent,
+  tolerancePercent,
+} from './settings-state';
 import { dragHasFiles, firstImageFile, optionsForNewImage } from './import-state';
 import { getTranslator } from '../../i18n';
 
@@ -142,5 +155,116 @@ describe('cleanup patch', () => {
     expect(next.cleanup.pixelPerfect).toBe(true);
     expect(next.maxColors).toBe(5);
     expect(applyGridPatch(next, { cleanup: { pixelPerfect: 'x' as never } }).cleanup.pixelPerfect).toBe(false);
+  });
+});
+
+describe('grid group patch (multi-pass, whole pixels)', () => {
+  it('merges the recompute and the multi-pass keys and keeps the others', () => {
+    const base = applyGridPatch(normalizeOptions(), { grid: { recompute: 'multipass', multipass: { adapt: 'cells', maxPasses: 9 } } });
+    expect(base.grid).toEqual({ recompute: 'multipass', wholePixels: false, multipass: { adapt: 'cells', tolerance: 0.95, maxPasses: 9, extra: 'keep-all' } });
+    const next = applyGridPatch(base, { grid: { multipass: { tolerance: 0.8 } } });
+    expect(next.grid).toEqual({ ...base.grid, multipass: { ...base.grid.multipass, tolerance: 0.8 } });
+    expect(applyGridPatch(next, { grid: { recompute: 'uniform' } }).grid.multipass).toEqual(next.grid.multipass);
+  });
+
+  it('clamps and ignores unusable values', () => {
+    const next = applyGridPatch(normalizeOptions(), { grid: { recompute: 'magic' as never, multipass: { tolerance: 3, maxPasses: 0.4, extra: 'pad' as never } } });
+    expect(next.grid).toEqual({ recompute: 'uniform', wholePixels: false, multipass: { adapt: 'lines', tolerance: 1, maxPasses: 1, extra: 'keep-all' } });
+    expect(pickGridPatch({ grid: 'x' })).toEqual({});
+    expect(applyGridPatch(next, { grid: { multipass: 'x' as never } }).grid).toEqual(next.grid);
+  });
+
+  it('rounds the current size and offsets when whole pixels are switched on, and keeps them when switched off', () => {
+    const fractional = normalizeOptions({ pixelSize: 6.4, offsetX: 2.5, offsetY: 1.2 });
+    const on = applyGridPatch(fractional, { grid: { wholePixels: true } });
+    expect([on.pixelSize, on.offsetX, on.offsetY]).toEqual([6, 3, 1]);
+    const off = applyGridPatch(on, { grid: { wholePixels: false } });
+    expect([off.pixelSize, off.offsetX, off.offsetY]).toEqual([6, 3, 1]);
+    // Off again, fractions are allowed.
+    expect(applyGridPatch(off, { pixelSize: 6.4 }).pixelSize).toBe(6.4);
+  });
+
+  it('rounds typed values and detections while whole pixels are on', () => {
+    const on = applyGridPatch(normalizeOptions(), { grid: { wholePixels: true } });
+    expect(applyGridPatch(on, { pixelSize: 7.6, offsetX: 0.4 })).toMatchObject({ pixelSize: 8, offsetX: 0 });
+    const detected: GridDetection = { pixelSize: 6.4, pixelSizeX: 6.4, pixelSizeY: 6.4, offsetX: 3.6, offsetY: 1.5, confidence: 0.8 };
+    expect(applyGridPatch(on, detectionToPatch(detected))).toMatchObject({ pixelSize: 6, offsetX: 4, offsetY: 2 });
+    expect(applyGridPatch(normalizeOptions(), detectionToPatch(detected))).toMatchObject({ pixelSize: 6.4, offsetX: 3.6, offsetY: 1.5 });
+    expect(summarizeDetection(detected, en, true).grid).toBe('Size 6 px · offset 4 / 2');
+    expect(summarizeDetection(detected, fr).grid).toBe('Taille 6,4 px · décalage 3,6 / 1,5');
+  });
+
+  it('gives the value a grid field holds', () => {
+    expect(gridFieldValue(6.4, true)).toBe(6);
+    expect(gridFieldValue(6.5, true)).toBe(7);
+    expect(gridFieldValue(6.4, false)).toBe(6.4);
+  });
+
+  it('converts the tolerance to and from the percentage of its slider', () => {
+    expect(tolerancePercent(0.95)).toBe(95);
+    expect(tolerancePercent(0.5)).toBe(50);
+    expect(tolerancePercent(0.8749)).toBe(87);
+    expect(toleranceOfPercent(80)).toBe(0.8);
+    expect(applyGridPatch(normalizeOptions(), { grid: { multipass: { tolerance: toleranceOfPercent(73) } } }).grid.multipass.tolerance).toBe(0.73);
+  });
+});
+
+describe('patchKey', () => {
+  it('names every changed setting, nested ones as paths, sorted', () => {
+    expect(patchKey({ pixelSize: 3 })).toBe('pixelSize');
+    expect(patchKey({ offsetY: 1, offsetX: 2 })).toBe('offsetX,offsetY');
+    expect(patchKey({ grid: { multipass: { tolerance: 0.9 } } })).toBe('grid.multipass.tolerance');
+    expect(patchKey({ grid: { recompute: 'multipass' } })).toBe('grid.recompute');
+    expect(patchKey({ background: { tolerance: 4 } })).toBe('background.tolerance');
+    expect(patchKey({ background: { colors: [[1, 2, 3]] } })).toBe('background.colors');
+    // Two different settings of the same group do not share a key (they are two steps of the history).
+    expect(patchKey({ grid: { multipass: { tolerance: 0.9 } } })).not.toBe(patchKey({ grid: { multipass: { maxPasses: 3 } } }));
+  });
+});
+
+describe('summarizeMultipass', () => {
+  const geometry = {
+    kind: 'lines' as const,
+    xs: [0, 5, 11, 18],
+    ys: [0, 6, 13],
+    cells: null,
+    insertedColumns: [] as number[],
+    insertedRows: [] as number[],
+    passes: 3,
+    uncleanCells: 0,
+  };
+
+  it('says nothing for a uniform grid or without a result', () => {
+    expect(summarizeMultipass(undefined, en)).toBeNull();
+    expect(summarizeMultipass({ gridWidth: 3, gridHeight: 2, grid: { ...geometry, kind: 'uniform', passes: 0, uncleanCells: null } }, en)).toBeNull();
+  });
+
+  it('reports the passes, the mixed cells, the size and the inserted columns and rows, in both languages', () => {
+    expect(summarizeMultipass({ gridWidth: 3, gridHeight: 2, grid: geometry }, en)).toEqual({
+      passes: '3 passes',
+      unclean: 'No mixed cell',
+      size: 'Grid 3 × 2',
+      inserted: null,
+      warn: false,
+    });
+    const mixed = { gridWidth: 4, gridHeight: 3, grid: { ...geometry, passes: 1, uncleanCells: 2, insertedColumns: [2], insertedRows: [0, 1] } };
+    expect(summarizeMultipass(mixed, en)).toEqual({
+      passes: '1 pass',
+      unclean: '2 cells still mixed',
+      size: 'Grid 4 × 3',
+      inserted: '1 column inserted · 2 rows inserted',
+      warn: true,
+    });
+    expect(summarizeMultipass(mixed, fr)).toEqual({
+      passes: '1 passe',
+      unclean: '2 cellules encore mélangées',
+      size: 'Grille 4 × 3',
+      inserted: '1 colonne insérée · 2 lignes insérées',
+      warn: true,
+    });
+    expect(summarizeMultipass({ ...mixed, grid: { ...mixed.grid, uncleanCells: 1, insertedColumns: [], insertedRows: [3] } }, fr)).toMatchObject({
+      unclean: '1 cellule encore mélangée',
+      inserted: '1 ligne insérée',
+    });
   });
 });

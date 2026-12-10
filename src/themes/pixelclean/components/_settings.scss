@@ -84,8 +84,48 @@ pc-editor {
     }
   }
 
+  // A label (or a switch) with its "?" help (ds-tooltip) at the end of the line.
+  .pc-settings__label-row {
+    display: flex;
+    gap: ds-spacing(2);
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+  }
+
+  .pc-settings__range-head .pc-settings__label-row {
+    justify-content: flex-start;
+  }
+
+  .pc-settings__help {
+    flex: none;
+    --ds-tooltip-width: 240px;
+
+    ds-trigger button,
+    .ds-trigger {
+      min-width: 0;
+      min-height: 0;
+      width: 1.5rem;
+      height: 1.5rem;
+      padding: 0;
+      border-radius: 50%;
+      line-height: 1;
+    }
+  }
+
+  // The settings of the multi-pass grid, under the recompute mode.
+  .pc-settings__multipass {
+    display: flex;
+    flex-direction: column;
+    gap: ds-spacing(3);
+    padding-left: ds-spacing(3);
+    border-left: 2px solid ds-color(border, control);
+  }
+
   .pc-settings__range-head {
     display: flex;
+    gap: ds-spacing(2);
+    align-items: center;
     justify-content: space-between;
     margin-bottom: ds-spacing(1);
   }

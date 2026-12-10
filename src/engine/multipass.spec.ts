@@ -82,7 +82,7 @@ const SOFT = addNoise(gaussianBlur(CRISP, 0.5), 6, 11);
 
 describe('grid options (v5 -> v6 migration)', () => {
   it('defaults to the uniform grid, i.e. the v5 behaviour', () => {
-    expect(DEFAULT_GRID_OPTIONS).toEqual({ recompute: 'uniform', multipass: { adapt: 'lines', tolerance: 0.95, maxPasses: 6, extra: 'keep-all' } });
+    expect(DEFAULT_GRID_OPTIONS).toEqual({ recompute: 'uniform', wholePixels: false, multipass: { adapt: 'lines', tolerance: 0.95, maxPasses: 6, extra: 'keep-all' } });
     expect(DEFAULT_OPTIONS.grid).toEqual(DEFAULT_GRID_OPTIONS);
     expect(DEFAULT_MULTIPASS_OPTIONS).toBe(DEFAULT_GRID_OPTIONS.multipass);
     expect(Object.isFrozen(DEFAULT_GRID_OPTIONS)).toBe(true);
@@ -92,9 +92,9 @@ describe('grid options (v5 -> v6 migration)', () => {
   it('adds the default group to v5 (and older) options, keeping the rest', () => {
     const v5 = { version: 5, pixelSize: 6, offsetX: 2, maxColors: 9, cleanup: { pixelPerfect: true }, output: { mode: 'source' as const, scale: 2 } };
     const o = normalizeOptions(v5);
-    expect(o.version).toBe(6);
+    expect(o.version).toBe(7);
     expect(o.grid).toEqual(DEFAULT_GRID_OPTIONS);
-    expect(o).toEqual({ ...normalizeOptions({ ...v5, version: 6 }), grid: DEFAULT_GRID_OPTIONS });
+    expect(o).toEqual({ ...normalizeOptions({ ...v5, version: 7 }), grid: DEFAULT_GRID_OPTIONS });
     expect(o.pixelSize).toBe(6);
     expect(o.cleanup.pixelPerfect).toBe(true);
     expect(normalizeOptions({ version: 1 }).grid).toEqual(DEFAULT_GRID_OPTIONS);
@@ -103,12 +103,12 @@ describe('grid options (v5 -> v6 migration)', () => {
 
   it('accepts every value and falls back to the defaults for anything else', () => {
     const o = normalizeOptions({ grid: { recompute: 'multipass', multipass: { adapt: 'cells', tolerance: 0.8, maxPasses: 3, extra: 'preserve-ratio' } } });
-    expect(o.grid).toEqual({ recompute: 'multipass', multipass: { adapt: 'cells', tolerance: 0.8, maxPasses: 3, extra: 'preserve-ratio' } });
+    expect(o.grid).toEqual({ recompute: 'multipass', wholePixels: false, multipass: { adapt: 'cells', tolerance: 0.8, maxPasses: 3, extra: 'preserve-ratio' } });
     const garbage = { grid: { recompute: 'magic', multipass: { adapt: 'free', tolerance: '0.9', maxPasses: null, extra: 'pad' } } } as unknown as EngineOptionsInput;
     expect(normalizeOptions(garbage).grid).toEqual(DEFAULT_GRID_OPTIONS);
     expect(normalizeOptions({ grid: 'multipass' } as unknown as EngineOptionsInput).grid).toEqual(DEFAULT_GRID_OPTIONS);
     expect(normalizeOptions({ grid: { multipass: [] } } as unknown as EngineOptionsInput).grid).toEqual(DEFAULT_GRID_OPTIONS);
-    expect(normalizeOptions({ grid: { recompute: 'multipass' } }).grid).toEqual({ recompute: 'multipass', multipass: DEFAULT_MULTIPASS_OPTIONS });
+    expect(normalizeOptions({ grid: { recompute: 'multipass' } }).grid).toEqual({ recompute: 'multipass', wholePixels: false, multipass: DEFAULT_MULTIPASS_OPTIONS });
   });
 
   it('clamps the tolerance to 0.5..1 and the passes to an integer in 1..32', () => {

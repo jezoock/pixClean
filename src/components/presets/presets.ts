@@ -1,11 +1,14 @@
 /**
  * Presets: named sets of engine options that do not depend on the image. A preset is plain JSON, the `EngineOptions`
- * minus what belongs to one image or to the host: the grid (`pixelSize`, offsets: detected for each image), the palette
- * edits and legacy overrides, the host colours and the background point. Applying a preset keeps those from the current
- * options. Pure module: no DOM, no storage.
+ * minus what belongs to one image or to the host: the grid period and phase (`pixelSize`, offsets: detected for each
+ * image), the palette edits and legacy overrides, the host colours and the background point. Applying a preset keeps
+ * those from the current options. The `grid` group (uniform or multi-pass recompute, whole pixels) is part of a preset.
+ *
+ * Presets stored before the `grid` group was part of them (options version 6 and older) get its defaults (uniform grid,
+ * fractional pixels allowed): the behaviour they were saved with. Pure module: no DOM, no storage.
  */
 import { OPTIONS_VERSION, normalizeOptions } from '../../engine';
-import type { BackgroundMode, ColorMetricName, EngineOptions, OutputMode, PaletteSource, Rgb, SamplingMode } from '../../engine';
+import type { BackgroundMode, ColorMetricName, EngineOptions, GridOptions, OutputMode, PaletteSource, Rgb, SamplingMode } from '../../engine';
 import { BUILTIN_MESSAGES } from '../../i18n';
 import type { PcMessageKey, PcTranslator } from '../../i18n';
 
@@ -21,6 +24,8 @@ export interface PresetOptions {
   palette: { source: PaletteSource; limitHostColors: boolean };
   output: { mode: OutputMode; scale: number };
   cleanup: { pixelPerfect: boolean };
+  /** How the cells are placed (uniform or multi-pass) and whether the grid is in whole pixels. */
+  grid: GridOptions;
 }
 
 export interface Preset {
@@ -46,10 +51,14 @@ export function presetOf(options: EngineOptions | object): PresetOptions {
     palette: { source: o.palette.source, limitHostColors: o.palette.limitHostColors },
     output: { mode: o.output.mode, scale: o.output.scale },
     cleanup: { pixelPerfect: o.cleanup.pixelPerfect },
+    grid: { recompute: o.grid.recompute, wholePixels: o.grid.wholePixels, multipass: { ...o.grid.multipass } },
   };
 }
 
-/** `current` with the settings of `preset`: the grid, the palette edits, the host colours and the background point are kept. */
+/**
+ * `current` with the settings of `preset`: the grid period and phase, the palette edits, the host colours and the
+ * background point are kept (the size and the offsets are rounded when the preset turns whole pixels on).
+ */
 export function applyPreset(current: EngineOptions, preset: PresetOptions): EngineOptions {
   const p = presetOf(preset);
   return normalizeOptions({
@@ -63,6 +72,7 @@ export function applyPreset(current: EngineOptions, preset: PresetOptions): Engi
     palette: { ...current.palette, source: p.palette.source, limitHostColors: p.palette.limitHostColors },
     output: p.output,
     cleanup: { ...current.cleanup, ...p.cleanup },
+    grid: p.grid,
   });
 }
 

@@ -38,7 +38,7 @@ Pipeline order: grid placement (uniform, or multi-pass refinement) -> sampling -
 | `DEFAULT_OPTIONS`, `DEFAULT_PALETTE_OPTIONS`, `DEFAULT_BACKGROUND_OPTIONS`, `DEFAULT_OUTPUT_OPTIONS`, `DEFAULT_CLEANUP_OPTIONS`, `LIMITS` | Defaults (frozen) and accepted ranges.                                                                                                                                                                   |
 | `DEFAULT_GRID_OPTIONS`, `DEFAULT_MULTIPASS_OPTIONS`                                                                                       | Defaults of the `grid` group (frozen).                                                                                                                                                                   |
 | `GRID_RECOMPUTE_MODES`, `GRID_ADAPT_MODES`, `GRID_EXTRA_MODES`                                                                            | `'uniform'`/`'multipass'`, `'lines'`/`'cells'`, `'keep-all'`/`'preserve-ratio'` (see [Multi-pass grid](#multi-pass-grid)).                                                                               |
-| `OPTIONS_VERSION`                                                                                                                         | Current options version (`6`).                                                                                                                                                                           |
+| `OPTIONS_VERSION`                                                                                                                         | Current options version (`7`).                                                                                                                                                                           |
 | `OUTPUT_MODES`                                                                                                                            | `'grid'`, `'scale'`, `'source'`: the size of `result.image` (see [Output size](#output-size)).                                                                                                           |
 | `REDMEAN_METRIC`, `OKLAB_METRIC`, `DEFAULT_METRIC`, `getMetric`, `ColorMetric`                                                            | The colour distances (see [Colour distance](#colour-distance)).                                                                                                                                          |
 | `rgbToOklab`, `oklabToRgb`                                                                                                                | sRGB <-> OKLab conversion (8-bit in/out, clamped).                                                                                                                                                       |
@@ -55,14 +55,15 @@ Internal modules (`sampling`, `multipass`, `background`, `quantize`, `palette`, 
 
 ## Options
 
-`EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 6`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
+`EngineOptions` is plain JSON (no `Map`, `Set`, class, typed array or `undefined`; unset values are `null`), versioned with `version: 7`, and safe for `postMessage`, `structuredClone` and `JSON.stringify`.
 
 | Option                     | Default      | Range / values                                                                           |
 | -------------------------- | ------------ | ---------------------------------------------------------------------------------------- |
-| `version`                  | `6`          | always `6`                                                                               |
+| `version`                  | `7`          | always `7`                                                                               |
 | `pixelSize`                | `1`          | 1 to 4096, fractions allowed                                                             |
 | `offsetX`/`offsetY`        | `0`          | 0 to 65536 (source pixels)                                                               |
 | `grid.recompute`           | `'uniform'`  | `'uniform'`, `'multipass'` (see [Multi-pass grid](#multi-pass-grid))                     |
+| `grid.wholePixels`         | `false`      | boolean: `pixelSize` and the offsets are rounded to integers by `normalizeOptions`       |
 | `grid.multipass.adapt`     | `'lines'`    | `'lines'` (irregular grid), `'cells'` (free cells)                                       |
 | `grid.multipass.tolerance` | `0.95`       | 0.5 to 1: share of a cell's pixels that must belong to one colour                        |
 | `grid.multipass.maxPasses` | `6`          | integer 1 to 32                                                                          |
@@ -89,6 +90,8 @@ Internal modules (`sampling`, `multipass`, `background`, `quantize`, `palette`, 
 `processPixelArt` accepts a partial, even untrusted object (e.g. parsed JSON) and calls `normalizeOptions` itself: unknown, mistyped or non-finite values fall back to the default, out-of-range numbers are clamped.
 
 ### Migration
+
+**v6 to v7**: v7 adds `grid.wholePixels`. v6 options (no flag) normalise to `false`: fractional sizes and offsets stay allowed, exactly as in v6. With `true`, `normalizeOptions` rounds `pixelSize` (at least 1), `offsetX` and `offsetY` after clamping them, so whatever sets them (a UI field, a detection, a preset, a host) gets whole source pixels.
 
 **v5 to v6**: v6 adds the `grid` group. v5 options (no `grid`) normalise to `recompute: 'uniform'`, which behaves exactly like v5 (the `multipass` settings get their defaults and are only used in `multipass` mode).
 

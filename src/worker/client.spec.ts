@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { autoDetectGrid, processPixelArt, type PixelBuffer } from '../engine';
 import { createEngineClient, isAbortError, type WorkerLike } from './client';
 import type { EngineRequest, EngineResponse } from './protocol';
-import { runRequest } from './run';
+import { runRequest, transferablesOf } from './run';
 
 function image(size = 8): PixelBuffer {
   const data = new Uint8ClampedArray(size * size * 4);
@@ -201,5 +201,27 @@ describe('EngineClient in-thread fallback', () => {
     const promise = client.process(image());
     client.terminate();
     await expect(promise).rejects.toSatisfy(isAbortError);
+  });
+});
+
+describe('transferablesOf', () => {
+  it('moves the image, the indices and, for free cells, the rectangles of the grid', () => {
+    const source = image(12);
+    const uniform = runRequest({ id: 1, type: 'process', source, options: { pixelSize: 2 } });
+    if (!uniform.ok || uniform.type !== 'process') throw new Error('process failed');
+    expect(transferablesOf(uniform)).toEqual([uniform.result.image.data.buffer, uniform.result.indices.buffer]);
+
+    const cells = runRequest({ id: 2, type: 'process', source, options: { pixelSize: 3, grid: { recompute: 'multipass', multipass: { adapt: 'cells' } } } });
+    if (!cells.ok || cells.type !== 'process') throw new Error('process failed');
+    expect(cells.result.grid.cells).toBeInstanceOf(Int32Array);
+    const buffers = transferablesOf(cells);
+    expect(buffers).toContain(cells.result.grid.cells!.buffer);
+    expect(buffers).toHaveLength(3);
+    expect(new Set(buffers).size).toBe(buffers.length);
+  });
+
+  it('moves nothing for a detection or an error', () => {
+    expect(transferablesOf(runRequest({ id: 3, type: 'detect', source: image() }))).toEqual([]);
+    expect(transferablesOf({ id: 4, ok: false, error: { name: 'Error', message: 'x' } })).toEqual([]);
   });
 });

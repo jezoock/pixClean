@@ -4,10 +4,11 @@ import type { EventEmitter } from '@stencil/core';
 import 'dot-stash/components/ds-toggle.js';
 import 'dot-stash/components/ds-toggle-group.js';
 import 'dot-stash/components/ds-trigger.js';
-import type { GridParams, PixelBuffer, ProcessResult, Rgb } from '../../engine';
+import type { GridGeometry, GridParams, PixelBuffer, ProcessResult, Rgb } from '../../engine';
 import { getTranslator, onLocalesChange } from '../../i18n';
 import type { PcLocale, PcMessages, PcTranslator } from '../../i18n';
-import { gridImageOf, pixelBufferToCanvas } from './pixel-buffer';
+import { canvasToPixelBuffer, gridImageOf, pixelBufferToCanvas } from './pixel-buffer';
+import { cellAt, cellRect, isIrregular, nearestCell, placeGridImage } from './grid-geometry';
 import { drawPane } from './viewport-draw';
 import type { DrawColors, DrawLayer } from './viewport-draw';
 import {
@@ -46,6 +47,11 @@ export interface PickColorDetail {
   alpha: number;
   /** Index in the palette of the result; only for a pixel of the result that is not transparent. */
   paletteIndex?: number;
+  /**
+   * For a pixel of the source, when there is a result: the cell of the result it falls in (logical pixels), found on the
+   * real grid (`result.grid`: `xs`/`ys`, or the rectangles of free cells, with a multi-pass grid). Absent outside the grid.
+   */
+  cell?: Point;
   target: PickTarget;
 }
 
@@ -97,7 +103,9 @@ type PinchGesture = { kind: 'pinch'; startView: View; startMiddle: Point; startD
  *
  * Both images live in one plane, the plane of the source: the result is drawn at the place of its grid (`grid`), one
  * logical pixel being `grid.pixelSize` source pixels wide, so the two always line up, and the zoom and the pan are shared
- * by every mode. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
+ * by every mode. With a multi-pass grid (`result.grid.kind` is `lines` or `cells`), each cell is drawn on its own source
+ * span (`result.grid.xs`/`ys`, or its rectangle), the grid overlay shows those real cells (the columns and rows inserted to
+ * keep the ratio tinted, `--pc-viewport-grid-inserted-color`), and the pointer is mapped to the cells through them. The canvases draw with nearest-neighbour sampling at the pixel density of the screen, so the pixels
  * stay crisp at any zoom.
  *
  * Interactions: the wheel and a pinch zoom around the cursor; a drag, a drag with Space held or the middle button pans;
@@ -219,6 +227,8 @@ export class PcViewport {
   @Watch('source')
   onSourceChange() {
     this.rebuildSource();
+    // A multi-pass result is drawn at the size of the source.
+    this.rebuildResult();
     this.hover = null;
     // A new image is shown whole.
     this.autoFit = true;
@@ -272,6 +282,12 @@ export class PcViewport {
     return { width: this.source?.width ?? 0, height: this.source?.height ?? 0 };
   }
 
+  /** The real cells of a multi-pass result in the plane of the source, or null for a uniform grid (see `resultGrid`). */
+  private get geometry(): GridGeometry | null {
+    const grid = this.result?.grid;
+    return isIrregular(grid) ? grid : null;
+  }
+
   /** The grid of the result in the plane of the source. */
   private get resultGrid(): GridLike {
     return resolveGrid(this.grid, this.content, this.result?.gridWidth ?? 0);
@@ -310,7 +326,12 @@ export class PcViewport {
   }
 
   private rebuildResult() {
-    this.resultCanvas = this.result ? pixelBufferToCanvas(gridImageOf(this.result)) : undefined;
+    const { result, source } = this;
+    const geometry = this.geometry;
+    if (!result) this.resultCanvas = undefined;
+    // A multi-pass result: every cell painted on its own source span, at the size of the source (one world pixel each).
+    else if (geometry && source) this.resultCanvas = pixelBufferToCanvas(placeGridImage(gridImageOf(result), geometry, source.width, source.height));
+    else this.resultCanvas = pixelBufferToCanvas(gridImageOf(result));
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -369,9 +390,11 @@ export class PcViewport {
     if (!this.source || !this.sourceCanvas) return;
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     const grid = this.resultGrid;
+    const geometry = this.geometry;
     const colors = this.readColors();
     const showGrid = this.showGrid;
     const gridColors = this.readGridColors();
+    const lattice = (color: string) => (showGrid && geometry ? { color, insertedColor: gridColors.inserted, geometry } : undefined);
 
     for (const pane of this.panes) {
       const canvas = this.canvases.get(pane.id);
@@ -399,7 +422,19 @@ export class PcViewport {
             cell: 1,
             clip,
             highlight,
+            lattice: lattice(gridColors.source),
             grid: showGrid && this.grid ? { color: gridColors.source, step: this.grid.pixelSize, startX: this.grid.offsetX, startY: this.grid.offsetY } : undefined,
+          });
+        } else if (name === 'result' && this.resultCanvas && geometry) {
+          // At the size of the source: one image pixel per world pixel, the cell under the cursor outlined on its real span.
+          layers.push({
+            image: this.resultCanvas,
+            origin: { x: 0, y: 0 },
+            cell: 1,
+            clip,
+            highlightRect: highlight && cellRect(geometry, highlight.x, highlight.y),
+            dim: this.dimMask(colors.dim),
+            lattice: lattice(gridColors.result),
           });
         } else if (name === 'result' && this.resultCanvas) {
           layers.push({
@@ -479,18 +514,22 @@ export class PcViewport {
     clear.getContext('2d')?.putImageData(new ImageData(highlightClearMask(result.indices, index) as Uint8ClampedArray<ArrayBuffer>, canvas.width, canvas.height), 0, 0);
     context.globalCompositeOperation = 'destination-out';
     context.drawImage(clear, 0, 0);
-    this.dimCache = { result, index, color, canvas };
-    return canvas;
+    // A multi-pass result is drawn at the size of the source: so is its veil.
+    const geometry = this.geometry;
+    const placed = geometry && this.source ? pixelBufferToCanvas(placeGridImage(canvasToPixelBuffer(canvas), geometry, this.source.width, this.source.height)) : canvas;
+    this.dimCache = { result, index, color, canvas: placed };
+    return placed;
   }
 
-  private readGridColors(): { source: string; result: string } {
+  private readGridColors(): { source: string; result: string; inserted: string } {
     const context = this.colorContext();
-    const fallback = { source: 'rgba(56, 189, 248, 0.7)', result: 'rgba(255, 255, 255, 0.35)' };
+    const fallback = { source: 'rgba(56, 189, 248, 0.7)', result: 'rgba(255, 255, 255, 0.35)', inserted: 'rgba(251, 191, 36, 0.3)' };
     if (!context) return fallback;
     const style = getComputedStyle(this.host);
     return {
       source: this.readColor(context, style, '--pc-viewport-grid-source-color', fallback.source),
       result: this.readColor(context, style, '--pc-viewport-grid-result-color', fallback.result),
+      inserted: this.readColor(context, style, '--pc-viewport-grid-inserted-color', fallback.inserted),
     };
   }
 
@@ -522,10 +561,17 @@ export class PcViewport {
       const cell = pixelAt(world, { x: 0, y: 0 }, 1, this.source.width, this.source.height);
       return cell && { target, ...cell };
     }
-    if (!this.result) return null;
-    const grid = this.resultGrid;
-    const cell = pixelAt(world, { x: grid.offsetX, y: grid.offsetY }, grid.pixelSize, this.result.gridWidth, this.result.gridHeight);
+    const cell = this.cellUnder(world);
     return cell && { target, ...cell };
+  }
+
+  /** The cell of the result under a point of the source plane: on the real cells of a multi-pass grid (binary search), else on the uniform grid. */
+  private cellUnder(world: Point): Point | null {
+    if (!this.result) return null;
+    const geometry = this.geometry;
+    if (geometry) return cellAt(geometry, world);
+    const grid = this.resultGrid;
+    return pixelAt(world, { x: grid.offsetX, y: grid.offsetY }, grid.pixelSize, this.result.gridWidth, this.result.gridHeight);
   }
 
   /** The colour of a pixel, as `pcPickColor` carries it. */
@@ -534,7 +580,11 @@ export class PcViewport {
       const { source } = this;
       if (!source) return null;
       const i = (hover.y * source.width + hover.x) * 4;
-      return { x: hover.x, y: hover.y, rgb: [source.data[i], source.data[i + 1], source.data[i + 2]], alpha: source.data[i + 3], target: 'source' };
+      const detail: PickColorDetail = { x: hover.x, y: hover.y, rgb: [source.data[i], source.data[i + 1], source.data[i + 2]], alpha: source.data[i + 3], target: 'source' };
+      // The cell this source pixel was sampled into (its centre, on the real grid).
+      const cell = this.cellUnder({ x: hover.x + 0.5, y: hover.y + 0.5 });
+      if (cell) detail.cell = cell;
+      return detail;
     }
     const { result } = this;
     if (!result) return null;
@@ -813,6 +863,11 @@ export class PcViewport {
       return { target, x: Math.min(this.source.width - 1, Math.max(0, Math.floor(world.x))), y: Math.min(this.source.height - 1, Math.max(0, Math.floor(world.y))) };
     }
     if (target === 'result' && this.result) {
+      const geometry = this.geometry;
+      if (geometry) {
+        const cell = nearestCell(geometry, world);
+        return cell && { target, ...cell };
+      }
       const grid = this.resultGrid;
       return {
         target,
@@ -824,8 +879,13 @@ export class PcViewport {
   }
 
   private scrollIntoView(hover: Hover) {
+    const geometry = hover.target === 'result' ? this.geometry : null;
     const grid = hover.target === 'source' ? { pixelSize: 1, offsetX: 0, offsetY: 0 } : this.resultGrid;
-    const center = worldToScreen(this.view, { x: grid.offsetX + (hover.x + 0.5) * grid.pixelSize, y: grid.offsetY + (hover.y + 0.5) * grid.pixelSize });
+    const rect = geometry && cellRect(geometry, hover.x, hover.y);
+    const world = rect
+      ? { x: (rect.x0 + rect.x1) / 2, y: (rect.y0 + rect.y1) / 2 }
+      : { x: grid.offsetX + (hover.x + 0.5) * grid.pixelSize, y: grid.offsetY + (hover.y + 0.5) * grid.pixelSize };
+    const center = worldToScreen(this.view, world);
     const margin = 24;
     const { width, height } = this.paneSize;
     if (center.x < margin || center.x > width - margin || center.y < margin || center.y > height - margin) {
@@ -866,7 +926,9 @@ export class PcViewport {
       const hex = `#${[r, g, b].map(value => value.toString(16).padStart(2, '0')).join('')}`;
       // Coordinates and channels are not formatted as numbers of the language (no thousands separator).
       const where = tr.t(pixel.target === 'source' ? 'viewport.readout.source' : 'viewport.readout.result', { x: String(pixel.x), y: String(pixel.y) });
-      const parts = [where, hex.toUpperCase(), `rgb(${r}, ${g}, ${b})`];
+      const parts = [where];
+      if (pixel.cell) parts.push(tr.t('viewport.readout.cell', { x: String(pixel.cell.x), y: String(pixel.cell.y) }));
+      parts.push(hex.toUpperCase(), `rgb(${r}, ${g}, ${b})`);
       if (pixel.alpha === 0) parts.push(tr.t('viewport.readout.transparent'));
       else if (pixel.alpha !== 255) parts.push(tr.t('viewport.readout.alpha', { value: String(pixel.alpha) }));
       if (pixel.paletteIndex !== undefined) parts.push(tr.t('viewport.readout.palette', { index: String(pixel.paletteIndex + 1) }));
