@@ -65,7 +65,7 @@ Internal modules (`sampling`, `multipass`, `background`, `quantize`, `palette`, 
 | `grid.recompute`           | `'uniform'`  | `'uniform'`, `'multipass'` (see [Multi-pass grid](#multi-pass-grid))                     |
 | `grid.wholePixels`         | `false`      | boolean: `pixelSize` and the offsets are rounded to integers by `normalizeOptions`       |
 | `grid.multipass.adapt`     | `'lines'`    | `'lines'` (irregular grid), `'cells'` (free cells)                                       |
-| `grid.multipass.tolerance` | `0.95`       | 0.5 to 1: share of a cell's pixels that must belong to one colour                        |
+| `grid.multipass.tolerance` | `0.95`       | 0.5 to 1: share of a cell's pixels that must be of its main colour (see Mixed cells)     |
 | `grid.multipass.maxPasses` | `6`          | integer 1 to 32                                                                          |
 | `grid.multipass.extra`     | `'keep-all'` | `'keep-all'`, `'preserve-ratio'`                                                         |
 | `samplingMode`             | `'mode'`     | `'mode'`, `'center'`, `'median'`, `'average'`                                            |
@@ -129,7 +129,7 @@ r.output; // { mode: 'scale', width: r.gridWidth * 4, height: r.gridHeight * 4, 
 
 ## Multi-pass grid
 
-With a uniform grid, upscaled or resampled pixel art whose source pixels are not all the same size (e.g. 5, 6 and 7 px wide for a 6x upscale) gives cells that straddle two source pixels: a cell shows several colours. `grid.recompute: 'multipass'` starts from the uniform grid (`pixelSize`, offsets) and moves the cell edges onto the colour transitions of the source until no source pixel bleeds into a neighbouring cell.
+With a uniform grid, upscaled or resampled pixel art whose source pixels are not all the same size (e.g. 5, 6 and 7 px wide for a 6x upscale) gives cells that straddle two source pixels: a cell shows several colours. `grid.recompute: 'multipass'` starts from the uniform grid (`pixelSize`, offsets) and puts the cell edges on the colour edges of the source, so that no source pixel bleeds into a neighbouring cell.
 
 ```ts
 const r = processPixelArt(source, { pixelSize: 6, grid: { recompute: 'multipass', multipass: { adapt: 'lines', tolerance: 0.95, maxPasses: 6, extra: 'keep-all' } } });
@@ -137,22 +137,26 @@ r.grid.xs; // column boundaries in source pixels, e.g. [0, 5, 11, 18, 23, ...]
 r.grid.uncleanCells; // cells still mixed after refinement
 ```
 
-**Cleanliness.** A cell is clean when at least `tolerance` (0.5 to 1, default 0.95) of its source pixels belong to one colour. Every source pixel is labelled with the nearest of the image's main colours under `metric`: the main colours of the grid's cells (the densest 5-bit colour neighbourhood of each cell, averaged), merged when closer than a third of the metric's match threshold, without anti-aliasing blends (a colour within a third of the way from a stronger main colour to another one). So compression noise and slightly blended edges still count as their colour. Pixels below `alphaThreshold` are their own "transparent" colour.
+**Labels.** Every source pixel is labelled with the nearest of the image's main colours under `metric`: the main colours of the grid's cells (the densest 5-bit colour neighbourhood of each cell, averaged), merged when closer than half the metric's match threshold, without anti-aliasing blends (a colour within a third of the way from a stronger main colour to another one). Pixels below `alphaThreshold` are their own "transparent" colour.
 
-**`adapt: 'lines'`** (irregular grid): every column has its own width and every row its own height; boundaries stay straight lines. Each pass:
+**Edges.** Along each axis, a pixel votes for the boundary just before it when the colour step there is the steepest of its neighbourhood (a local maximum of the colour distance between neighbouring pixels, at least a fifth of the match threshold; an opaque / transparent step always counts) and the labels on both sides differ (2 px away when the period is at least 3 px). A blurred edge votes once, on its steepest step; noise, JPEG blocks and ringing inside one colour do not vote. The votes of a boundary, summed over all rows (columns), are its evidence.
 
-1. moves each column boundary, within half a period, to the position where the two columns around it have the most pixels of their main colour (summed over all rows; ties go to the position with the most colour transitions, then the nearest). This never makes the grid worse, so it converges. The outer edges stay within half a period of the uniform grid's and never give up pixels of their own main colour (what they leave out is not sampled);
-2. merges two neighbouring columns at most 1.5 periods wide together when the merged column is clean in every row (slivers of one source pixel), and splits a mixed column at least 1.25 periods wide at its best position (two source pixels in one column) when that fixes at least half of its mixed cells, or leaves a clean half in at least half of them on a strong colour edge;
-3. does the same for the rows.
+**`adapt: 'lines'`** (irregular grid): every column has its own width and every row its own height; boundaries stay straight lines. For each axis, all the boundaries are chosen at once by dynamic programming: they maximise the evidence they sit on, every column being half a period to 1.5 periods wide, with a mild preference for widths near the period that only decides where the source shows no edge (e.g. between two identical rows, the line lands halfway). Stretches without any edge wider than a cell, such as a transparent margin, get the fewest columns that are no wider than the widest column seen elsewhere, evenly spaced: no line is drawn without evidence unless a cell would otherwise be wider than a real one. The grid may extend to the image border (the partial cell the uniform grid's offset leaves out becomes a cell when it is wide enough); a strip narrower than half a period at either end may be left out (a partial cell, as in the uniform grid). Pass 1 starts from `pixelSize`; each further pass labels the pixels again from the refined cells and uses the period each axis shows (the mean width of the cells between supported lines), until a pass confirms the lines or `maxPasses` (1 to 32, default 6) is reached; this usually takes 2 or 3 passes, and the result does not depend on the starting pixel size within about 10 %. Linear in the image size per pass (the search is O(length x period) per axis).
 
-Passes run until nothing moves or `maxPasses` (1 to 32, default 6). After the first round, the labels are computed again from the refined cells (better aligned, so cleaner main colours) and refinement goes on with the passes left.
+**`adapt: 'cells'`** (free cells): the `lines` grid, then each cell that is still mixed moves its own four edges independently (within half a period of the lattice) onto the strongest edge of its own band of pixels, and each clean neighbour of a mixed cell moves the edge they share the same way. The rows x columns lattice is kept, but neighbouring rectangles may overlap or leave small gaps.
 
-**`adapt: 'cells'`** (free cells): the `lines` grid, then each cell that is still mixed moves its own four edges independently (within half a period of the lattice) to maximise its purity (pixels of its main colour minus the others), and each clean neighbour of a mixed cell moves the edge they share the same way. The rows x columns lattice is kept, but neighbouring rectangles may overlap or leave small gaps.
+**Mixed cells** (`tolerance`, 0.5 to 1, default 0.95). A cell is clean when at least `tolerance` of its pixels are of its main colour (its most frequent label). A pixel of another label still counts as the main colour when:
 
-**Extra pixels** (`extra`): splits and merges change the number of columns or rows.
+- its colour is within two thirds of the match threshold of the main colour (noise and compression swap such near-identical colours pixel by pixel, e.g. a dark outline and a dark pupil);
+- it is isolated: no pixel of its label next to it (4-neighbours) in the cell, i.e. a mislabelled noise pixel;
+- it lies on the cell's outer ring and is not the colour of the cell beyond that side (the main colour of the band outside, as deep as half the cell): the blur fringe of a well-placed edge, a blend that often looks like a third colour.
+
+A strip of the neighbouring source pixel inside the cell has the neighbour's colour, so it counts, even one pixel wide: that is an overflow. On a ring side at the image border there is no neighbour, and the pixel counts. `uncleanCells` is this count on the final geometry (after `preserve-ratio`, whose duplicates count as the parts of the source they cover).
+
+**Extra pixels** (`extra`): source pixels larger or smaller than `pixelSize`, and margins given the fewest cells, change the number of columns or rows.
 
 - `keep-all` (default): every resulting column and row is kept; the output may be distorted compared with the source.
-- `preserve-ratio`: columns (or rows) are added until the columns / rows ratio matches the uniform grid's (`floor((width - offsetX) / pixelSize)` by `floor((height - offsetY) / pixelSize)`, i.e. the source's ratio up to the partial edge cells) within rounding. Each added column is a copy of the widest column (one at a time, by width per copy, ties to the first): its source span is split in near-equal parts and every part gets the original's colours, never transparent padding. Nothing is added when the counts did not change.
+- `preserve-ratio`: columns (or rows) are added until the columns / rows ratio matches the ratio of the source area the grid covers (`xs[last] - xs[0]` by `ys[last] - ys[0]`), within rounding: columns are added up to `round(rows * spanX / spanY)` when there are fewer, else rows up to `round(columns * spanY / spanX)`; nothing is added when the grid already has that ratio. Each added column is a copy of the widest column (one at a time, by width per copy, ties to the first): its source span is split in near-equal parts and every part gets the original's colours, never transparent padding.
 
 **Result: `result.grid`** (`GridGeometry`, also filled in `uniform` mode):
 
@@ -162,10 +166,12 @@ Passes run until nothing moves or `maxPasses` (1 to 32, default 6). After the fi
 | `xs`, `ys`                        | `number[]` of `gridWidth + 1` / `gridHeight + 1` integer source boundaries, non-decreasing: column `gx` covers `[xs[gx], xs[gx + 1])`. Uniform: `round(offsetX + k * pixelSize)` clamped to the image. `cells`: the lattice. |
 | `cells`                           | `cells` only (else `null`): `Int32Array`, 4 integers per cell, row-major `[x0, y0, x1, y1]` (end exclusive): the source rectangle each cell was sampled from.                                                                |
 | `insertedColumns`, `insertedRows` | Output columns / rows (ascending) that are `preserve-ratio` copies of the one before them.                                                                                                                                   |
-| `passes`                          | Refinement passes run (`lines` rounds, plus the most rounds a free cell needed); 0 in `uniform` mode.                                                                                                                        |
-| `uncleanCells`                    | Cells still mixed after refinement (copies count like their original); `null` in `uniform` mode (not computed, to stay fast).                                                                                                |
+| `passes`                          | Refinement passes run (`lines` passes, the last one confirming the lines unless `maxPasses` stops them, plus the most rounds a free cell needed); 0 in `uniform` mode.                                                       |
+| `uncleanCells`                    | Mixed cells of this geometry (see Mixed cells; copies count as the parts they cover); `null` in `uniform` mode (not computed, to stay fast).                                                                                 |
 
-The grid overlay of a UI is `xs` x `ys` (and the `cells` rectangles for free cells). Sampling uses each cell's source rectangle with `samplingMode`; `background.point` is located on the refined grid. Everything stays deterministic. It runs in time linear in the image per pass: a 512 x 512 source takes a fraction of a second.
+The grid overlay of a UI is `xs` x `ys` (and the `cells` rectangles for free cells). Sampling uses each cell's source rectangle with `samplingMode`; `background.point` is located on the refined grid. Everything stays deterministic. It runs in time linear in the image per pass: a 512 x 512 source takes about 0.1 s in Node.
+
+Quality on the realistic fixtures of `test/fixtures/e2e` (a 48 x 48 sprite upscaled with source pixels of 6 to 8 px, blurred, noised, and in one of them run through JPEG-like artefacts) is measured by `node scripts/e2e/measure-multipass.mjs`: from the auto-detected grid, `lines` finds the 48 x 48 grid with its edges within 2 px of the true ones (0.1 to 0.2 px on average), 99 to 99.96 % of the cells get the right colour, and at most one cell is mixed at the default tolerance (`src/engine/multipass-fixtures.spec.ts` checks it).
 
 ## Background removal
 

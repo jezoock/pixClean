@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { REDMEAN_METRIC } from './color-metric';
-import { countUncleanCells } from './multipass';
+import { countUncleanCells, ratioTarget } from './multipass';
 import { DEFAULT_GRID_OPTIONS, DEFAULT_MULTIPASS_OPTIONS, DEFAULT_OPTIONS, LIMITS, normalizeOptions } from './options';
 import { processPixelArt } from './pipeline';
 import { addNoise, gaussianBlur, getPixel, makeBuffer, seededRandom, setPixel } from './test-helpers';
@@ -257,7 +257,142 @@ describe('multi-pass grid: cells', () => {
   });
 });
 
+describe('multi-pass grid: mixed-cell criterion', () => {
+  const RED: Rgb = [220, 40, 40];
+  const BLUE: Rgb = [40, 70, 220];
+  const GREEN: Rgb = [40, 170, 60];
+  // Two darks 53 apart in redmean: separate main colours, but less than two thirds of the match threshold apart.
+  const OUTLINE: Rgb = [26, 22, 45];
+  const PUPIL: Rgb = [13, 12, 19];
+
+  /** 4 x 1 cells of 8 x 8 px: `colors[i]` fills cell i; `paint` then changes single pixels. */
+  function strip(colors: Rgb[], paint: [number, number, Rgb][] = []): PixelBuffer {
+    const out = makeBuffer(8 * colors.length, 8);
+    colors.forEach(([r, g, b], i) => {
+      for (let y = 0; y < 8; y++) for (let x = 8 * i; x < 8 * i + 8; x++) setPixel(out, x, y, [r, g, b, 255]);
+    });
+    for (const [x, y, [r, g, b]] of paint) setPixel(out, x, y, [r, g, b, 255]);
+    return out;
+  }
+  const lattice = (cells: number, moved: Record<number, number> = {}): Pick<GridGeometry, 'xs' | 'ys' | 'cells'> => ({
+    xs: Array.from({ length: cells + 1 }, (_, k) => moved[k] ?? 8 * k),
+    ys: [0, 8],
+    cells: null,
+  });
+  const column = (x: number, color: Rgb): [number, number, Rgb][] => Array.from({ length: 8 }, (_, y) => [x, y, color]);
+
+  it('counts a strip of the neighbouring source pixel, even 1 px wide', () => {
+    const source = strip([RED, BLUE, GREEN, RED]);
+    expect(unclean(source, lattice(4))).toBe(0);
+    // Line 1 one pixel to the right: cell 0 takes a column of blue (8 of 72 px).
+    expect(unclean(source, lattice(4, { 1: 9 }))).toBe(1);
+    expect(unclean(source, lattice(4, { 1: 9 }), 0.85)).toBe(0);
+    // Two lines off by 1 px: two mixed cells.
+    expect(unclean(source, lattice(4, { 1: 9, 3: 23 }))).toBe(2);
+  });
+
+  it('does not count the blur fringe of a well-placed edge: a ring of another colour than the neighbour', () => {
+    // Cell 1 (blue) has a column of green against the red cell 0: not red, so not an overflow from cell 0.
+    const fringe = strip([RED, BLUE, GREEN, RED], column(8, GREEN));
+    expect(unclean(fringe, lattice(4))).toBe(0);
+    // The same column in red is a strip of cell 0's colour: an overflow.
+    const overflow = strip([RED, BLUE, GREEN, RED], column(8, RED));
+    expect(unclean(overflow, lattice(4))).toBe(1);
+    // Inside the cell (not on its ring), a column of green counts.
+    expect(unclean(strip([RED, BLUE, GREEN, RED], column(11, GREEN)), lattice(4))).toBe(1);
+  });
+
+  it('does not count isolated mislabelled pixels, but counts a blob', () => {
+    const isolated = strip(
+      [RED, BLUE, GREEN, RED],
+      [
+        [10, 2, RED],
+        [13, 2, RED],
+        [10, 5, RED],
+        [13, 5, RED],
+      ],
+    );
+    expect(unclean(isolated, lattice(4), 1)).toBe(0);
+    const blob = strip(
+      [RED, BLUE, GREEN, RED],
+      [
+        [11, 3, RED],
+        [12, 3, RED],
+        [11, 4, RED],
+        [12, 4, RED],
+      ],
+    );
+    expect(unclean(blob, lattice(4))).toBe(1); // 4 of 64 px is more than 5 %
+    expect(unclean(blob, lattice(4), 0.9)).toBe(0);
+  });
+
+  it('treats two near-identical colours as one (noise swaps them pixel by pixel)', () => {
+    // Dominoes (not isolated pixels) of the other dark: 12 of 64 px.
+    const swaps: [number, number, Rgb][] = [];
+    for (const y of [1, 3, 5]) swaps.push([9, y, PUPIL], [10, y, PUPIL], [13, y + 1, PUPIL], [14, y + 1, PUPIL]);
+    expect(unclean(strip([PUPIL, OUTLINE, GREEN, RED], swaps), lattice(4), 1)).toBe(0);
+    // The same pattern in a clearly different colour is mixed.
+    const mixed: [number, number, Rgb][] = swaps.map(([x, y]) => [x, y, RED]);
+    expect(unclean(strip([PUPIL, OUTLINE, GREEN, RED], mixed), lattice(4))).toBe(1);
+  });
+
+  it('keeps the meaning of the tolerance: share of the cell in its main colour', () => {
+    // A 2 x 8 blob of green inside the blue cell: 16 of 64 px, 75 % blue.
+    const blob: [number, number, Rgb][] = [...column(11, GREEN), ...column(12, GREEN)];
+    const source = strip([RED, BLUE, GREEN, RED], blob);
+    expect(unclean(source, lattice(4), 0.75)).toBe(0);
+    expect(unclean(source, lattice(4), 0.76)).toBe(1);
+  });
+});
+
+describe('multi-pass grid: lines without edges', () => {
+  it('fills a blank margin with the fewest cells no wider than the widest cell of the content, evenly spaced', () => {
+    // 10 x 10 logical pixels of 6, 7 and 8 px, behind a transparent margin of 30 px on the left and 50 px on top.
+    const logical = logicalIndices(10, 10, 12);
+    const widths = cycled([6, 7, 8], 10);
+    const content = renderVariable(logical, widths, widths);
+    const source = makeBuffer(content.width + 30, content.height + 50);
+    for (let y = 0; y < content.height; y++) for (let x = 0; x < content.width; x++) setPixel(source, x + 30, y + 50, getPixel(content, x, y));
+    const r = processPixelArt(source, { pixelSize: 7, ...multipass() });
+    // ceil(30 / 8) = 4 columns of 7.5 px, ceil(50 / 8) = 7 rows of about 7.1 px.
+    expect(r.grid.xs).toEqual([0, 8, 15, 23, ...boundsOf(widths).map(x => x + 30)]);
+    expect(r.grid.ys).toEqual([0, 7, 14, 21, 29, 36, 43, ...boundsOf(widths).map(y => y + 50)]);
+    expect(r.grid.uncleanCells).toBe(0);
+  });
+
+  it('puts a line between two identical rows halfway between its neighbours', () => {
+    const logical = logicalIndices(8, 8, 2);
+    logical[4] = [...logical[3]];
+    const heights = [7, 6, 8, 6, 8, 7, 6, 8];
+    const r = processPixelArt(renderVariable(logical, cycled([7], 8), heights), { pixelSize: 7, ...multipass() });
+    const ys = boundsOf(heights);
+    // Rows 3 and 4 show the same colours: no edge at ys[4] = 27; it lands halfway between ys[3] = 21 and ys[5] = 35.
+    expect(r.grid.ys).toEqual([...ys.slice(0, 4), 28, ...ys.slice(5)]);
+  });
+
+  it('runs one pass per line placement, plus one that confirms; maxPasses 1 keeps the first', () => {
+    const one = processPixelArt(SOFT, { pixelSize: 6, ...multipass({ maxPasses: 1 }) });
+    expect(one.grid.passes).toBe(1);
+    expect(one.grid.xs).toEqual(TRUE_XS);
+    const full = processPixelArt(SOFT, { pixelSize: 6, ...multipass() });
+    expect(full.grid.passes).toBe(2);
+  });
+});
+
 describe('multi-pass grid: extra pixels', () => {
+  it('aims at the ratio of the source area the grid covers, within rounding, and only adds', () => {
+    // 48 x 48 cells over 332 x 342 px: 48 columns want round(48 * 342 / 332) = 49 rows.
+    expect(ratioTarget(48, 48, 332, 342)).toEqual({ cols: 48, rows: 49 });
+    expect(ratioTarget(48, 48, 342, 332)).toEqual({ cols: 49, rows: 48 });
+    // Already the right ratio (within rounding): nothing to add.
+    expect(ratioTarget(48, 48, 384, 384)).toEqual({ cols: 48, rows: 48 });
+    expect(ratioTarget(47, 48, 332, 342)).toEqual({ cols: 47, rows: 48 });
+    expect(ratioTarget(48, 49, 332, 342)).toEqual({ cols: 48, rows: 49 });
+    // Never more lines than source pixels.
+    expect(ratioTarget(2, 1, 3, 100)).toEqual({ cols: 2, rows: 67 });
+    expect(ratioTarget(1, 50, 4, 10)).toEqual({ cols: 4, rows: 50 });
+  });
+
   // 6 x 7 logical pixels: columns 6, 6, 9, 9, 6, 6 px wide, rows 6 px: 42 x 42. The 6 px uniform grid has 7 x 7 cells,
   // one column too many: refinement merges the two slivers of the first 9 px column.
   const logical = logicalIndices(6, 7, 9);
