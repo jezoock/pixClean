@@ -1,0 +1,46 @@
+@use '../tokens' as *;
+
+// ds-icon: the icons of the buttons (the presets, the palette). The `type` of the element is its `--<type>` class; the
+// image is the ::before of the element, a mask painted with the colour of the text, as the icons of the other skins.
+// The types are the roles of the buttons (`save`, `edit`, `delete`), not the names of the images.
+
+// A Lucide glyph (https://lucide.dev, ISC licence, see the notice of the icons in the stylesheet of the theme) that the
+// engine does not ship: the disk of "save". 24 × 24, 2 px strokes, round ends, as the glyphs of the engine.
+$-save: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z'/%3E%3Cpath d='M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7'/%3E%3Cpath d='M7 3v4a1 1 0 0 0 1 1h7'/%3E%3C/svg%3E");
+
+pc-editor {
+  ds-icon {
+    --ds-icon-size: 1em;
+    --ds-icon-color: currentcolor;
+  }
+
+  .ds-icon {
+    display: inline-block;
+    font-size: var(--ds-icon-size);
+    color: var(--ds-icon-color);
+    line-height: 1;
+    vertical-align: middle;
+
+    &::before {
+      @include ds-icon(null, block);
+    }
+
+    &.--edit::before {
+      @include ds-icon-content(pencil);
+    }
+
+    &.--delete::before {
+      @include ds-icon-content(trash);
+    }
+
+    &.--plus::before {
+      @include ds-icon-content(plus);
+    }
+
+    &.--save::before {
+      -webkit-mask-image: $-save;
+      mask-image: $-save;
+      background-color: currentcolor;
+    }
+  }
+}

@@ -108,10 +108,26 @@ const select = async (page, index) => {
   await swatches(page).nth(index).click();
   await settle(page);
 };
+const dialog = (page, kind) => page.locator(`pc-palette ds-modal[data-dialog="palette-${kind}"]`);
+/** Fills the hex field of the colour dialog that is open and confirms with Enter. */
 const setHex = async (page, value) => {
-  const input = page.locator('pc-palette .pc-palette__hex');
+  const input = page.locator('pc-palette ds-modal .pc-palette__hex');
   await input.fill(value);
   await input.press('Enter');
+  await settle(page);
+};
+/** Opens the dialog to edit the selected colour, and gives it a new value. */
+const editSelected = async (page, value) => {
+  await trigger(page, 'Modifier').click();
+  await dialog(page, 'edit').waitFor();
+  await setHex(page, value);
+  await dialog(page, 'edit').waitFor({ state: 'detached' });
+  await settle(page);
+};
+/** Clicks the confirm button of the dialog that is open. */
+const confirm = async (page, kind) => {
+  await dialog(page, kind).locator('[data-dialog-confirm]').click();
+  await dialog(page, kind).waitFor({ state: 'detached' });
   await settle(page);
 };
 
@@ -135,10 +151,10 @@ describe('<pc-palette> in the editor', () => {
 
   it('uses the host palette by default, and switches to automatic colours and back', async () => {
     const { page, context, errors } = await openEditor({ hostPalette: HOST_PALETTE });
-    const select_ = page.locator('pc-palette ds-select select');
+    const select_ = page.locator('pc-palette ds-select[data-source] select');
     assert.equal(await select_.inputValue(), 'host');
     // The box shows it too, though the host palette came after the first render.
-    await page.waitForFunction(() => document.querySelector('pc-palette .ds-select__label')?.textContent === 'Palette fournie');
+    await page.waitForFunction(() => document.querySelector('pc-palette ds-select[data-source] .ds-select__label')?.textContent === 'Palette fournie');
     const hostHexes = await hexes(page);
     assert.ok(hostHexes.length > 0 && hostHexes.length <= HOST_PALETTE.length);
     assert.ok(
@@ -147,7 +163,7 @@ describe('<pc-palette> in the editor', () => {
     );
     await select_.selectOption('auto');
     await settle(page);
-    assert.equal(await page.locator('pc-palette .ds-select__label').textContent(), 'Automatique');
+    assert.equal(await page.locator('pc-palette ds-select[data-source] .ds-select__label').textContent(), 'Automatique');
     assert.equal(await swatches(page).count(), 16);
     assert.ok((await hexes(page)).some(hex => !HOST_PALETTE.includes(hex.toLowerCase())));
     await select_.selectOption('host');
@@ -159,7 +175,7 @@ describe('<pc-palette> in the editor', () => {
 
   it('offers no host palette when the host gave none', async () => {
     const { page, context } = await openEditor();
-    const disabled = value => page.locator(`pc-palette ds-select option[value="${value}"]`).evaluate(option => option.disabled);
+    const disabled = value => page.locator(`pc-palette ds-select[data-source] option[value="${value}"]`).evaluate(option => option.disabled);
     assert.equal(await disabled('host'), true);
     assert.equal(await disabled('seeded'), true);
     assert.equal(await disabled('auto'), false);
@@ -247,31 +263,53 @@ describe('<pc-palette> in the editor', () => {
     await context.close();
   });
 
-  it('recolours a colour with the hex field, shows it as edited, and resets it', async () => {
+  it('edits a colour in a dialog, shows it as edited, and resets it after a confirmation', async () => {
     const { page, context, errors } = await openEditor();
     await select(page, 0);
     assert.equal(await page.locator('pc-palette .pc-palette__inspector').count(), 1);
-    await setHex(page, '#ff0066');
+    // The inspector has no inline editor any more.
+    assert.equal(await page.locator('pc-palette .pc-palette__inspector .pc-palette__hex').count(), 0);
+    await editSelected(page, '#ff0066');
     assert.equal((await names(page))[0], '#FF0066, modifiée');
     assert.equal(await page.locator('pc-palette .pc-palette__inspector ds-badge', { hasText: 'Modifiée' }).count(), 1);
     // The result really uses it.
     assert.equal(await page.evaluate(() => document.querySelector('pc-viewport').result.palette.some(entry => entry.hex.toLowerCase() === '#ff0066')), true);
+    // The focus went back to the button that opened the dialog.
+    await focusIn(page, '[data-action="edit"]');
+    // Reset asks first: Escape keeps the edit, the confirm button resets.
     await trigger(page, 'Réinitialiser').click();
-    await settle(page);
+    await dialog(page, 'reset').waitFor();
+    assert.match(await dialog(page, 'reset').locator('h2').textContent(), /Réinitialiser la couleur #FF0066/);
+    await page.keyboard.press('Escape');
+    await dialog(page, 'reset').waitFor({ state: 'detached' });
+    assert.equal((await names(page))[0], '#FF0066, modifiée');
+    await trigger(page, 'Réinitialiser').click();
+    await confirm(page, 'reset');
     assert.doesNotMatch((await names(page))[0], /modifiée/);
     assert.deepEqual(errors, []);
     await context.close();
   });
 
-  it('refuses an invalid hex colour with a message, and recolours with the colour picker', async () => {
+  it('refuses an invalid hex colour in the dialog, and takes the colour of the picker', async () => {
     const { page, context } = await openEditor();
     await select(page, 1);
     const before = await names(page);
+    await trigger(page, 'Modifier').click();
+    await dialog(page, 'edit').waitFor();
+    const hex = page.locator('pc-palette ds-modal .pc-palette__hex');
+    // The field starts with the colour, selected.
+    assert.equal((await hex.inputValue()).toUpperCase(), before[1].split(',')[0]);
     await setHex(page, 'rouge');
+    assert.match(await dialog(page, 'edit').locator('.pc-dialog__error').textContent(), /#RRGGBB/);
+    assert.equal(await dialog(page, 'edit').count(), 1);
     assert.deepEqual(await names(page), before);
-    assert.match(await page.locator('pc-palette ds-field .ds-field__error').textContent(), /#RRGGBB/);
-    await page.locator('pc-palette .pc-palette__picker').fill('#00ff88');
-    await settle(page);
+    // The picker and the field follow each other.
+    await page.locator('pc-palette ds-modal .pc-palette__picker').fill('#00ff88');
+    assert.equal((await hex.inputValue()).toUpperCase(), '#00FF88');
+    await hex.fill('#112233');
+    assert.equal(await page.locator('pc-palette ds-modal .pc-palette__picker').inputValue(), '#112233');
+    await page.locator('pc-palette ds-modal .pc-palette__picker').fill('#00ff88');
+    await confirm(page, 'edit');
     assert.equal((await names(page))[1], '#00FF88, modifiée');
     await context.close();
   });
@@ -289,13 +327,29 @@ describe('<pc-palette> in the editor', () => {
     await context.close();
   });
 
-  it('deletes a colour, lists it as removed, and brings it back', async () => {
+  it('deletes a colour after a confirmation, lists it as removed, and brings it back', async () => {
     const { page, context } = await openEditor();
     const all = await hexes(page);
     await select(page, 4);
     await trigger(page, 'Supprimer').click();
+    await dialog(page, 'delete').waitFor();
+    const modal = dialog(page, 'delete').locator('[role=dialog]');
+    assert.equal(await modal.getAttribute('aria-modal'), 'true');
+    assert.match(await dialog(page, 'delete').locator('h2').textContent(), new RegExp(all[4]));
+    // The focus starts on the safe button, and stays in the dialog with Tab.
+    await focusIn(page, '[data-dialog-cancel]');
+    await page.keyboard.press('Tab');
+    await focusIn(page, '[data-dialog-confirm]');
+    await page.keyboard.press('Tab');
+    await focusIn(page, '[data-dialog-cancel]');
+    // Cancelling changes nothing, and the focus goes back to the button.
+    await page.keyboard.press('Escape');
+    await dialog(page, 'delete').waitFor({ state: 'detached' });
+    await focusIn(page, '[data-action] , ds-trigger');
+    assert.equal(await swatches(page).count(), 16);
+    await trigger(page, 'Supprimer').click();
+    await confirm(page, 'delete');
     await focusIn(page, '.pc-palette__swatch');
-    await settle(page);
     assert.equal(await swatches(page).count(), 15);
     const retired = page.locator('pc-palette .pc-palette__retired-item');
     assert.equal(await retired.count(), 1);
@@ -335,11 +389,21 @@ describe('<pc-palette> in the editor', () => {
     await context.close();
   });
 
-  it('adds a colour: it is selected, editable, counted, and can be deleted again', async () => {
+  it('adds a colour in a dialog: it is selected, counted, editable, and can be deleted again', async () => {
     const { page, context } = await openEditor();
     const range = page.locator('pc-palette ds-range input');
     await trigger(page, 'Ajouter une couleur').click();
-    await focusIn(page, '.pc-palette__hex');
+    await dialog(page, 'add').waitFor();
+    // The colour starts as a mid grey, and nothing is added until the dialog is confirmed (or when it is cancelled).
+    assert.equal((await page.locator('pc-palette ds-modal .pc-palette__hex').inputValue()).toUpperCase(), '#808080');
+    await page.keyboard.press('Escape');
+    await dialog(page, 'add').waitFor({ state: 'detached' });
+    assert.equal(await swatches(page).count(), 16);
+    await trigger(page, 'Ajouter une couleur').click();
+    await dialog(page, 'add').waitFor();
+    await setHex(page, '#00ffff');
+    await dialog(page, 'add').waitFor({ state: 'detached' });
+    await focusIn(page, '.pc-palette__swatch');
     await settle(page);
     assert.equal(await swatches(page).count(), 17);
     // The budget went up by one.
@@ -347,12 +411,53 @@ describe('<pc-palette> in the editor', () => {
     const added = swatches(page).filter({ has: page.locator('.pc-palette__mark.--added') });
     assert.equal(await added.count(), 1);
     assert.equal(await added.getAttribute('aria-pressed'), 'true');
-    await setHex(page, '#00ffff');
     assert.match(await added.getAttribute('aria-label'), /^#00FFFF, ajoutée/);
+    // Edit it, then delete it.
+    await editSelected(page, '#ff00ff');
+    assert.match(await added.getAttribute('aria-label'), /^#FF00FF, ajoutée/);
     await trigger(page, 'Supprimer').click();
-    await settle(page);
+    await confirm(page, 'delete');
     assert.equal(await swatches(page).count(), 16);
     assert.equal(await page.locator('pc-palette .pc-palette__retired-item').count(), 0);
+    await context.close();
+  });
+
+  it('asks before undoing all the edits, and exports the palette below that button', async () => {
+    const { page, context } = await openEditor();
+    await select(page, 0);
+    await editSelected(page, '#ff0066');
+    const resetAll = page.locator('pc-palette [data-action="reset-all"]');
+    await resetAll.click();
+    await dialog(page, 'resetAll').waitFor();
+    await page.keyboard.press('Escape');
+    await dialog(page, 'resetAll').waitFor({ state: 'detached' });
+    assert.equal((await names(page))[0], '#FF0066, modifiée');
+    // The export of the palette is in the panel, right below the button.
+    const below = await page.evaluate(() => {
+      const button = document.querySelector('pc-palette [data-action="reset-all"]');
+      const exporter = document.querySelector('pc-palette .pc-palette__export');
+      return { sameParent: button.parentElement === exporter.parentElement, next: button.nextElementSibling === exporter };
+    });
+    assert.deepEqual(below, { sameParent: true, next: true });
+    assert.equal(await page.locator('pc-export-settings').getByText('Format de palette').count(), 0);
+    await page.evaluate(() => {
+      window.exports = [];
+      document.querySelector('pc-editor').addEventListener('pcExport', event => {
+        // The host takes the file: the page downloads nothing.
+        event.preventDefault();
+        window.exports.push({ filename: event.detail.filename, kind: event.detail.kind, text: event.detail.data });
+      });
+    });
+    await page.getByLabel('Format de palette').selectOption('hex');
+    await page.getByRole('button', { name: 'Exporter la palette' }).click();
+    const [file] = await page.evaluate(() => window.exports);
+    assert.deepEqual({ filename: file.filename, kind: file.kind }, { filename: 'pixelclean.hex', kind: 'hex' });
+    // It holds the palette as edited.
+    assert.match(file.text, /ff0066/i);
+    await resetAll.click();
+    await confirm(page, 'resetAll');
+    assert.doesNotMatch((await names(page))[0], /modifiée/);
+    assert.equal(await resetAll.count(), 0);
     await context.close();
   });
 
@@ -406,11 +511,11 @@ describe('<pc-palette> in the editor', () => {
     const input = page.locator('pc-palette input[type="file"]');
     await input.setInputFiles({ name: 'trois.hex', mimeType: 'text/plain', buffer: Buffer.from('ff0000\n00ff00\n0000ff\n') });
     await settle(page);
-    assert.equal(await page.locator('pc-palette ds-select select').inputValue(), 'host');
+    assert.equal(await page.locator('pc-palette ds-select[data-source] select').inputValue(), 'host');
     assert.ok((await swatches(page).count()) <= 3);
     assert.ok((await hexes(page)).every(hex => ['#FF0000', '#00FF00', '#0000FF'].includes(hex)));
     assert.equal(await page.locator('pc-palette option[value="host"]').textContent(), 'Palette importée');
-    await page.waitForFunction(() => document.querySelector('pc-palette .ds-select__label')?.textContent === 'Palette importée');
+    await page.waitForFunction(() => document.querySelector('pc-palette ds-select[data-source] .ds-select__label')?.textContent === 'Palette importée');
     await input.setInputFiles({ name: 'cassee.gpl', mimeType: 'text/plain', buffer: Buffer.from('rien') });
     await settle(page);
     assert.match(await page.locator('pc-palette [role="alert"]').textContent(), /n’est pas une palette GPL valide/);

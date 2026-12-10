@@ -114,9 +114,10 @@ export namespace Components {
         "workerUrl"?: string;
     }
     /**
-     * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
-     * file with the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the
-     * host cancels the event (`preventDefault()`) to take the file itself.
+     * The "Export" panel: output size, scale factor, indexed or RGBA PNG. A click on the export button builds the file with
+     * the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the host
+     * cancels the event (`preventDefault()`) to take the file itself. The palette files (`.gpl`, `.hex`, `.pal`) are
+     * exported from the palette panel (`<pc-palette>`), which emits `pcExport` the same way.
      */
     interface PcExportSettings {
         /**
@@ -125,7 +126,7 @@ export namespace Components {
          */
         "basename": string;
         /**
-          * Exports `kind` (`png`, or a palette format) with the current settings, as the buttons do.
+          * Exports `kind` (`png`, or a palette format) with the current settings, as the button does.
          */
         "exportFile": (kind: ExportKind) => Promise<void>;
         /**
@@ -206,6 +207,9 @@ export namespace Components {
      * them, and applies the new settings it sends in `pcPaletteChange`. Hovering (or focusing) a swatch sends
      * `pcPaletteHighlight`, so that the view can show where the colour is used; `selectPicked()` selects the swatch of a pixel
      * picked in the view.
+     * The questions of the panel are dialogs (`ds-modal`, see `../dialog/dialog.tsx`): the colour to add, the new value of a
+     * colour, and the confirmation of a deletion or of a reset. The panel also exports the palette as a file (`.gpl`, `.hex`
+     * or `.pal`), below the button that undoes the edits.
      * Keyboard: Tab reaches the grid of swatches; the arrow keys, Home and End move between swatches; Enter or Space selects
      * one (or, while merging, chooses the colour to merge into); Escape stops a merge (the first Escape only closes the bubble of
      * the swatch when it is shown: that is how ds-tooltip dismisses its message).
@@ -213,6 +217,11 @@ export namespace Components {
      * document.
      */
     interface PcPalette {
+        /**
+          * Base name of the exported palette files, without extension.
+          * @default 'pixelclean'
+         */
+        "basename": string;
         /**
           * The language of the panel: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it.
           * @default 'auto'
@@ -373,9 +382,10 @@ declare global {
         "pcExportSettingsChange": ExportSettingsDetail;
     }
     /**
-     * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
-     * file with the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the
-     * host cancels the event (`preventDefault()`) to take the file itself.
+     * The "Export" panel: output size, scale factor, indexed or RGBA PNG. A click on the export button builds the file with
+     * the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the host
+     * cancels the event (`preventDefault()`) to take the file itself. The palette files (`.gpl`, `.hex`, `.pal`) are
+     * exported from the palette panel (`<pc-palette>`), which emits `pcExport` the same way.
      */
     interface HTMLPcExportSettingsElement extends Components.PcExportSettings, HTMLStencilElement {
         addEventListener<K extends keyof HTMLPcExportSettingsElementEventMap>(type: K, listener: (this: HTMLPcExportSettingsElement, ev: PcExportSettingsCustomEvent<HTMLPcExportSettingsElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
@@ -425,6 +435,7 @@ declare global {
     interface HTMLPcPaletteElementEventMap {
         "pcPaletteChange": PaletteSettings;
         "pcPaletteHighlight": PaletteHighlightDetail;
+        "pcExport": ExportFile;
     }
     /**
      * The palette of the result as a panel: where the palette comes from (the image, or a palette of the host or of a file),
@@ -435,6 +446,9 @@ declare global {
      * them, and applies the new settings it sends in `pcPaletteChange`. Hovering (or focusing) a swatch sends
      * `pcPaletteHighlight`, so that the view can show where the colour is used; `selectPicked()` selects the swatch of a pixel
      * picked in the view.
+     * The questions of the panel are dialogs (`ds-modal`, see `../dialog/dialog.tsx`): the colour to add, the new value of a
+     * colour, and the confirmation of a deletion or of a reset. The panel also exports the palette as a file (`.gpl`, `.hex`
+     * or `.pal`), below the button that undoes the edits.
      * Keyboard: Tab reaches the grid of swatches; the arrow keys, Home and End move between swatches; Enter or Space selects
      * one (or, while merging, chooses the colour to merge into); Escape stops a merge (the first Escape only closes the bubble of
      * the swatch when it is shown: that is how ds-tooltip dismisses its message).
@@ -591,9 +605,10 @@ declare namespace LocalJSX {
         "workerUrl"?: string;
     }
     /**
-     * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
-     * file with the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the
-     * host cancels the event (`preventDefault()`) to take the file itself.
+     * The "Export" panel: output size, scale factor, indexed or RGBA PNG. A click on the export button builds the file with
+     * the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the host
+     * cancels the event (`preventDefault()`) to take the file itself. The palette files (`.gpl`, `.hex`, `.pal`) are
+     * exported from the palette panel (`<pc-palette>`), which emits `pcExport` the same way.
      */
     interface PcExportSettings {
         /**
@@ -719,6 +734,9 @@ declare namespace LocalJSX {
      * them, and applies the new settings it sends in `pcPaletteChange`. Hovering (or focusing) a swatch sends
      * `pcPaletteHighlight`, so that the view can show where the colour is used; `selectPicked()` selects the swatch of a pixel
      * picked in the view.
+     * The questions of the panel are dialogs (`ds-modal`, see `../dialog/dialog.tsx`): the colour to add, the new value of a
+     * colour, and the confirmation of a deletion or of a reset. The panel also exports the palette as a file (`.gpl`, `.hex`
+     * or `.pal`), below the button that undoes the edits.
      * Keyboard: Tab reaches the grid of swatches; the arrow keys, Home and End move between swatches; Enter or Space selects
      * one (or, while merging, chooses the colour to merge into); Escape stops a merge (the first Escape only closes the bubble of
      * the swatch when it is shown: that is how ds-tooltip dismisses its message).
@@ -726,6 +744,11 @@ declare namespace LocalJSX {
      * document.
      */
     interface PcPalette {
+        /**
+          * Base name of the exported palette files, without extension.
+          * @default 'pixelclean'
+         */
+        "basename"?: string;
         /**
           * The language of the panel: `'auto'` (the languages of the browser), `'fr'`, `'en'` or a registered one. The editor sets it.
           * @default 'auto'
@@ -735,6 +758,10 @@ declare namespace LocalJSX {
           * Messages over those of the language (see `PcMessages`). The editor sets it.
          */
         "messages"?: PcMessages;
+        /**
+          * A palette file is ready: the detail is the file (`kind`, `filename`, `mime`, `data`, `blob`). Cancelable: when the host calls `preventDefault()`, the component does not download it.
+         */
+        "onPcExport"?: (event: PcPaletteCustomEvent<ExportFile>) => void;
         /**
           * The user changed the palette: the new settings to give to the engine.
          */
@@ -833,6 +860,7 @@ declare namespace LocalJSX {
         "locale": PcLocale;
     }
     interface PcPaletteAttributes {
+        "basename": string;
         "locale": PcLocale;
     }
     interface PcViewportAttributes {
@@ -875,9 +903,10 @@ declare module "@stencil/core" {
              */
             "pc-editor": LocalJSX.IntrinsicElements["pc-editor"] & JSXBase.HTMLAttributes<HTMLPcEditorElement>;
             /**
-             * The "Export" panel: scale factor, indexed or RGBA PNG, palette file format. A click on an export button builds the
-             * file with the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the
-             * host cancels the event (`preventDefault()`) to take the file itself.
+             * The "Export" panel: output size, scale factor, indexed or RGBA PNG. A click on the export button builds the file with
+             * the engine encoders and emits `pcExport`; the standalone demo downloads it (a Blob and an anchor) unless the host
+             * cancels the event (`preventDefault()`) to take the file itself. The palette files (`.gpl`, `.hex`, `.pal`) are
+             * exported from the palette panel (`<pc-palette>`), which emits `pcExport` the same way.
              */
             "pc-export-settings": LocalJSX.IntrinsicElements["pc-export-settings"] & JSXBase.HTMLAttributes<HTMLPcExportSettingsElement>;
             /**
@@ -898,6 +927,9 @@ declare module "@stencil/core" {
              * them, and applies the new settings it sends in `pcPaletteChange`. Hovering (or focusing) a swatch sends
              * `pcPaletteHighlight`, so that the view can show where the colour is used; `selectPicked()` selects the swatch of a pixel
              * picked in the view.
+             * The questions of the panel are dialogs (`ds-modal`, see `../dialog/dialog.tsx`): the colour to add, the new value of a
+             * colour, and the confirmation of a deletion or of a reset. The panel also exports the palette as a file (`.gpl`, `.hex`
+             * or `.pal`), below the button that undoes the edits.
              * Keyboard: Tab reaches the grid of swatches; the arrow keys, Home and End move between swatches; Enter or Space selects
              * one (or, while merging, chooses the colour to merge into); Escape stops a merge (the first Escape only closes the bubble of
              * the swatch when it is shown: that is how ds-tooltip dismisses its message).
