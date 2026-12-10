@@ -11,7 +11,7 @@ import 'dot-stash/components/ds-trigger.js';
 import type { PaletteSource, ProcessResult, Rgb } from '../../engine';
 import { getTranslator, onLocalesChange } from '../../i18n';
 import type { PcLocale, PcMessages, PcTranslator } from '../../i18n';
-import { Dialog, focusDialog } from '../dialog/dialog';
+import { Dialog, dismissTooltips, focusDialog } from '../dialog/dialog';
 import { PALETTE_FORMATS, buildExportFile, downloadFile } from '../settings/export-state';
 import type { ExportFile } from '../settings/export-state';
 import type { PaletteFormat } from '../../engine';
@@ -409,6 +409,7 @@ export class PcPalette {
   // Dialogs
 
   private openDialog(dialog: PaletteDialog) {
+    dismissTooltips(this.host);
     this.dialog = dialog;
     this.colorError = false;
     this.focusDialogOn = dialog.kind === 'add' || dialog.kind === 'edit' ? 'field' : 'cancel';

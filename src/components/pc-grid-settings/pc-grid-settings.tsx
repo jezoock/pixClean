@@ -12,7 +12,7 @@ import { BACKGROUND_MODES, COLOR_METRIC_NAMES, SAMPLING_MODES } from '../../engi
 import type { BackgroundMode, ColorMetricName, EngineOptions, GridDetection, SamplingMode } from '../../engine';
 import { getTranslator, onLocalesChange } from '../../i18n';
 import type { PcLocale, PcMessages, PcTranslator } from '../../i18n';
-import { Dialog, focusDialog } from '../dialog/dialog';
+import { Dialog, dismissTooltips, focusDialog } from '../dialog/dialog';
 import { BUILTIN_PRESETS, addPreset, isBuiltinId, presetErrorMessage, presetLabel, renamePreset } from '../presets/presets';
 import type { Preset, PresetError } from '../presets/presets';
 import { formatColorList, parseColorList, summarizeDetection } from '../settings/settings-state';
@@ -192,6 +192,7 @@ export class PcGridSettings {
   }
 
   private openDialog(dialog: 'save' | 'rename' | 'delete') {
+    dismissTooltips(this.host);
     this.dialog = dialog;
     this.nameError = null;
     this.focusDialogOn = dialog === 'delete' ? 'cancel' : 'field';

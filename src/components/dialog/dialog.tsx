@@ -81,6 +81,15 @@ export const Dialog: FunctionalComponent<DialogProps> = (props, children) => {
 };
 
 /**
+ * Hides the tooltips that are shown (or about to hide) in `host`. Call it when a dialog opens: a ds-tooltip handles Escape in
+ * the capture phase and stops it, so the first Escape would dismiss the tooltip of the button the pointer is still over,
+ * not the dialog.
+ */
+export function dismissTooltips(host: HTMLElement): void {
+  host.querySelectorAll('ds-tooltip').forEach(tooltip => tooltip.dispatchEvent(new CustomEvent('request_tooltipHide_event')));
+}
+
+/**
  * Puts the keyboard focus where a dialog starts: its field (a text field is selected, to be typed over), else its cancel
  * button when the action is destructive, else the first control. ds-modal moves the focus into the dialog once it is shown;
  * this runs after, from the `componentDidRender()` of the panel, and tries again on the next frames: a `ds-field` shows its
